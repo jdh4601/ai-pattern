@@ -100,14 +100,19 @@ test('the close-up comes from the app and follows the shown card', () => {
   expect(renderDrawing).toHaveBeenCalledWith(cards.narrow.preview);
 });
 
-test('the reason and the warnings are shown when there are any', () => {
-  const noisy = card({ kind: 'match-collar' }, matched, { warnings: ['앞트임 위치를 확인해 주세요.'] }, '사진에서 달림선이 울어 보여요.');
-  const { update } = renderPanel({ view: solutions([noisy]) });
+test('the reason is shown when there is one', () => {
+  const explained = card({ kind: 'match-collar' }, matched, {}, '사진에서 달림선이 울어 보여요.');
+  const { update } = renderPanel({ view: solutions([explained]) });
   expect(screen.getByText('사진에서 달림선이 울어 보여요.')).toBeInTheDocument();
-  expect(screen.getByRole('region', { name: '확인할 항목' })).toHaveTextContent('앞트임 위치를 확인해 주세요.');
   update({ view: solutions([cards.match]) });
   expect(screen.queryByText('사진에서 달림선이 울어 보여요.')).not.toBeInTheDocument();
-  expect(screen.queryByRole('region', { name: '확인할 항목' })).not.toBeInTheDocument();
+});
+
+test('warnings are left to the export window', () => {
+  const noisy = card({ kind: 'match-collar' }, matched, { warnings: ['앞트임 위치를 확인해 주세요.'] });
+  renderPanel({ view: solutions([noisy]) });
+  expect(screen.queryByText('확인할 항목')).not.toBeInTheDocument();
+  expect(screen.queryByText('앞트임 위치를 확인해 주세요.')).not.toBeInTheDocument();
 });
 
 test('a solution can be applied or left', async () => {

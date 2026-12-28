@@ -19,7 +19,7 @@ export function QuestionBubble({ question }: { question: SentQuestion }) {
               {thumbnail ? (
                 <button type="button" className={styles.chip} aria-label={`${name} 미리보기`} onClick={() => setPreviewId(id)}>
                   <img className={styles.thumbnail} src={thumbnail} alt="" />
-                  <span className={styles.name}>{name}</span>
+                  <span className={styles.name} title={name}>{name}</span>
                 </button>
               ) : (
                 <span className={styles.chip}>

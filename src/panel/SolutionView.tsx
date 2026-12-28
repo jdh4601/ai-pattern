@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import type { SolutionPreview } from '../shared/pattern';
 import type { SolutionCard } from '../shared/ui';
@@ -23,17 +23,6 @@ function Pager({ index, count, onIndexChange }: { index: number; count: number; 
   );
 }
 
-function Warnings({ warnings }: { warnings: readonly string[] }) {
-  const titleId = useId();
-  if (warnings.length === 0) return null;
-  return (
-    <section className={styles.warnings} aria-labelledby={titleId}>
-      <h4 id={titleId} className={styles.sectionTitle}>확인할 항목</h4>
-      <ul>{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
-    </section>
-  );
-}
-
 export function SolutionView({ cards, index, renderDrawing, onIndexChange }: SolutionViewProps) {
   const card = cards[index];
   if (!card) return <p className={styles.description}>이 패턴에 적용할 수 있는 해결안이 없습니다.</p>;
@@ -55,7 +44,6 @@ export function SolutionView({ cards, index, renderDrawing, onIndexChange }: Sol
       </div>
       <h4 className={`${styles.sectionTitle} ${styles.values}`}>계산한 값 (cm)</h4>
       <MeasureTable preview={card.preview} showsBefore />
-      <Warnings warnings={card.preview.warnings} />
     </div>
   );
 }

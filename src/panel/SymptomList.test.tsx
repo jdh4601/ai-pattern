@@ -105,3 +105,10 @@ test('an empty reason leaves no empty description behind', async () => {
   const notice = screen.getByText('첫 버전에서는 이 증상의 도면을 수정하지 않습니다.');
   expect(notice.parentElement?.children).toHaveLength(1);
 });
+
+test('a shortened attachment name in the question can be read in full', () => {
+  renderPanel({ view: symptoms() });
+  const bubble = within(screen.getByRole('article', { name: '내 질문' }));
+  expect(bubble.getByTitle('착용 사진')).toBeInTheDocument();
+  expect(bubble.getByTitle('SAMPLE.dxf')).toBeInTheDocument();
+});
