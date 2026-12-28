@@ -20,14 +20,6 @@ export const keepSentences = (text: string, shouldKeep: (sentence: string) => bo
     .filter((sentence) => sentence !== '' && shouldKeep(sentence))
     .join(' ');
 
-/**
- * The model cannot know the measurements the app computes, and a matching number
- * may still describe the wrong part. So no sentence with a number is displayed;
- * the app shows the amount and measurements itself. May return an empty string.
- */
-export const hideSentencesWithNumbers = (text: string): string =>
-  keepSentences(text, (sentence) => !hasQuantity(sentence));
-
 const GENERAL_TITLE = '패턴 상담';
 /** Words that only make sense in front of the quantity that follows them. */
 const LEADS_QUANTITY = new RegExp(`^(?:약|${NUMERAL})$`, 'u');

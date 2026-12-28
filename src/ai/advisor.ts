@@ -8,13 +8,17 @@ import { sendWithApi } from './api';
 import type { ApiClient } from './api';
 import { readAttachments } from './attachments';
 import type { ReadAttachment } from './attachments';
+import { checkAdvice, checkAnalysis } from './check-numbers';
 import { sendWithCli } from './cli';
 import type { CliOptions } from './cli';
 import { ADVICE_FORMAT, ANALYSIS_FORMAT, parseAdvice, parseAnalysis } from './contract';
 import { aiError } from './errors';
-import { checkEvidence } from './evidence';
+import { checkEvidence, readKnownNumbers } from './evidence';
+import type { KnownNumbers } from './evidence';
 import { sendWithFallback } from './fallback';
-import { ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersSource } from './prompt';
+import {
+  ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersForSolution, knownNumbersSource,
+} from './prompt';
 import type { SendRequest } from './request';
 
 export type AdvisorClient = ApiClient;
@@ -30,8 +34,22 @@ interface Task<T> {
   prompt: string;
   format: Anthropic.JSONOutputFormat;
   attachmentIds: readonly string[];
+  /** Everything the app itself knows and that the reply may quote. */
+  knownNumbers: string;
   parse(text: string, attachmentIds: readonly string[]): Result<T, string>;
+  check(reply: T, known: KnownNumbers): T;
 }
+
+/**
+ * What the reply may quote: the values of the app, the attached texts, and what the model
+ * read in a file that cannot be compared as text, because the user can see that note.
+ */
+const knownNumbersFor = (
+  appNumbers: string, texts: ReadonlyMap<string, string>, evidence: readonly AttachmentEvidence[],
+): KnownNumbers => {
+  const notes = evidence.filter(({ attachmentId }) => !texts.has(attachmentId)).map(({ note }) => note);
+  return readKnownNumbers([appNumbers, ...texts.values(), ...notes].join('\n'));
+};
 
 const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
   send: SendRequest, readAttachment: ReadAttachment, task: Task<T>, signal: AbortSignal | undefined,
@@ -53,32 +71,33 @@ const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
   if (!reply.ok) return reply;
 
   const parsed = task.parse(reply.value, task.attachmentIds);
-  return parsed.ok
-    ? ok({ ...parsed.value, evidence: checkEvidence(parsed.value.evidence, texts) })
-    : err(aiError('invalid-response', `AI 응답의 형식이 맞지 않습니다. 다시 보내 주세요. (${parsed.error})`));
+  if (!parsed.ok) {
+    return err(aiError('invalid-response', `AI 응답의 형식이 맞지 않습니다. 다시 보내 주세요. (${parsed.error})`));
+  }
+  const { evidence } = parsed.value;
+  const checked = task.check(parsed.value, knownNumbersFor(task.knownNumbers, texts, evidence));
+  return ok({ ...checked, evidence: checkEvidence(evidence, texts) });
 };
 
 const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): PatternAdvisor => ({
-  analyze: (context, signal) => {
-    const known = knownNumbersSource(context);
-    return run(send, readAttachment, {
-      system: ANALYSIS_SYSTEM,
-      prompt: describeQuestion(context),
-      format: ANALYSIS_FORMAT,
-      attachmentIds: context.attachmentIds,
-      parse: (text, ids) => parseAnalysis(text, ids, known),
-    }, signal);
-  },
-  propose: (request, signal) => {
-    const known = knownNumbersSource(request);
-    return run(send, readAttachment, {
-      system: SOLUTION_SYSTEM,
-      prompt: describeSolutionRequest(request),
-      format: ADVICE_FORMAT,
-      attachmentIds: request.attachmentIds,
-      parse: (text, ids) => parseAdvice(text, ids, known),
-    }, signal);
-  },
+  analyze: (context, signal) => run(send, readAttachment, {
+    system: ANALYSIS_SYSTEM,
+    prompt: describeQuestion(context),
+    format: ANALYSIS_FORMAT,
+    attachmentIds: context.attachmentIds,
+    knownNumbers: knownNumbersSource(context),
+    parse: parseAnalysis,
+    check: checkAnalysis,
+  }, signal),
+  propose: (request, signal) => run(send, readAttachment, {
+    system: SOLUTION_SYSTEM,
+    prompt: describeSolutionRequest(request),
+    format: ADVICE_FORMAT,
+    attachmentIds: request.attachmentIds,
+    knownNumbers: knownNumbersForSolution(request),
+    parse: parseAdvice,
+    check: checkAdvice,
+  }, signal),
 });
 
 /** Claude API with claude-opus-5-6. */

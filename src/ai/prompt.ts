@@ -1,6 +1,6 @@
-import type { PatternContext, SolutionRequest } from '../shared/ai';
+import type { ConversationTurn, PatternContext, SolutionRequest } from '../shared/ai';
 import { formatCm, formatNeckCollarDifference } from '../shared/measure';
-import type { Measurements } from '../shared/pattern';
+import type { Adjustment, Measurements } from '../shared/pattern';
 import { loadPatternRules } from './rules';
 
 const COMMON_RULES = `${loadPatternRules()}
@@ -62,17 +62,46 @@ export const describeMeasurements = (measurements: Measurements): Record<string,
   '목둘레에서 카라 길이를 뺀 차이': `${formatMm(measurements.neckTotal - measurements.collarLength)} (${formatNeckCollarDifference(measurements)}cm)`,
 });
 
-/** Builds the verified numeric source string (measured DXF values + selection + question) for output checking. */
-export const knownNumbersSource = (context: PatternContext): string => {
-  const parts: string[] = [
-    context.question,
-    ...context.selection.map(({ mm }) => `${formatMm(mm)} ${formatCm(mm)}`),
-    ...Object.values(describeMeasurements(context.measurements)),
-  ];
-  if (context.history) {
-    for (const turn of context.history) parts.push(turn.question);
-  }
-  return parts.join('\n');
+const ADJUSTMENT_LABELS: Readonly<Record<Adjustment['kind'], string>> = {
+  'raise-front-neck': '앞목 올리기',
+  'narrow-neck': '목너비 줄이기',
+  'match-collar': '카라 길이 맞춤',
+};
+
+const describeAdjustment = (adjustment: Adjustment): string =>
+  `${ADJUSTMENT_LABELS[adjustment.kind]}(${adjustment.kind})${'mm' in adjustment ? ` ${formatMm(adjustment.mm)}` : ''}`;
+
+/** Oldest first. The current measurements already include what was applied. */
+const describeTurn = (turn: ConversationTurn): Record<string, string> => ({
+  질문: turn.question,
+  '진단 제목': turn.heading,
+  '진단 요약': turn.intro,
+  '도면에 적용한 수정안': turn.appliedTitle ?? '없음',
+  ...(turn.appliedAdjustment ? { '적용한 조정': describeAdjustment(turn.appliedAdjustment) } : {}),
+});
+
+/** Half of the difference is what `match-collar` changes at each end of the collar. */
+const derivedAmounts = ({ neckTotal, collarLength }: Measurements): string => formatMm(Math.abs(neckTotal - collarLength) / 2);
+
+/** Every number that the app measured or the user wrote, for checking the reply. Attachments are added later. */
+export const knownNumbersSource = (context: PatternContext): string => [
+  context.question,
+  context.styleName,
+  context.size,
+  ...context.pieceNames,
+  ...context.selection.flatMap(({ label, mm }) => [label, formatMm(mm)]),
+  ...Object.values(describeMeasurements(context.measurements)),
+  derivedAmounts(context.measurements),
+  ...(context.history ?? []).flatMap((turn) => Object.values(describeTurn(turn))),
+].join('\n');
+
+/** The analysis was already checked when it was made. */
+export const knownNumbersForSolution = (request: SolutionRequest): string => {
+  const { heading, intro, symptoms } = request.analysis;
+  return [
+    knownNumbersSource(request), heading, intro,
+    ...symptoms.flatMap(({ title, summary, checkPoint }) => [title, summary, checkPoint]),
+  ].join('\n');
 };
 
 const describePattern = (context: PatternContext): string => JSON.stringify({
@@ -85,7 +114,7 @@ const describePattern = (context: PatternContext): string => JSON.stringify({
 
 export const describeQuestion = (context: PatternContext): string => {
   const historyBlock = context.history && context.history.length > 0
-    ? `\n\n이전 대화 기록\n${JSON.stringify(context.history, null, 1)}`
+    ? `\n\n이전 대화 기록(오래된 순서. 현재 치수에는 적용한 수정이 이미 반영되어 있다)\n${JSON.stringify(context.history.map(describeTurn), null, 1)}`
     : '';
   return `패턴 정보\n${describePattern(context)}${historyBlock}\n\n사용자의 질문\n${context.question}`;
 };

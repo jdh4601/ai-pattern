@@ -120,6 +120,41 @@ describe('attachments', () => {
   });
 });
 
+describe('numbers in the answer', () => {
+  const introAfter = async (intro: string, ids: readonly string[], notes: Readonly<Record<string, string>> = {}) => {
+    const evidence = ids.map((attachmentId) => ({ attachmentId, note: notes[attachmentId] ?? '판단에 반영했습니다.' }));
+    const { advisor } = setUp(replyJson({ ...analysisReply, intro, evidence }));
+    const result = await advisor.analyze(withAttachments(ids));
+    return result.ok ? result.value.intro : undefined;
+  };
+
+  it('may quote an attached text or DXF summary, but nothing that is in neither', async () => {
+    const quote = '이전 도면의 목둘레는 45.5cm였습니다.';
+    expect(await introAfter(`${quote} 새 목둘레는 41.9cm입니다.`, ['pattern'])).toBe(quote);
+    expect(await introAfter(`${quote} 카라가 짧습니다.`, ['memo'])).toBe('카라가 짧습니다.');
+  });
+
+  it('may quote what the evidence says about a file that cannot be compared as text', async () => {
+    const intro = '사진에 적힌 9mm는 안전한 범위입니다. 카라가 짧습니다.';
+    expect(await introAfter(intro, ['photo'], { photo: '사진에 9mm라고 적혀 있습니다.' })).toBe(intro);
+    expect(await introAfter(intro, ['photo'])).toBe('카라가 짧습니다.');
+    expect(await introAfter(intro, ['memo'], { memo: '메모에 9mm라고 적혀 있습니다.' })).toBe('카라가 짧습니다.');
+  });
+
+  it('may name the style, size and pieces', async () => {
+    const intro = 'SAMPLE-1 사이즈 50 도면을 확인했습니다. 카라가 짧습니다.';
+    expect(await introAfter(intro, [])).toBe(intro);
+  });
+
+  it('may refer to earlier turns and to the amount that was applied', async () => {
+    const intro = '앞서 적용한 6mm보다 적게 줄입니다. 카라가 짧습니다.';
+    const history = [{ question: '목너비를 줄여 주세요', heading: '목너비', intro: '목너비가 넓습니다.', appliedTitle: '목너비 줄이기', appliedAdjustment: { kind: 'narrow-neck', mm: 6 } as const }];
+    const { advisor, bodies } = setUp(replyJson({ ...analysisReply, intro }));
+    expect(await advisor.analyze({ ...context, history })).toMatchObject({ value: { intro } });
+    expect(JSON.stringify(userContentOf(bodies[0]))).toContain('6.0mm');
+  });
+});
+
 describe('numbers in the evidence', () => {
   const noteAfter = async (attachmentId: string, note: string): Promise<string | undefined> => {
     const { advisor } = setUp(replyJson({ ...analysisReply, evidence: [{ attachmentId, note }] }));

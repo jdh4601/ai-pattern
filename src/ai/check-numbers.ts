@@ -1,0 +1,58 @@
+import type { SolutionAdvice, SolutionProposal, SymptomAnalysis } from '../shared/ai';
+import type { Adjustment } from '../shared/pattern';
+import { hideUnsupportedNumbers, readKnownNumbers, withoutUnsupportedNumbers } from './evidence';
+import type { KnownNumbers } from './evidence';
+import { removeNumbersFromTitle } from './reason';
+
+/** Amounts that follow from the proposal itself. `narrow-neck` moves both sides by the same amount. */
+export const amountsOf = (adjustment: Adjustment): string => {
+  switch (adjustment.kind) {
+    case 'raise-front-neck': return `${adjustment.mm}mm`;
+    case 'narrow-neck': return `${adjustment.mm}mm ${adjustment.mm * 2}mm`;
+    case 'match-collar': return '';
+  }
+};
+
+/** Replaces everything in the analysis that quotes a number nobody measured or wrote. */
+export const checkAnalysis = (analysis: SymptomAnalysis, known: KnownNumbers): SymptomAnalysis => {
+  const check = (text: string): string => withoutUnsupportedNumbers(text, known);
+  return {
+    ...analysis,
+    conversationTitle: removeNumbersFromTitle(analysis.conversationTitle),
+    heading: check(analysis.heading),
+    intro: check(analysis.intro),
+    symptoms: analysis.symptoms.map((symptom) => ({
+      ...symptom,
+      title: check(symptom.title),
+      summary: check(symptom.summary),
+      checkPoint: check(symptom.checkPoint),
+    })),
+  };
+};
+
+const checkDescription = (lines: readonly string[], known: KnownNumbers): readonly string[] => {
+  const kept = lines.map((line) => hideUnsupportedNumbers(line, known)).filter((line) => line !== '');
+  return kept.length > 0 ? kept : lines.slice(0, 1).map((line) => withoutUnsupportedNumbers(line, known));
+};
+
+const checkProposal = (proposal: SolutionProposal, common: KnownNumbers): SolutionProposal => {
+  const known = [...common, ...readKnownNumbers(amountsOf(proposal.adjustment))];
+  const check = (text: string): string => withoutUnsupportedNumbers(text, known);
+  return {
+    ...proposal,
+    title: check(proposal.title),
+    guide: check(proposal.guide),
+    description: checkDescription(proposal.description, known),
+    appliedSummary: check(proposal.appliedSummary),
+    reason: hideUnsupportedNumbers(proposal.reason, known),
+  };
+};
+
+export const checkAdvice = (advice: SolutionAdvice, known: KnownNumbers): SolutionAdvice => {
+  const amounts = advice.proposals.map(({ adjustment }) => amountsOf(adjustment)).join('\n');
+  return {
+    ...advice,
+    summary: withoutUnsupportedNumbers(advice.summary, [...known, ...readKnownNumbers(amounts)]),
+    proposals: advice.proposals.map((proposal) => checkProposal(proposal, known)),
+  };
+};

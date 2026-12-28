@@ -5,8 +5,6 @@ import { z } from 'zod';
 import type { SolutionAdvice, SymptomAnalysis } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
-import { hideUnsupportedNumbers } from './evidence';
-import { removeNumbersFromTitle } from './reason';
 
 const hasEachOnce = (actual: readonly string[], expected: readonly string[]): boolean =>
   actual.length === expected.length && new Set(actual).size === actual.length
@@ -103,46 +101,9 @@ const parseReply = <T extends { evidence: { attachmentId: string }[] }>(
   return ok(parsed.data);
 };
 
-const filterNumbers = (value: string, knownSource: string | undefined): string =>
-  knownSource === undefined ? value : hideUnsupportedNumbers(value, knownSource);
-
 /** The error is a short Korean description of what was wrong with the reply. */
-export const parseAnalysis = (
-  source: string, attachmentIds: readonly string[], knownSource?: string,
-): Result<SymptomAnalysis, string> => {
-  const reply = parseReply(analysisSchema, source, attachmentIds);
-  if (!reply.ok) return reply;
-  const { conversationTitle, heading, intro, symptoms } = reply.value;
-  return ok({
-    ...reply.value,
-    conversationTitle: removeNumbersFromTitle(conversationTitle),
-    heading: filterNumbers(heading, knownSource) || heading,
-    intro: filterNumbers(intro, knownSource) || intro,
-    symptoms: symptoms.map((item) => ({
-      ...item,
-      summary: filterNumbers(item.summary, knownSource) || item.summary,
-      checkPoint: filterNumbers(item.checkPoint, knownSource) || item.checkPoint,
-    })),
-  });
-};
+export const parseAnalysis = (source: string, attachmentIds: readonly string[]): Result<SymptomAnalysis, string> =>
+  parseReply(analysisSchema, source, attachmentIds);
 
-export const parseAdvice = (
-  source: string, attachmentIds: readonly string[], knownSource?: string,
-): Result<SolutionAdvice, string> => {
-  const reply = parseReply(adviceSchema, source, attachmentIds);
-  if (!reply.ok) return reply;
-  const { summary, proposals } = reply.value;
-  return ok({
-    ...reply.value,
-    summary: filterNumbers(summary, knownSource) || summary,
-    proposals: proposals.map((proposal) => ({
-      ...proposal,
-      guide: filterNumbers(proposal.guide, knownSource) || proposal.guide,
-      description: proposal.description
-        .map((line) => filterNumbers(line, knownSource))
-        .filter((line) => line !== ''),
-      appliedSummary: filterNumbers(proposal.appliedSummary, knownSource) || proposal.appliedSummary,
-      reason: filterNumbers(proposal.reason, knownSource),
-    })),
-  });
-};
+export const parseAdvice = (source: string, attachmentIds: readonly string[]): Result<SolutionAdvice, string> =>
+  parseReply(adviceSchema, source, attachmentIds);

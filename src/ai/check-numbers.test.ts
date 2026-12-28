@@ -1,0 +1,87 @@
+import type { SolutionAdvice, SolutionProposal, SymptomAnalysis } from '../shared/ai';
+import { checkAdvice, checkAnalysis } from './check-numbers';
+import { readKnownNumbers } from './evidence';
+import { adviceReply, analysisReply } from './testing';
+
+const known = readKnownNumbers('462.0mm (46.2cm)');
+const FABRICATED = '수정하면 목둘레가 41.9cm가 됩니다.';
+const analysis: SymptomAnalysis = analysisReply;
+const advice = adviceReply as SolutionAdvice;
+const symptom = analysis.symptoms[0]!;
+const proposal: SolutionProposal = { ...advice.proposals[0]!, adjustment: { kind: 'raise-front-neck', mm: 5 } };
+const narrow = (mm: number, guide: string): SolutionProposal => ({ ...proposal, adjustment: { kind: 'narrow-neck', mm }, guide });
+
+describe('checkAnalysis', () => {
+  it('leaves an analysis without numbers as it is', () => {
+    expect(checkAnalysis(analysis, known)).toEqual(analysis);
+  });
+
+  it('keeps measured numbers and drops the sentence with an unknown one', () => {
+    const symptoms = [{ ...symptom, summary: `현재 목둘레는 46.2cm입니다. ${FABRICATED}` }];
+    expect(checkAnalysis({ ...analysis, symptoms }, known).symptoms[0]?.summary).toBe('현재 목둘레는 46.2cm입니다.');
+  });
+
+  it('never shows an unknown number or an empty text, whichever field holds it', () => {
+    const { conversationTitle, heading, intro, symptoms } = checkAnalysis({
+      ...analysis, conversationTitle: FABRICATED, heading: FABRICATED, intro: FABRICATED,
+      symptoms: [{ ...symptom, title: FABRICATED, summary: FABRICATED, checkPoint: FABRICATED }],
+    }, known);
+    const { title, summary, checkPoint } = symptoms[0]!;
+    for (const text of [conversationTitle, heading, intro, title, summary, checkPoint]) {
+      expect(text).not.toContain('41.9');
+      expect(text.trim()).not.toBe('');
+    }
+  });
+
+  it('removes every number from the conversation title', () => {
+    expect(checkAnalysis({ ...analysis, conversationTitle: '앞목 7mm 올리기' }, known).conversationTitle).toBe('앞목 올리기');
+  });
+});
+
+describe('checkAdvice', () => {
+  it('never shows an unknown number or an empty text, whichever field holds it', () => {
+    const { summary, proposals } = checkAdvice({
+      ...advice, summary: FABRICATED,
+      proposals: [{ ...proposal, title: FABRICATED, guide: FABRICATED, description: [FABRICATED, FABRICATED], appliedSummary: FABRICATED, reason: FABRICATED }],
+    }, known);
+    const { title, guide, description, appliedSummary, reason } = proposals[0]!;
+    expect(description).toHaveLength(1);
+    expect(reason).toBe('');
+    for (const text of [summary, title, guide, appliedSummary, ...description]) {
+      expect(text).not.toContain('41.9');
+      expect(text.trim()).not.toBe('');
+    }
+  });
+
+  it('drops only the lines of the description that cannot be checked', () => {
+    const description = ['앞목을 올립니다.', FABRICATED, '어깨선은 유지합니다.'];
+    expect(checkAdvice({ ...advice, proposals: [{ ...proposal, description }] }, known).proposals[0]?.description)
+      .toEqual(['앞목을 올립니다.', '어깨선은 유지합니다.']);
+  });
+
+  it('keeps the amount of the proposal itself, in any unit', () => {
+    const reply: SolutionAdvice = {
+      ...advice, summary: '앞목 5mm를 권합니다.',
+      proposals: [{
+        ...proposal, title: '앞목 5mm 올리기', guide: '앞목을 0.5cm 올립니다.', description: ['앞중심을 5mm 올립니다.'],
+        appliedSummary: '5mm 올렸습니다.', reason: '5mm가 적당합니다.',
+      }],
+    };
+    expect(checkAdvice(reply, known)).toEqual(reply);
+  });
+
+  it('does not accept the amount of another proposal', () => {
+    const { proposals } = checkAdvice({ ...advice, proposals: [proposal, narrow(3, '목너비를 5mm 줄입니다.')] }, known);
+    expect(proposals[1]?.guide).toBe('목너비를 (수치 미확인) 줄입니다.');
+  });
+
+  it('may state the total of a neck that is narrowed on both sides', () => {
+    const guide = '좌우 5mm씩 모두 10mm 줄입니다.';
+    expect(checkAdvice({ ...advice, proposals: [narrow(5, guide)] }, known).proposals[0]?.guide).toBe(guide);
+  });
+
+  it('accepts an advice without proposals', () => {
+    const empty: SolutionAdvice = { ...advice, proposals: [] };
+    expect(checkAdvice(empty, known)).toEqual(empty);
+  });
+});
