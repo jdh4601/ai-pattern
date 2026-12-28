@@ -1,4 +1,4 @@
-import type Anthropic from '@anthropic-ai/sdk';
+import Anthropic from '@anthropic-ai/sdk';
 
 import { err, ok } from '../shared/result';
 import { aiError, errorForStopReason, toAiError } from './errors';
@@ -9,6 +9,10 @@ const MODEL = 'claude-opus-5-6';
 const MAX_TOKENS = 32_000;
 
 export interface ApiClient { messages: Pick<Anthropic['messages'], 'stream'> }
+
+/** Set in full, because the SDK would otherwise read the account and address from the environment. */
+export const createApiClient = (apiKey: string): Anthropic =>
+  new Anthropic({ apiKey, authToken: null, baseURL: 'https://api.anthropic.com' });
 
 export const sendWithApi = (client: ApiClient): SendRequest => async ({ system, content, format }, signal) => {
   try {

@@ -87,7 +87,6 @@ const fromStatus = (status: number | null | undefined): AiError | undefined => {
 };
 
 const toError = (result: CliResult, category: string | null): AiError => {
-  if (result.stop_reason === 'refusal') return aiError('refused');
   if (result.subtype === 'error_max_structured_output_retries') return CLI_ERRORS.noStructure;
   const message = [result.result ?? '', ...(result.errors ?? [])].join('\n');
   return (category === null ? undefined : BY_CATEGORY[category])
@@ -96,10 +95,15 @@ const toError = (result: CliResult, category: string | null): AiError => {
     ?? aiError('invalid-response');
 };
 
+/** The reply is incomplete or refused, even if structured output came with it. */
+const UNUSABLE_STOPS: readonly string[] = ['refusal', 'max_tokens', 'model_context_window_exceeded', 'schema_enforcement_failed'];
+
 /** Returns the structured output as JSON text, so that it goes through the same checks as an API reply. */
 export const toReply = (result: CliResult, category: string | null): Result<string, AiError> => {
-  if (result.is_error || result.subtype !== 'success' || result.stop_reason === 'refusal') return err(toError(result, category));
+  const stopReason = result.stop_reason ?? null;
+  const stopError = errorForStopReason(stopReason);
+  if (stopReason !== null && UNUSABLE_STOPS.includes(stopReason) && stopError) return err(stopError);
+  if (result.is_error || result.subtype !== 'success') return err(toError(result, category));
   if (result.structured_output !== undefined) return ok(JSON.stringify(result.structured_output));
-  const isNormalEnd = result.stop_reason === 'end_turn' || result.stop_reason === 'tool_use';
-  return err((isNormalEnd ? null : errorForStopReason(result.stop_reason ?? null)) ?? CLI_ERRORS.noStructure);
+  return err((stopReason === 'tool_use' ? null : stopError) ?? CLI_ERRORS.noStructure);
 };
