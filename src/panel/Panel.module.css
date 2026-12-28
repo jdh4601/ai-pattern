@@ -53,9 +53,10 @@
 
 .thread { display: flex; flex-direction: column; gap: 16px; padding-bottom: 8px; }
 .solving { gap: 12px; padding-bottom: 0; }
-.past { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; }
-.pastSolutions { color: var(--secondary); font-size: 13px; }
+/* Closed off by a line only: earlier answers stay as readable as the current one. */
+.past { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.pastSolutions { font-size: 13px; }
 .pastSolutions p { margin: 0; }
 .pastSolutions ul { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
-.pastSolutions li { display: flex; flex-direction: column; padding: 8px 14px; border: 1px solid var(--card-border); border-radius: 10px; }
-.pastSolutions strong { color: var(--label); font-weight: 600; }
+.pastSolutions li { display: flex; flex-direction: column; }
+.pastSolutions strong { font-weight: 600; }

@@ -1,5 +1,5 @@
 .empty { display: flex; flex-direction: column; gap: 12px; }
-.summary { margin: 0 0 8px; color: var(--secondary); font-size: 13px; }
+.summary { margin: 0 0 8px; font-size: 13px; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; }
 .label { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .label strong { flex: none; font-weight: 600; }
@@ -10,7 +10,7 @@
 .pager span { color: var(--secondary); font-weight: 600; }
 .drawing { height: 168px; margin-top: 8px; overflow: hidden; border: 1px solid var(--separator); border-radius: 10px; background: var(--canvas); }
 .title { margin: 8px 0 0; font-size: 19px; font-weight: 600; }
-.description { margin-top: 6px; color: var(--secondary); }
+.description { margin-top: 6px; }
 .description p { margin: 0; }
 .description .reason { margin-top: 4px; overflow-wrap: anywhere; }
 .sectionTitle { margin: 0; font-size: 14px; font-weight: 600; }
@@ -39,7 +39,7 @@
 
 .warnings { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--card); }
 .applied .warnings { margin-top: 0; }
-.warningList { margin: 6px 0 0; padding-left: 18px; color: var(--secondary); font-size: 13px; }
+.warningList { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
 .warningList li + li { margin-top: 3px; }
 .evidenceWrap { margin-top: 12px; }
 .evidenceWrap:empty { display: none; }

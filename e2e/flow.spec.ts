@@ -171,7 +171,6 @@ test('an unclear request is asked back and the picked answer is diagnosed again'
     await clickMenu(app, 'DXF 가져오기');
     await page.getByRole('textbox', { name: '질문' }).fill('암홀을 2cm 줄여 주세요');
     await page.getByRole('button', { name: '보내기' }).click();
-    await page.getByRole('button', { name: /암홀 줄이기/ }).click();
     await page.getByRole('button', { name: '깊이를 줄입니다' }).click();
     await expect(page.getByText('→ 깊이를 줄입니다')).toBeVisible();
     await expect(page.getByRole('list', { name: '진단 항목', exact: true })).toBeVisible();

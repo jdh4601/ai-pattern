@@ -43,7 +43,7 @@ describe('statusMessage', () => {
 
   test('asks for an answer when the request is unclear', () => {
     const unclear = { symptoms: [{ id: 'a', canModify: false, clarification: { question: '?', options: ['가', '나'] } }] } as unknown as SymptomAnalysis;
-    expect(statusMessage(at({ name: 'symptoms', question, analysis: unclear }))).toContain('답해 주세요');
+    expect(statusMessage(at({ name: 'symptoms', question, analysis: unclear }))).toContain('답을 골라 주세요');
   });
 
   test('describes the drawing only when a solution is drawn', () => {
