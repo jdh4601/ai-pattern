@@ -1,0 +1,56 @@
+import type { Pattern, Point } from '../shared/pattern';
+import { movePoints, type DxfDocument } from './dxf/document';
+import { add, cross, distance, dot, last, length, scale, span, sub, unit } from './geometry';
+import type { Body, Garment } from './neck';
+import { factorFor } from './pattern';
+
+type Shift = (point: Point, layer: number) => Point;
+const editable = new Set([1, 84, 2, 3, 4, 6, 8, 85]);
+
+function transform(doc: DxfDocument, id: string, pattern: Pattern, shift: Shift) {
+  const factor = factorFor(pattern.units);
+  const block = doc.blocks.find(b => b.id === id && b.size === pattern.size)!;
+  return movePoints(doc, block, (p, path) => {
+    if (!editable.has(path.layer)) return p;
+    return scale(shift(scale(p, factor), path.layer), 1 / factor);
+  });
+}
+
+// Project onto the measured curve so points shared by sparse and dense copies
+// receive the same displacement, independent of their vertex indices.
+function positionOnNeck(neck: readonly Point[], p: Point) {
+  let along = 0, best = Infinity, travelled = 0;
+  for (let i = 1; i < neck.length; i++) {
+    const a = neck[i - 1]!, b = neck[i]!;
+    const segment = sub(b, a);
+    const t = Math.min(1, Math.max(0, dot(sub(p, a), segment) / dot(segment, segment)));
+    const gap = distance(p, add(a, scale(segment, t)));
+    if (gap < best) {
+      along = travelled + t * distance(a, b);
+      best = gap;
+    }
+    travelled += distance(a, b);
+  }
+  return { gap: best, fraction: along / travelled };
+}
+
+export function shiftNeck(doc: DxfDocument, pattern: Pattern, body: Body, mm: number, raise: boolean) {
+  const { neck, shoulder, up } = body;
+  const inward = scale(span(shoulder), -1);
+  const delta = raise ? scale(up, mm) : scale(inward, mm / Math.abs(cross(up, inward)));
+  return transform(doc, body.piece.id, pattern, (point, layer) => {
+    const { gap, fraction } = positionOnNeck(neck, point);
+    if (gap > (layer === 1 ? 1e-6 : 2 + 1e-9)) return point;
+    const t = raise ? 1 - fraction : fraction;
+    return add(point, scale(delta, t * t * (3 - 2 * t)));
+  });
+}
+
+export function resizeCollar(doc: DxfDocument, pattern: Pattern, garment: Garment, target: number) {
+  const { attach, collar } = garment;
+  const axis = unit(span(attach));
+  const center = scale(add(attach[0]!, last(attach)), 0.5);
+  const change = target / length(attach) - 1;
+  return transform(doc, collar.id, pattern, p =>
+    add(p, scale(axis, change * dot(sub(p, center), axis))));
+}
