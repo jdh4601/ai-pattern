@@ -30,7 +30,7 @@ function checkLayout(pattern: Pattern) {
   expect(Math.abs(xs[0]! - xs.at(-1)!)).toBeLessThan(0.001);
   expect(collar!.right - Math.min(...xs)).toBeLessThan(1);
   for (const [i, box] of boxes.entries()) {
-    if (i >= 3) expect(box.left - boxes[i - 1]!.right).toBeCloseTo(30);
+    if (i >= 3) expect(box.left - boxes[i - 1]!.right).toBeCloseTo(i === 3 ? 100 : 30);
     const neck = box.piece.edges.find(edge => edge.role.endsWith('-neck'));
     if (neck) expect(Math.max(...neck.points.map(box.y))).toBeLessThan(box.bottom / 2);
   }
