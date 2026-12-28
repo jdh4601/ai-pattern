@@ -4,9 +4,9 @@ import type { SolutionPreview } from '../shared/pattern';
 import type { SolutionCard } from '../shared/ui';
 import { MeasureTable } from './MeasureTable';
 import styles from './Solution.module.css';
-import { describeSolution } from './solutionCopy';
 
 interface SolutionViewProps {
+  summary: string;
   cards: readonly SolutionCard[];
   index: number;
   renderDrawing(preview: SolutionPreview): ReactNode;
@@ -23,23 +23,28 @@ function Pager({ index, count, onIndexChange }: { index: number; count: number; 
   );
 }
 
-export function SolutionView({ cards, index, renderDrawing, onIndexChange }: SolutionViewProps) {
+export function SolutionView({ summary, cards, index, renderDrawing, onIndexChange }: SolutionViewProps) {
   const card = cards[index];
-  if (!card) return <p className={styles.description}>이 패턴에 적용할 수 있는 해결안이 없습니다.</p>;
-  const copy = describeSolution(card.preview);
+  if (!card) {
+    return (
+      <div className={styles.description}>
+        <p>{summary || '이 패턴에 안전하게 적용할 수 있는 해결안이 없습니다.'}</p>
+      </div>
+    );
+  }
   return (
     <div>
       <div className={styles.head}>
         <div className={styles.label}>
           <strong>해결안</strong>
-          <span>{copy.guide}</span>
+          <span>{card.guide}</span>
         </div>
         <Pager index={index} count={cards.length} onIndexChange={onIndexChange} />
       </div>
       <div className={styles.drawing}>{renderDrawing(card.preview)}</div>
-      <h3 className={styles.title}>{copy.title}</h3>
+      <h3 className={styles.title}>{card.title}</h3>
       <div className={styles.description}>
-        {copy.description.map((line) => <p key={line}>{line}</p>)}
+        {card.description.map((line, i) => <p key={`${i}-${line}`}>{line}</p>)}
         {card.reason && <p className={styles.reason}>{card.reason}</p>}
       </div>
       <h4 className={`${styles.sectionTitle} ${styles.values}`}>계산한 값 (cm)</h4>
