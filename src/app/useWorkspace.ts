@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import type { AiError, SymptomId } from '../shared/ai';
-import type { DesktopApi, FileError, MenuCommand, OpenedDxf } from '../shared/desktop';
+import type { ConversationSummary, DesktopApi, FileError, MenuCommand, OpenedDxf } from '../shared/desktop';
 import type { OpenOptions, PatternEngine, PatternSession } from '../shared/pattern';
 import { err, type Result } from '../shared/result';
 import type { PatternSelection, PieceDialogProps } from '../shared/ui';
+import { restoreStep, toSnapshot } from './conversation';
 import type { Dialog } from './dialog';
 import { describeSelection, toPatternContext } from './selection';
 import { toSolutionCards } from './solutions';
@@ -30,6 +31,8 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   const [notice, setNotice] = useState<string | null>(null);
   const [isPanelOpen, setIsPanelOpen] = useState(true);
   const refs = useRef<readonly PatternSelection['edges'][number][]>([]);
+  const [history, setHistory] = useState<readonly ConversationSummary[]>([]);
+  const conversationId = useRef<string | null>(null);
   const { document, step, draft } = state;
 
   const report = useCallback((error: FileError) => { if (error.code !== 'cancelled') setNotice(error.message); }, []);
@@ -44,6 +47,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
       return;
     }
     const session: PatternSession = opened.value;
+    conversationId.current = null;
     dispatch({ type: 'opened', documentId: file.documentId, fileName: file.fileName, session });
     setNotice(null);
     setDialog(session.measurements.ok ? null : { name: 'pieces', message: session.measurements.error.message });
@@ -77,6 +81,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
     const edges = state.selection.edges;
     const { labels } = describeSelection(session, edges);
     refs.current = edges;
+    conversationId.current ??= crypto.randomUUID();
     setNotice(null);
     dispatch({ type: 'send', requestId, selectionLabels: labels });
     const question = { text: draft.text.trim(), attachments: draft.attachments, selectionLabels: labels };
@@ -140,8 +145,41 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
 
   const clearApiKey = async () => { await desktop.clearApiKey(); await openSettings(); };
 
-  const newConversation = useCallback(() => { setNotice(null); dispatch({ type: 'new-conversation' }); }, []);
+  const isWaiting = step.name === 'analyzing' || step.name === 'proposing';
+  const newConversation = useCallback(() => {
+    if (isWaiting) return;
+    conversationId.current = null;
+    setNotice(null);
+    dispatch({ type: 'new-conversation' });
+  }, [isWaiting]);
   const togglePanel = useCallback(() => setIsPanelOpen((isOpen) => !isOpen), []);
+
+  const openConversation = async (id: string) => {
+    if (!document || isWaiting) return;
+    const record = await desktop.loadConversation(id);
+    const restored = restoreStep(engine, document, record?.state);
+    if (!record || !restored.ok) { setNotice(restored.ok ? null : restored.error); return; }
+    conversationId.current = id;
+    refs.current = restored.value.edges;
+    setNotice(null);
+    dispatch({ type: 'restored', title: record.title, step: restored.value.step });
+  };
+
+  useEffect(() => {
+    const save = async () => {
+      const snapshot = toSnapshot(state, refs.current);
+      const id = conversationId.current;
+      try {
+        if (snapshot && id) await desktop.saveConversation({ id, title: state.title, updatedAt: new Date().toISOString(), state: snapshot });
+        setHistory(await desktop.listConversations());
+      } catch (error) {
+        console.error('Conversation history is unavailable', error);
+        setNotice('대화 기록을 저장하지 못했습니다.');
+      }
+    };
+    void save();
+    // Only an answered step is worth saving; typing and selecting are not.
+  }, [desktop, state.step]);
 
   useEffect(() => {
     const commands: Record<MenuCommand, () => unknown> = {
@@ -159,7 +197,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   }, [desktop, dialog, newConversation, open, openSettings, startExport, togglePanel]);
 
   return {
-    state, dialog, notice, isPanelOpen,
+    state, dialog, notice, isPanelOpen, history, openConversation,
     open, chooseOpenOptions, assignRoles, send, chooseSymptom, cancel, attach,
     removeAttachment: async (id: string) => { dispatch({ type: 'attachment-removed', id }); await desktop.removeAttachment(id); },
     setDraftText: (text: string) => dispatch({ type: 'draft-text', text }),

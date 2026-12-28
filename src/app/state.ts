@@ -9,7 +9,7 @@ interface SolutionsStep {
   cards: readonly SolutionCard[];
   index: number;
 }
-type SettledStep =
+export type SettledStep =
   | { name: 'compose' }
   | { name: 'symptoms'; question: SentQuestion; analysis: SymptomAnalysis }
   | SolutionsStep
@@ -43,6 +43,7 @@ export type AppAction =
   | { type: 'proposed'; requestId: string; cards: readonly SolutionCard[] }
   | { type: 'ai-failed'; requestId: string; error: AiError }
   | { type: 'solution-index'; index: number }
+  | { type: 'restored'; title: string; step: SettledStep }
   | { type: 'back' | 'apply' | 'undo' | 'redo' | 'new-conversation' };
 
 const NO_SELECTION: PatternSelection = { area: null, edges: [] };
@@ -141,6 +142,7 @@ export function reduce(state: AppState, action: AppAction): AppState {
     case 'apply': return apply(state);
     case 'undo':
     case 'redo': return travel(state, action.type);
+    case 'restored': return isPending(step) ? state : { ...state, ...NEW_CONVERSATION, title: action.title, step: action.step };
     case 'new-conversation': return isPending(step) ? state : { ...state, ...NEW_CONVERSATION };
   }
 }

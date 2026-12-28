@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 
 import type { SolutionAdvice, SymptomAnalysis } from '../shared/ai';
-import type { DesktopApi, MenuCommand } from '../shared/desktop';
+import type { ConversationRecord, DesktopApi, MenuCommand } from '../shared/desktop';
 import type { Measurements, PatternEngine, PatternSession, SolutionPreview } from '../shared/pattern';
 import { err, ok } from '../shared/result';
 import { useWorkspace } from './useWorkspace';
@@ -163,4 +163,20 @@ test('cancelling the file picker changes nothing', async () => {
   await command('open');
   expect(current().state.document).toBeNull();
   expect(current().notice).toBeNull();
+});
+
+test('an answered conversation is saved once under one id and can be reopened', async () => {
+  const records = new Map<string, ConversationRecord>();
+  const { current, reachSolutions } = setup({
+    saveConversation: async (record) => { records.set(record.id, JSON.parse(JSON.stringify(record)) as ConversationRecord); },
+    loadConversation: async (id) => records.get(id) ?? null,
+    listConversations: async () => [...records.values()],
+  });
+  await reachSolutions();
+  expect(current().history).toMatchObject([{ title: '카라 처짐' }]);
+  act(() => current().newConversation());
+  expect(current().state.step.name).toBe('compose');
+  await act(async () => { await current().openConversation([...records.keys()][0]!); });
+  expect(current().state).toMatchObject({ title: '카라 처짐', step: { name: 'solutions' } });
+  expect(records.size).toBe(1);
 });
