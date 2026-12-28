@@ -48,7 +48,7 @@ const MEASUREMENT_LABELS: Readonly<Record<keyof Measurements, string>> = {
 
 const formatMm = (mm: number): string => `${mm.toFixed(1)}mm`;
 
-const describeMeasurements = (measurements: Measurements): Record<string, string> => ({
+export const describeMeasurements = (measurements: Measurements): Record<string, string> => ({
   ...Object.fromEntries(
     (Object.keys(MEASUREMENT_LABELS) as (keyof Measurements)[])
       .map((key) => [MEASUREMENT_LABELS[key], formatMm(measurements[key])]),

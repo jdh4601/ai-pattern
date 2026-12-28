@@ -1,0 +1,124 @@
+import { randomUUID } from 'node:crypto';
+import { readFile, readdir, realpath, stat } from 'node:fs/promises';
+import path from 'node:path';
+
+import type { FileError, OpenedDxf, SavedDxf } from '../src/shared/desktop';
+import { err, ok } from '../src/shared/result';
+import type { Result } from '../src/shared/result';
+import { writeFileAtomic } from './atomic-write';
+import type { Dialogs } from './dialogs';
+import { logFailure } from './log';
+
+interface FileIdentity { dev: bigint; ino: bigint }
+interface OpenDocument { file: string; fileName: string; identity: FileIdentity }
+
+const FILTERS = [{ name: 'DXF', extensions: ['dxf'] }];
+const FALLBACK_NAME = '패턴_v2.dxf';
+
+const fail = (code: FileError['code'], message: string): Result<never, FileError> => err({ code, message });
+const cancelled = fail('cancelled', '취소했습니다.');
+const wouldOverwrite = fail('would-overwrite-original', '원본 파일에는 저장할 수 없습니다. 다른 이름을 입력해 주세요.');
+
+const isDxf = (file: string): boolean => path.extname(file).toLowerCase() === '.dxf';
+/** The default macOS volume ignores case and Unicode composition. */
+const foldName = (name: string): string => name.normalize('NFC').toLowerCase();
+
+const identify = async (file: string): Promise<FileIdentity | null> => {
+  try {
+    const { dev, ino } = await stat(file, { bigint: true });
+    return { dev, ino };
+  } catch {
+    return null; // Nothing is there yet, or a link leads nowhere.
+  }
+};
+const isSameFile = (a: FileIdentity | null, b: FileIdentity | null): boolean =>
+  a !== null && b !== null && a.dev === b.dev && a.ino === b.ino;
+
+/** Compares places as well as files, because another program may have replaced or moved the original. */
+const isOriginal = async (target: string, { file, identity }: OpenDocument): Promise<boolean> => {
+  const [atTarget, atOriginal] = await Promise.all([identify(target), identify(file)]);
+  if (isSameFile(atTarget, identity) || isSameFile(atTarget, atOriginal)) return true;
+  if (foldName(path.basename(target)) !== foldName(path.basename(file))) return false;
+  return isSameFile(await identify(path.dirname(target)), await identify(path.dirname(file)));
+};
+
+const nextFreeName = (fileName: string, existing: readonly string[]): string => {
+  const { name, ext } = path.parse(fileName);
+  const [, base = name, version = '1'] = /^(.+)_v(\d+)$/i.exec(name) ?? [];
+  const used = new Set(existing.map(foldName));
+  let next = Number(version) + 1;
+  while (used.has(foldName(`${base}_v${next}${ext}`))) next += 1;
+  return `${base}_v${next}${ext}`;
+};
+
+const toSafeName = (suggested: string): string => {
+  const name = path.basename(suggested.replaceAll(':', '-')).replace(/^\.+/, '');
+  return name === '' ? FALLBACK_NAME : name;
+};
+
+export interface DxfFiles {
+  openDxf(): Promise<Result<OpenedDxf, FileError>>;
+  suggestExportName(documentId: string): Promise<string>;
+  saveDxf(documentId: string, suggestedName: string, text: string): Promise<Result<SavedDxf, FileError>>;
+}
+
+const open = async (dialogs: Dialogs, documents: Map<string, OpenDocument>): Promise<Result<OpenedDxf, FileError>> => {
+  const [chosen] = await dialogs.openFiles({ title: 'DXF 열기', properties: ['openFile'], filters: FILTERS });
+  if (chosen === undefined) return cancelled;
+  if (!isDxf(chosen)) return fail('unsupported', 'DXF 파일만 열 수 있습니다.');
+  const fileName = path.basename(chosen).normalize('NFC');
+  try {
+    const file = await realpath(chosen);
+    const { dev, ino } = await stat(file, { bigint: true });
+    // latin1 maps every byte to one character, so saving restores the same bytes.
+    const text = await readFile(file, 'latin1');
+    const documentId = randomUUID();
+    documents.set(documentId, { file, fileName, identity: { dev, ino } });
+    return ok({ documentId, fileName, text });
+  } catch (error) {
+    logFailure('open DXF', error);
+    return fail('unreadable', `${fileName} 파일을 읽지 못했습니다. 파일이 있는지, 읽기 권한이 있는지 확인해 주세요.`);
+  }
+};
+
+const save = async (
+  dialogs: Dialogs, document: OpenDocument | undefined, suggestedName: string, text: string,
+): Promise<Result<SavedDxf, FileError>> => {
+  if (!document) return fail('write-failed', '열린 파일을 찾지 못했습니다. DXF를 다시 열어 주세요.');
+  const data = Buffer.from(text, 'latin1');
+  if (data.toString('latin1') !== text) return fail('write-failed', 'DXF에 저장할 수 없는 글자가 있어 저장하지 않았습니다.');
+
+  const defaultPath = path.join(path.dirname(document.file), toSafeName(suggestedName));
+  const chosen = await dialogs.saveFile({ title: 'DXF 내보내기', defaultPath, filters: FILTERS });
+  if (chosen === null) return cancelled;
+  const target = isDxf(chosen) ? chosen : `${chosen}.dxf`;
+  try {
+    if (await isOriginal(target, document)) return wouldOverwrite;
+    const fileName = path.basename(target).normalize('NFC');
+    // The save dialog asked about `chosen`, not about the name with the added extension.
+    if (target !== chosen && await identify(target)) return fail('write-failed', `${fileName} 파일이 이미 있습니다. 다른 이름을 입력해 주세요.`);
+    await writeFileAtomic(target, data);
+    return ok({ fileName, originalFileName: document.fileName });
+  } catch (error) {
+    logFailure('save DXF', error);
+    return fail('write-failed', '파일을 저장하지 못했습니다. 폴더의 쓰기 권한과 남은 공간을 확인해 주세요.');
+  }
+};
+
+export const createDxfFiles = (dialogs: Dialogs): DxfFiles => {
+  const documents = new Map<string, OpenDocument>();
+  return {
+    openDxf: () => open(dialogs, documents),
+    suggestExportName: async (documentId) => {
+      const document = documents.get(documentId);
+      if (!document) return FALLBACK_NAME;
+      try {
+        return nextFreeName(document.fileName, await readdir(path.dirname(document.file)));
+      } catch (error) {
+        logFailure('list export names', error);
+        return nextFreeName(document.fileName, []);
+      }
+    },
+    saveDxf: (documentId, suggestedName, text) => save(dialogs, documents.get(documentId), suggestedName, text),
+  };
+};
