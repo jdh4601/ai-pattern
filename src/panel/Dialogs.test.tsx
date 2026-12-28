@@ -122,6 +122,30 @@ test('Escape cancels the piece window', async () => {
   expect(props.onCancel).toHaveBeenCalledTimes(1);
 });
 
+test('remaining pieces default to other once front, back and collar are each assigned', async () => {
+  const { props } = pieceDialog({
+    pieces: [
+      { id: 'f', name: 'Body_Front', role: null },
+      { id: 'b', name: 'Body_Back', role: null },
+      { id: 'c', name: 'Collar', role: 'collar' },
+      { id: 's', name: 'Sleeves', role: null },
+      { id: 'p', name: 'Pocket', role: null },
+    ],
+  });
+  expect(screen.getByRole('button', { name: '확인' })).toBeDisabled();
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Body_Front' }), '앞판');
+  expect(screen.getByRole('button', { name: '확인' })).toBeDisabled();
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Body_Back' }), '뒤판');
+  expect(screen.getByRole('combobox', { name: 'Sleeves' })).toHaveValue('other');
+  expect(screen.getByRole('combobox', { name: 'Pocket' })).toHaveValue('other');
+  expect(screen.getByRole('button', { name: '확인' })).toBeEnabled();
+  await userEvent.click(screen.getByRole('button', { name: '확인' }));
+  expect(props.onConfirm).toHaveBeenCalledWith({
+    pieceRoles: { f: 'front', b: 'back', c: 'collar', s: 'other', p: 'other' },
+    edgeRoles: {},
+  });
+});
+
 const keyProps: ApiKeyDialogProps = {
   hasKey: false, isSaving: false, error: null, onSave: jest.fn(), onClear: jest.fn(), onClose: jest.fn(),
 };

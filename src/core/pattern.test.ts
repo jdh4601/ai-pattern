@@ -47,3 +47,37 @@ test('duplicate role suffixes need a user decision', () => {
   const doc = unwrap(parseDxf(dxf([...block('A FR', 'M', shape), ...block('B FR', 'M', shape)])));
   expect(unwrap(readPattern(doc)).pieces.map(p => p.role)).toEqual([null, null]);
 });
+
+test('auto-matches underscore/hyphen names and marks panels, pockets, sleeves and stands as other', () => {
+  const names = [
+    'Body_Front', 'Body_Back', 'Body_Back_Panel', 'Sleeves',
+    'Sleeves_Panel', 'Body_Front_Pocket', 'Collar', 'Collar_Stand',
+  ];
+  const doc = unwrap(parseDxf(dxf(names.flatMap(name => block(name, 'M', shape)))));
+  expect(unwrap(readPattern(doc)).pieces.map(p => [p.name, p.role])).toEqual([
+    ['Body_Front', 'front'],
+    ['Body_Back', 'back'],
+    ['Body_Back_Panel', 'other'],
+    ['Sleeves', 'other'],
+    ['Sleeves_Panel', 'other'],
+    ['Body_Front_Pocket', 'other'],
+    ['Collar', 'collar'],
+    ['Collar_Stand', 'other'],
+  ]);
+});
+
+test('auto-matches Front_Body, Korean variants and CLO selffabric suffixes while ignoring sleeve front/back', () => {
+  const names = ['Front_Body', 'Back_Body', '칼라', 'Sleeve_Front', 'Sleeve_Back'];
+  const doc = unwrap(parseDxf(dxf(names.flatMap(name => block(name, 'M', shape)))));
+  expect(unwrap(readPattern(doc)).pieces.map(p => [p.name, p.role])).toEqual([
+    ['Front_Body', 'front'],
+    ['Back_Body', 'back'],
+    ['칼라', 'collar'],
+    ['Sleeve_Front', 'other'],
+    ['Sleeve_Back', 'other'],
+  ]);
+
+  const clo = ['L-100-FR_selffabric_1', 'L-100-BK_selffabric_1', 'Collar_selffabric_1', 'L-100-SL_selffabric_1'];
+  const cloDoc = unwrap(parseDxf(dxf(clo.flatMap(name => block(name, 'M', shape)))));
+  expect(unwrap(readPattern(cloDoc)).pieces.map(p => p.role)).toEqual(['front', 'back', 'collar', 'other']);
+});

@@ -37,9 +37,15 @@ export function PieceDialog({ pieces, edges, message, onCancel, onConfirm }: Pie
   const [pieceChoices, setPieceChoices] = useState<Readonly<Record<string, PieceRole>>>({});
   const [edgeChoices, setEdgeChoices] = useState<Readonly<Record<string, EdgeRole>>>({});
 
-  const chosenPieces = pieces.map(({ id, name, role }) => ({ id, name, role: pieceChoices[id] ?? role }));
+  const pickedPieces = pieces.map(({ id, name, role }) => ({ id, name, role: pieceChoices[id] ?? role }));
+  const count = (target: PieceRole) => pickedPieces.filter(({ role }) => role === target).length;
+  const hasCoreRoles = count('front') === 1 && count('back') === 1 && count('collar') === 1;
+  const chosenPieces = pickedPieces.map((piece) => ({ ...piece, role: piece.role ?? (hasCoreRoles ? 'other' : null) }));
   // The lines of a piece with a new role are read again by the app, so their old roles must not be sent back.
-  const changedPieces = new Set(pieces.filter(({ id, role }) => (pieceChoices[id] ?? role) !== role).map(({ id }) => id));
+  const changedPieces = new Set(pieces.filter(({ id, role }) => {
+    const next = chosenPieces.find((piece) => piece.id === id)?.role ?? null;
+    return next !== role;
+  }).map(({ id }) => id));
   const chosenEdges = edges.map(({ ref, label, role }) => {
     const key = `${ref.pieceId}/${ref.edgeId}`;
     const isLocked = changedPieces.has(ref.pieceId);
