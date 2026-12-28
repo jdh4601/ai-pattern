@@ -14,13 +14,17 @@ const addCodex = async (directory: string, mode = 0o755): Promise<string> => {
 };
 
 it('looks in PATH first, then in the usual install folders', () => {
-  expect(searchDirectories({ PATH: '/usr/bin:/bin' }, '/Users/me'))
-    .toEqual(['/usr/bin', '/bin', '/Users/me/.local/bin', '/opt/homebrew/bin', '/usr/local/bin']);
+  expect(searchDirectories({ PATH: '/usr/bin:/bin' }, '/Users/me')).toEqual([
+    '/usr/bin', '/bin', '/Users/me/.local/bin', '/Users/me/.npm-global/bin',
+    '/Users/me/.bun/bin', '/Users/me/.volta/bin', '/opt/homebrew/bin', '/usr/local/bin',
+  ]);
 });
 
 it('ignores relative and repeated PATH entries', () => {
-  expect(searchDirectories({ PATH: '.::bin:/usr/local/bin' }, '/Users/me'))
-    .toEqual(['/usr/local/bin', '/Users/me/.local/bin', '/opt/homebrew/bin']);
+  expect(searchDirectories({ PATH: '.::bin:/usr/local/bin' }, '/Users/me')).toEqual([
+    '/usr/local/bin', '/Users/me/.local/bin', '/Users/me/.npm-global/bin',
+    '/Users/me/.bun/bin', '/Users/me/.volta/bin', '/opt/homebrew/bin',
+  ]);
 });
 
 it('skips folders and files that cannot be run', async () => {

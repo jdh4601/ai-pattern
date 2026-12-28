@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type Anthropic from '@anthropic-ai/sdk';
@@ -9,6 +9,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { AiError } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
+import { searchDirectories } from './cli-path';
 import { CLI_ERRORS, EMPTY_OUTCOME, readLine, toReply } from './cli-result';
 import { aiError } from './errors';
 import { extractPdf } from './pdf';
@@ -131,10 +132,13 @@ const toArguments = (schemaPath: string, images: readonly string[]): string[] =>
   '--output-schema', schemaPath, '--json', '-',
 ];
 
-const toEnvironment = (executable: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
-  ...Object.fromEntries(Object.entries(env).filter(([name]) => !OTHER_ACCOUNT.includes(name))),
-  PATH: [path.dirname(executable), env.PATH].filter(Boolean).join(path.delimiter),
-});
+const toEnvironment = (executable: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+  const dirs = [...new Set([path.dirname(executable), ...searchDirectories(env, env.HOME || homedir())])];
+  return {
+    ...Object.fromEntries(Object.entries(env).filter(([name]) => !OTHER_ACCOUNT.includes(name))),
+    PATH: dirs.join(path.delimiter),
+  };
+};
 
 const stop = (child: ChildProcessWithoutNullStreams, graceMs: number): void => {
   if (child.exitCode !== null || child.signalCode !== null) return;

@@ -132,7 +132,10 @@ describe('request', () => {
     await advisorFor(cli, { env: { ...overrides, PATH: '/usr/bin', HOME: '/Users/someone' } }).analyze(context);
     const { env } = await cli.lastCall();
     for (const name of Object.keys(overrides)) expect(env).not.toHaveProperty(name);
-    expect(env.PATH).toBe(`${cli.directory}:/usr/bin`);
+    expect(env.PATH?.split(':')).toEqual([
+      cli.directory, '/usr/bin', '/Users/someone/.local/bin', '/Users/someone/.npm-global/bin',
+      '/Users/someone/.bun/bin', '/Users/someone/.volta/bin', '/opt/homebrew/bin', '/usr/local/bin',
+    ]);
     expect(env.HOME).toBe('/Users/someone');
   });
 

@@ -5,7 +5,15 @@ import path from 'node:path';
 /** An app started from Finder gets a short PATH, so the usual install folders are always included. */
 export const searchDirectories = (env: NodeJS.ProcessEnv, home: string): readonly string[] => {
   const fromPath = (env.PATH ?? '').split(path.delimiter).filter((entry) => path.isAbsolute(entry));
-  return [...new Set([...fromPath, path.join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin'])];
+  return [...new Set([
+    ...fromPath,
+    path.join(home, '.local/bin'),
+    path.join(home, '.npm-global/bin'),
+    path.join(home, '.bun/bin'),
+    path.join(home, '.volta/bin'),
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+  ])];
 };
 
 const isExecutableFile = async (file: string): Promise<boolean> => {
