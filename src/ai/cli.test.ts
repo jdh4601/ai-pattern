@@ -63,11 +63,15 @@ describe('request', () => {
 
   it('uses only the account that is logged in to the CLI', async () => {
     const cli = await createFakeCli(emitting(successResult(analysisReply)));
-    const credentials = { ANTHROPIC_API_KEY: 'key', ANTHROPIC_AUTH_TOKEN: 'token', ANTHROPIC_BASE_URL: 'http://other.invalid' };
-    await advisorFor(cli, { env: { ...credentials, HOME: '/Users/someone' } }).analyze(context);
+    const credentials = {
+      ANTHROPIC_API_KEY: 'key', ANTHROPIC_AUTH_TOKEN: 'token', ANTHROPIC_BASE_URL: 'http://other.invalid',
+      ANTHROPIC_CUSTOM_HEADERS: 'x-api-key: other', CLAUDE_CODE_OAUTH_TOKEN: 'token', CLAUDE_CODE_USE_BEDROCK: '1',
+    };
+    const kept = { HOME: '/Users/someone', CLAUDE_CONFIG_DIR: '/Users/someone/.claude', HTTPS_PROXY: 'http://proxy.invalid' };
+    await advisorFor(cli, { env: { ...credentials, ...kept, CLAUDE_CODE_MAX_RETRIES: '10' } }).analyze(context);
     const { env } = await cli.lastCall();
     for (const name of Object.keys(credentials)) expect(env).not.toHaveProperty(name);
-    expect(env.HOME).toBe('/Users/someone');
+    expect(env).toMatchObject({ ...kept, CLAUDE_CODE_MAX_RETRIES: '2' });
   });
 
   it('asks for solutions the same way', async () => {

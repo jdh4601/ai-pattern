@@ -35,13 +35,16 @@ const toArguments = ({ system, format }: ModelRequest): string[] => [
 const toInput = ({ content }: ModelRequest): string =>
   `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`;
 
-/** These would replace the account that is logged in to the CLI, which is the one the settings mention. */
-const OTHER_ACCOUNT: readonly string[] = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL'];
+/**
+ * These can choose another account, provider or address than the login that the settings mention.
+ * CLAUDE_CONFIG_DIR stays, because it says where that login is kept.
+ */
+const OTHER_ACCOUNT = /^(?:ANTHROPIC|CLAUDE_CODE)_/;
 
 const toEnvironment = (executable: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(Object.entries(env).filter(([name]) => !OTHER_ACCOUNT.test(name))),
   // The CLI retries ten times by default, which hides a lost connection for minutes. The SDK also retries twice.
   CLAUDE_CODE_MAX_RETRIES: '2',
-  ...Object.fromEntries(Object.entries(env).filter(([name]) => !OTHER_ACCOUNT.includes(name))),
   // An npm install of the CLI starts with `env node`, and node sits in the same folder.
   PATH: [path.dirname(executable), env.PATH].filter(Boolean).join(path.delimiter),
 });
