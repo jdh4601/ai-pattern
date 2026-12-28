@@ -94,7 +94,8 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   };
 
   const send = async () => {
-    if (!document || !draft.text.trim()) return;
+    if (!draft.text.trim()) return;
+    if (!document) { setNotice('먼저 DXF 패턴을 열어 주세요.'); return; }
     const { session } = document;
     if (!session.measurements.ok) { checkMeasurements(session); return; }
     const requestId = crypto.randomUUID();
@@ -149,7 +150,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   };
 
   const startExport = useCallback(async () => {
-    if (!document) return;
+    if (!document) { setNotice('열린 패턴이 없어 내보낼 내용이 없습니다.'); return; }
     if (state.past.length === 0) { setNotice('적용한 수정이 없어 내보낼 내용이 없습니다.'); return; }
     if (step.name === 'solutions') { setNotice('보고 있는 해결안은 아직 적용되지 않았습니다. 적용하거나 이전 단계로 돌아간 뒤 내보내 주세요.'); return; }
     const { id: documentId, session } = document;

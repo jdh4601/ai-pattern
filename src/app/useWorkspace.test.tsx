@@ -222,3 +222,11 @@ test('a pattern that no choice can make measurable shows the reason, not the pie
   expect(current()).toMatchObject({ dialog: null, notice: '재봉선이 따로 있습니다.' });
   expect(desktop.analyze).not.toHaveBeenCalled();
 });
+
+test('sending a question before opening a pattern asks the user to open a DXF first', async () => {
+  const { current, desktop } = setup();
+  act(() => current().setDraftText('카라가 처져요'));
+  await act(async () => { await current().send(); });
+  expect(current().notice).toContain('DXF');
+  expect(desktop.analyze).not.toHaveBeenCalled();
+});

@@ -110,7 +110,7 @@ export function Toolbar({ styleName, size, tool, onToolChange }: ToolbarProps) {
     <header className={styles.toolbar} aria-label="도구 막대">
       <div className={styles.titleGroup}>
         <p className={styles.styleName}>{styleName}</p>
-        <p className={styles.size}>사이즈 {size}</p>
+        <p className={styles.size}>{size ? `사이즈 ${size}` : '열린 파일 없음'}</p>
       </div>
       <div className={styles.tools} role="toolbar" aria-label="도면 도구">
         {LEFT_TOOLS.map((item) => (

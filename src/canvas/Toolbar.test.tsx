@@ -66,4 +66,11 @@ describe('Toolbar', () => {
     expect(onToolChange).not.toHaveBeenCalled();
     expect(screen.getByText('첫 버전에서는 지원하지 않습니다')).toBeInTheDocument();
   });
+
+  it('shows an empty-file subtitle when size is blank', () => {
+    render(<Toolbar styleName="새 도면" size="" tool="ask" onToolChange={jest.fn()} />);
+    expect(screen.getByText('새 도면')).toBeInTheDocument();
+    expect(screen.getByText('열린 파일 없음')).toBeInTheDocument();
+    expect(screen.queryByText(/^사이즈/)).not.toBeInTheDocument();
+  });
 });
