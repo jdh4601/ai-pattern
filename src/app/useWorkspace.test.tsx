@@ -195,3 +195,19 @@ test('the fit command asks the canvas once per use', async () => {
   await command('fit-view');
   expect(current().fitRequest).toBe(2);
 });
+
+test('a piece with a new role loses the line roles chosen for its old role', async () => {
+  const opened = (source: string, options = {}) => {
+    const base = session(source);
+    const pieces = [{ id: 'p', role: 'front', edges: [] }, { id: 'q', role: 'back', edges: [] }];
+    return ok({ ...base, options, pattern: { ...base.pattern, pieces } });
+  };
+  const open = jest.fn(opened);
+  const { current, command } = setup({}, { open } as never);
+  await command('open');
+  act(() => current().assignRoles({ pieceRoles: { p: 'front', q: 'back' }, edgeRoles: { 'p/1': 'front-neck', 'q/1': 'back-neck' } }));
+  act(() => current().assignRoles({ pieceRoles: { p: 'collar', q: 'back' }, edgeRoles: {} }));
+  expect(open).toHaveBeenLastCalledWith('original', {
+    pieceRoles: { p: 'collar', q: 'back' }, edgeRoles: { 'q/1': 'back-neck' },
+  });
+});

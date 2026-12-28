@@ -71,11 +71,14 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
 
   const assignRoles: PieceDialogProps['onConfirm'] = (roles) => {
     if (!document) return;
-    const { source, options } = document.session;
+    const { source, options, pattern } = document.session;
+    // Line roles chosen for a piece's old role would block reading its lines again.
+    const keptPieces = new Set(pattern.pieces.filter(({ id, role }) => (roles.pieceRoles[id] ?? role) === role).map(({ id }) => id));
+    const keptEdges = Object.entries(options.edgeRoles ?? {}).filter(([key]) => keptPieces.has(key.slice(0, key.lastIndexOf('/'))));
     const opened = engine.open(source, {
       ...options,
       pieceRoles: { ...options.pieceRoles, ...roles.pieceRoles },
-      edgeRoles: { ...options.edgeRoles, ...roles.edgeRoles },
+      edgeRoles: { ...Object.fromEntries(keptEdges), ...roles.edgeRoles },
     });
     if (!opened.ok) { setNotice(opened.error.message); return; }
     const { measurements } = opened.value;
