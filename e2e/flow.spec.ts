@@ -70,3 +70,49 @@ test('a connection failure is shown and the question stays in the input', async 
     await app.close();
   }
 });
+
+test('Gemini answers without access to files when the GPT usage limit is reached', async () => {
+  const { app, page, folder, agyLogPath } = await startApp();
+  const original = join(folder, 'demo.dxf');
+  await writeFile(original, garment(), 'latin1');
+  try {
+    await answerOpenDialog(app, original);
+    await clickMenu(app, 'DXF 가져오기');
+    await page.getByRole('textbox', { name: '질문' }).fill('한도를 넘겨 주세요');
+    await page.getByRole('button', { name: '보내기' }).click();
+    await page.getByRole('button', { name: /달림선/ }).click();
+    await expect(page.getByText('1 / 3')).toBeVisible();
+    await expect(page.getByRole('alert')).toBeHidden();
+    const requests = (await readFile(agyLogPath, 'utf8')).trim().split('\n');
+    expect(requests).toHaveLength(2);
+    for (const request of requests) {
+      const { permissions } = (JSON.parse(request) as { settings: { permissions: { allow: string[]; deny: string[] } } }).settings;
+      expect(permissions.allow).toEqual([]);
+      expect(permissions.deny).toEqual(expect.arrayContaining(['read_file(*)', 'command(*)', 'read_url(*)']));
+    }
+  } finally {
+    await app.close();
+  }
+});
+
+test('a saved conversation can be reopened with its solutions', async () => {
+  const { app, page, folder } = await startApp();
+  const original = join(folder, 'demo.dxf');
+  await writeFile(original, garment(), 'latin1');
+  try {
+    await answerOpenDialog(app, original);
+    await clickMenu(app, 'DXF 가져오기');
+    await page.getByRole('textbox', { name: '질문' }).fill('카라가 처져요');
+    await page.getByRole('button', { name: '보내기' }).click();
+    await page.getByRole('button', { name: /달림선/ }).click();
+    await expect(page.getByText('1 / 3')).toBeVisible();
+    await page.getByRole('button', { name: '새 대화' }).click();
+    await expect(page.getByText('1 / 3')).toBeHidden();
+    await page.getByRole('button', { name: '대화 기록' }).click();
+    await page.getByRole('button', { name: /카라 처짐 진단/ }).click();
+    await expect(page.getByText('1 / 3')).toBeVisible();
+    await expect(page.getByText('카라가 처져요')).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
