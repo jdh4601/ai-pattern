@@ -3,7 +3,7 @@ import '@testing-library/jest-dom';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import type { AttachmentEvidence } from '../shared/ai';
+import type { AttachmentEvidence, AttachmentInfo } from '../shared/ai';
 import type { Adjustment, Measurements, SolutionPreview } from '../shared/pattern';
 import type { PanelView, SolutionCard } from '../shared/ui';
 import { drawing, photo, renderPanel } from './testFixtures';
@@ -62,7 +62,7 @@ const solutions = (
   index = 0,
   summary = '제안 요약입니다.',
   evidence: readonly AttachmentEvidence[] = [],
-  attachments = question.attachments,
+  attachments: readonly AttachmentInfo[] = question.attachments,
 ): PanelView => ({
   step: 'solutions',
   question: { ...question, attachments },
