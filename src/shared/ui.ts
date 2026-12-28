@@ -72,6 +72,8 @@ export interface PanelProps {
 
 export interface ExportDialogProps {
   fileName: string;
+  /** Name of the DXF convention of the opened file, shown as it is. */
+  format: string;
   pieceCount: number;
   size: string;
   otherSizeCount: number;

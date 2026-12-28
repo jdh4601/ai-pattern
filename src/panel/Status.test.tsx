@@ -44,6 +44,13 @@ test('a failed connection is announced above the input and can be sent again', a
   expect(screen.queryByRole('button', { name: 'API 키 설정' })).not.toBeInTheDocument();
 });
 
+test('without any way to reach the AI the message from the app is shown as written', () => {
+  renderPanel({ draft: written, error: failed('missing-key', 'Claude CLI에 로그인하거나 API 키를 등록해 주세요.') });
+  const alert = screen.getByRole('alert');
+  expect(alert).toHaveTextContent('AI를 사용할 준비가 되지 않았습니다');
+  expect(alert).toHaveTextContent('Claude CLI에 로그인하거나 API 키를 등록해 주세요.');
+});
+
 test.each(['missing-key', 'invalid-key'] as const)('%s offers the settings', async (code) => {
   const { props } = renderPanel({ draft: written, error: failed(code) });
   await userEvent.click(screen.getByRole('button', { name: 'API 키 설정' }));

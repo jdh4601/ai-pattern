@@ -8,7 +8,7 @@ import { ApiKeyDialog, ExportDialog, ExportDoneDialog, PieceDialog } from './ind
 
 function exportDialog(overrides: Partial<ExportDialogProps> = {}) {
   const props: ExportDialogProps = {
-    fileName: 'SAMPLE_v2.dxf', pieceCount: 3, size: 'M', otherSizeCount: 4, warnings: [],
+    fileName: 'SAMPLE_v2.dxf', format: 'ASTM', pieceCount: 3, size: 'M', otherSizeCount: 4, warnings: [],
     isSaving: false, error: null, onCancel: jest.fn(), onExport: jest.fn(), ...overrides,
   };
   return { props, ...render(<ExportDialog {...props} />) };
@@ -24,6 +24,12 @@ test('the export window lists what will be saved and what to check', () => {
   expect(dialog).toHaveTextContent('사이즈M');
   expect(dialog).toHaveTextContent('사이즈 M만 바뀌었습니다. 나머지 4개 사이즈의 그레이딩과 바뀐 선의 시접, 노치를 확인해 주세요.');
   expect(dialog).toHaveTextContent('노치 위치가 바뀌었습니다.');
+});
+
+test('the format row shows what the app read from the file', () => {
+  exportDialog({ format: 'AAMA' });
+  expect(screen.getByRole('dialog')).toHaveTextContent('형식AAMA');
+  expect(screen.getByRole('dialog')).not.toHaveTextContent('ASTM');
 });
 
 test('a file with one size does not mention other sizes', () => {
@@ -129,6 +135,14 @@ test('the key is typed hidden and saved without surrounding spaces', async () =>
   expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
   await userEvent.type(keyInput(), '  test-key {Enter}');
   expect(onSave).toHaveBeenCalledWith('test-key');
+});
+
+test('without a key the window says the signed-in Claude CLI is used', () => {
+  const { rerender } = render(<ApiKeyDialog {...keyProps} />);
+  const notice = 'API 키가 없으면 이 Mac에 로그인된 Claude CLI(Sonnet)를 사용합니다.';
+  expect(screen.getByRole('dialog')).toHaveTextContent(notice);
+  rerender(<ApiKeyDialog {...keyProps} hasKey />);
+  expect(screen.getByRole('dialog')).not.toHaveTextContent('CLI');
 });
 
 test('a stored key is never shown again and can be removed', async () => {
