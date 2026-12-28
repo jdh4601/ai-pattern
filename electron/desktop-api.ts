@@ -9,11 +9,12 @@ type Ipc = Pick<IpcRenderer, 'invoke' | 'send'> & {
 };
 
 /** Everything the window can do outside its own page. Each function has its own fixed channel. */
-export const createDesktopApi = (ipc: Ipc, isTyping: () => boolean): DesktopApi => ({
+export const createDesktopApi = (ipc: Ipc, isTyping: () => boolean, pathOf: (file: File) => string): DesktopApi => ({
   openDxf: () => ipc.invoke('openDxf'),
   suggestExportName: (documentId) => ipc.invoke('suggestExportName', documentId),
   saveDxf: (documentId, suggestedName, text) => ipc.invoke('saveDxf', documentId, suggestedName, text),
   pickAttachments: (source) => ipc.invoke('pickAttachments', source),
+  attachDropped: (files) => ipc.invoke('attachDropped', files.map(pathOf)),
   removeAttachment: (id) => ipc.invoke('removeAttachment', id),
   analyze: (requestId, context) => ipc.invoke('analyze', requestId, context),
   propose: (requestId, request) => ipc.invoke('propose', requestId, request),

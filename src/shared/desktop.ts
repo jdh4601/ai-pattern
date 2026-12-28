@@ -23,6 +23,8 @@ export interface DesktopApi {
   suggestExportName(documentId: string): Promise<string>;
   saveDxf(documentId: string, suggestedName: string, text: string): Promise<Result<SavedDxf, FileError>>;
   pickAttachments(source: 'files' | 'folder'): Promise<Result<readonly AttachmentInfo[], FileError>>;
+  /** Files that the user dropped on the window. A folder stands for the files in it. */
+  attachDropped(files: readonly File[]): Promise<Result<readonly AttachmentInfo[], FileError>>;
   removeAttachment(id: string): Promise<void>;
   analyze(requestId: string, context: PatternContext): Promise<Result<SymptomAnalysis, AiError>>;
   propose(requestId: string, request: SolutionRequest): Promise<Result<SolutionAdvice, AiError>>;

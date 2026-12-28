@@ -17,6 +17,7 @@ function createDesktop() {
     suggestExportName: jest.fn(async () => 'demo_v2.dxf'),
     saveDxf: jest.fn(async () => ok({ fileName: 'demo_v2.dxf', originalFileName: 'demo.dxf' })),
     pickAttachments: jest.fn(async () => ok([])),
+    attachDropped: jest.fn(async () => ok([])),
     removeAttachment: jest.fn(async () => undefined),
     analyze: jest.fn(),
     propose: jest.fn(),

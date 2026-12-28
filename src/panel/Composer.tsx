@@ -14,6 +14,8 @@ type ComposerProps = Pick<PanelProps, 'draft' | 'focusRequest' | 'onDraftTextCha
   isPending: boolean;
   /** True before the first question of a conversation. */
   isFirstQuestion: boolean;
+  /** Files are held over the panel and can be let go. */
+  isDraggingFiles: boolean;
 };
 
 /** Moves the cursor to the input on request. `isAwaiting` lasts until something is typed, also when the window loses the focus. */
@@ -29,6 +31,11 @@ function useRequestedFocus(focusRequest: number, isEmpty: boolean) {
     setIsAwaiting(isEmptyNow.current);
   }, [focusRequest]);
   return { ref, isAwaiting: isAwaiting && isEmpty, stopAwaiting: () => setIsAwaiting(false) };
+}
+
+function hintFor(draft: Draft, isDraggingFiles: boolean): string {
+  if (isDraggingFiles) return '여기에 놓으면 첨부합니다';
+  return hasContext(draft) ? '드래그한 부분이나 파일을 더 넣을 수 있습니다' : '도식화 이미지나 작업지시서를 드래그하여 넣어보세요';
 }
 
 const hasContext = (draft: Draft): boolean => draft.hasSelection || draft.attachments.length > 0;
@@ -47,7 +54,7 @@ export function Composer(props: ComposerProps) {
   }
 
   return (
-    <div className={isFilled ? `${styles.box} ${styles.filled}` : styles.box}>
+    <div className={[styles.box, isFilled && styles.filled, props.isDraggingFiles && styles.dropping].filter(Boolean).join(' ')}>
       {draft.attachments.length > 0 && <AttachmentChips attachments={draft.attachments} onRemove={props.onRemoveAttachment} />}
       <div className={styles.line}>
         {draft.hasSelection && (
@@ -66,9 +73,7 @@ export function Composer(props: ComposerProps) {
       <div className={styles.footer}>
         <div className={styles.footerStart}>
           <AttachMenu onAttach={props.onAttach} />
-          <span className={styles.hint}>
-            {hasContext(draft) ? '드래그한 부분이나 파일을 더 넣을 수 있습니다' : '도면을 드래그하거나 파일을 넣어 보세요'}
-          </span>
+          <span className={styles.hint}>{hintFor(draft, props.isDraggingFiles)}</span>
         </div>
         <button type="button" className={canSend ? `${styles.send} ${styles.sendActive}` : styles.send} aria-label="보내기"
           disabled={!canSend} onClick={onSend}>

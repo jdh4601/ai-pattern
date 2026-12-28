@@ -25,6 +25,8 @@ export interface AttachmentStoreOptions {
 }
 export interface AttachmentStore {
   pick(source: 'files' | 'folder'): Promise<Result<readonly AttachmentInfo[], FileError>>;
+  /** Files and folders that were dropped on the window. */
+  drop(paths: readonly string[]): Promise<Result<readonly AttachmentInfo[], FileError>>;
   remove(id: string): void;
   /** Checks the size of all attachments of one request together. */
   checkTotal(ids: readonly string[]): Result<void, { message: string }>;
@@ -117,6 +119,26 @@ const confirmFiles = (dialogs: Dialogs, accepted: readonly Candidate[], rejected
     buttons: ['첨부', '취소'],
   });
 
+const filesInFolder = async (folder: string): Promise<Result<readonly string[], FileError>> => {
+  try {
+    const files = await listFolder(folder);
+    return files.length > 0 ? ok(files) : fail('unsupported', '폴더에 첨부할 수 있는 이미지, PDF, 텍스트, DXF 파일이 없습니다.');
+  } catch (error) {
+    logFailure('list folder', error);
+    return fail('unreadable', '폴더를 읽지 못했습니다. 읽기 권한을 확인해 주세요.');
+  }
+};
+
+/** A path that cannot be read is no folder. Reading it as a file then tells the user what is wrong. */
+const isFolder = async (file: string): Promise<boolean> => {
+  try {
+    return (await stat(file)).isDirectory();
+  } catch (error) {
+    logFailure('look at dropped file', error);
+    return false;
+  }
+};
+
 const chooseFiles = async (dialogs: Dialogs, source: 'files' | 'folder'): Promise<Result<readonly string[], FileError>> => {
   const chosen = await dialogs.openFiles(source === 'folder'
     ? { title: '폴더 첨부', properties: ['openDirectory'] }
@@ -127,14 +149,7 @@ const chooseFiles = async (dialogs: Dialogs, source: 'files' | 'folder'): Promis
     });
   const [first] = chosen;
   if (first === undefined) return fail('cancelled', '취소했습니다.');
-  if (source === 'files') return ok(chosen);
-  try {
-    const files = await listFolder(first);
-    return files.length > 0 ? ok(files) : fail('unsupported', '폴더에 첨부할 수 있는 이미지, PDF, 텍스트, DXF 파일이 없습니다.');
-  } catch (error) {
-    logFailure('list folder', error);
-    return fail('unreadable', '폴더를 읽지 못했습니다. 읽기 권한을 확인해 주세요.');
-  }
+  return source === 'files' ? ok(chosen) : filesInFolder(first);
 };
 
 export const createAttachmentStore = ({ dialogs, createThumbnail }: AttachmentStoreOptions): AttachmentStore => {
@@ -157,15 +172,25 @@ export const createAttachmentStore = ({ dialogs, createThumbnail }: AttachmentSt
     return { id, name, kind, bytes, ...(thumbnail ? { thumbnail } : {}) };
   };
 
+  const add = async (files: readonly string[], hasFolder: boolean): Promise<Result<readonly AttachmentInfo[], FileError>> => {
+    const { accepted, rejected } = await inspect(files);
+    if (accepted.length === 0) return fail('unsupported', rejected.map(describeRejection).join('\n'));
+    const needsConfirmation = hasFolder || rejected.length > 0;
+    if (needsConfirmation && !await confirmFiles(dialogs, accepted, rejected)) return fail('cancelled', '취소했습니다.');
+    return ok(await Promise.all(accepted.map(register)));
+  };
+
   return {
     pick: async (source) => {
       const files = await chooseFiles(dialogs, source);
-      if (!files.ok) return files;
-      const { accepted, rejected } = await inspect(files.value);
-      if (accepted.length === 0) return fail('unsupported', rejected.map(describeRejection).join('\n'));
-      const needsConfirmation = source === 'folder' || rejected.length > 0;
-      if (needsConfirmation && !await confirmFiles(dialogs, accepted, rejected)) return fail('cancelled', '취소했습니다.');
-      return ok(await Promise.all(accepted.map(register)));
+      return files.ok ? add(files.value, source === 'folder') : files;
+    },
+    drop: async (paths) => {
+      const folders = await Promise.all(paths.map(isFolder));
+      const groups = await Promise.all(paths.map((file, i) => (folders[i] ? filesInFolder(file) : ok([file]))));
+      const files = groups.flatMap((group) => (group.ok ? group.value : []));
+      const failed = groups.find((group) => !group.ok);
+      return files.length === 0 && failed && !failed.ok ? failed : add(files, folders.includes(true));
     },
     remove: (id) => {
       // A sent attachment is needed again when the user asks for solutions.

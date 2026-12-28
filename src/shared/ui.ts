@@ -79,6 +79,7 @@ export interface PanelProps {
   onDraftTextChange(text: string): void;
   onRemoveSelection(): void;
   onAttach(source: 'files' | 'folder'): void;
+  onDropFiles(files: readonly File[]): void;
   onRemoveAttachment(id: string): void;
   onSend(): void;
   onCancel(): void;

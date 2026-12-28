@@ -6,7 +6,10 @@ import type { Adjustment, Measurements } from '../src/shared/pattern';
 import { conversationId, conversationRecord } from './conversations';
 import { makeVersionRecordSchema, versionScope } from './version-history';
 
-export type DesktopHandlers = Omit<DesktopApi, 'onMenuCommand'>;
+/** The preload script turns dropped files into paths, which the page itself never sees. */
+export type DesktopHandlers = Omit<DesktopApi, 'onMenuCommand' | 'attachDropped'> & {
+  attachDropped(paths: readonly string[]): ReturnType<DesktopApi['attachDropped']>;
+};
 
 const id = z.string().min(1).max(200);
 const mm = z.number().finite();
@@ -82,6 +85,7 @@ export const ARGUMENTS: { readonly [Name in keyof DesktopHandlers]: z.ZodType<Pa
   suggestExportName: z.tuple([id]),
   saveDxf: z.tuple([id, z.string().max(1000), z.string().max(60_000_000)]),
   pickAttachments: z.tuple([z.enum(['files', 'folder'])]),
+  attachDropped: z.tuple([z.array(z.string().min(1).max(4096)).min(1).max(1000)]),
   removeAttachment: z.tuple([id]),
   analyze: z.tuple([id, context]),
   propose: z.tuple([id, solutionRequest]),
