@@ -21,12 +21,20 @@ const isStyleCode = (word: string): boolean => {
 
 const hasQuantity = (text: string): boolean => NUMBER_OR_UNIT.test(text) || SPELLED_MILLI.test(text);
 
+/** The number of a step belongs to its line and is not a sentence. */
+const LIST_MARKER = /^\s*((?:\d{1,2}[.)]|[-•·])\s+)?(.*)$/u;
+
 export const keepSentences = (text: string, shouldKeep: (sentence: string) => boolean): string =>
-  text
-    .split(SENTENCE_END)
-    .map((sentence) => sentence.trim())
-    .filter((sentence) => sentence !== '' && shouldKeep(sentence))
-    .join(' ');
+  text.split('\n').flatMap((line) => {
+    if (line.trim() === '') return [''];
+    const [, marker = '', rest = ''] = LIST_MARKER.exec(line) ?? [];
+    const kept = rest
+      .split(SENTENCE_END)
+      .map((sentence) => sentence.trim())
+      .filter((sentence) => sentence !== '' && shouldKeep(sentence))
+      .join(' ');
+    return kept === '' ? [] : [`${marker}${kept}`];
+  }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
 const GENERAL_TITLE = '패턴 상담';
 /** Words that only make sense in front of the quantity that follows them. */

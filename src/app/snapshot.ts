@@ -3,9 +3,9 @@ import { z } from 'zod';
 const edges = z.array(z.object({ pieceId: z.string(), edgeId: z.string() }));
 const evidence = z.array(z.object({ attachmentId: z.string(), note: z.string() }));
 const amount = z.number().positive();
-/** The screen needs something to choose from, and finds the choice by its id. */
+/** The screen finds the choice by its id. A plain answer has nothing to choose from. */
 const hasUniqueIds = (items: readonly { id: string }[]): boolean =>
-  items.length > 0 && new Set(items.map(({ id }) => id)).size === items.length;
+  new Set(items.map(({ id }) => id)).size === items.length;
 const neckAdjustments = [
   z.object({ kind: z.literal('raise-front-neck'), mm: amount }),
   z.object({ kind: z.literal('narrow-neck'), mm: amount }),
@@ -30,6 +30,7 @@ const snapshotSchema = z.object({
     intro: z.string(),
     symptoms: z.array(z.object({
       id: z.string(), title: z.string(), summary: z.string(), checkPoint: z.string(), canModify: z.boolean(),
+      clarification: z.object({ question: z.string(), options: z.array(z.string()) }).optional(),
     })).refine(hasUniqueIds),
     evidence,
   }),
@@ -87,7 +88,7 @@ const snapshotV1Schema = z.object({
     conversationTitle: z.string(),
     symptoms: z.array(z.object({
       id: z.enum(['seam-wavy', 'collar-tip-drops', 'collar-stands-away', 'collar-sags-over-time']), reason: z.string(),
-    })).refine(hasUniqueIds),
+    })).min(1).refine(hasUniqueIds),
     evidence,
   }),
   proposals: z.array(z.object({ adjustment: z.discriminatedUnion('kind', neckAdjustments), reason: z.string() })),

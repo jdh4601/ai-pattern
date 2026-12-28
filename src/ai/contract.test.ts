@@ -17,7 +17,6 @@ describe('parseAnalysis', () => {
 
   it.each([
     ['text that is not JSON', '{"conversationTitle": "카'],
-    ['empty symptoms', json({ ...analysisReply, symptoms: [] })],
     ['duplicate symptom ids', json({
       ...analysisReply,
       symptoms: [analysisReply.symptoms[0]!, analysisReply.symptoms[0]!],
@@ -104,7 +103,7 @@ describe('limits of the schema', () => {
   const describedBy = (description: readonly string[]) =>
     json({ ...adviceReply, proposals: [{ ...adviceReply.proposals[0]!, description }] });
 
-  it.each([[0, false], [1, true], [5, true]])('with %i diagnoses is accepted: %s', (count, accepted) => {
+  it.each([[0, true], [1, true], [5, true]])('with %i diagnoses is accepted: %s', (count, accepted) => {
     expect(parseAnalysis(json({ ...analysisReply, symptoms: symptoms(count) }), []).ok).toBe(accepted);
   });
 
@@ -143,4 +142,20 @@ describe('output formats', () => {
       expect(format.type).toBe('json_schema');
       expect(keysOf(format.schema).filter((key) => UNSUPPORTED.includes(key))).toEqual([]);
     });
+});
+
+describe('the question of an unclear diagnosis', () => {
+  const symptom = { id: 'a', title: '암홀', summary: '요약', checkPoint: '확인', canModify: false };
+  const read = (clarification: unknown) => {
+    const reply = parseAnalysis(JSON.stringify({ conversationTitle: 't', heading: 'h', intro: 'i', evidence: [], symptoms: [{ ...symptom, clarification }] }), []);
+    return reply.ok ? reply.value.symptoms[0] : reply.error;
+  };
+
+  it('offers two to four different answers', () => {
+    expect(read({ question: '무엇을?', options: ['가', '나', '가', '다', '라', '마'] })).toEqual({ ...symptom, clarification: { question: '무엇을?', options: ['가', '나', '다', '라'] } });
+  });
+
+  it.each([[null], [undefined], [{ question: '무엇을?', options: ['가'] }]])('is left out for %j, because the diagnosis itself is still useful', (clarification) => {
+    expect(read(clarification)).toEqual(symptom);
+  });
 });

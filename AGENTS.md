@@ -47,6 +47,8 @@ API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol
 | 치수를 계산할 수 없는 패턴의 질문 | `src/app/lines.ts`가 선의 위치, 모양, 길이를 AI에 전달한다. 이런 패턴에서는 기장만 수정할 수 있다 |
 | 기장 수정 | `src/core/hem.ts`. 다트와 노치를 피한 높이에서 도면을 늘리거나 줄인다. 식서가 세로인 조각만 지원한다 |
 | 저장된 대화의 형식 변경 | `src/app/snapshot.ts`. 버전을 올리고 이전 버전을 변환한다 |
+| 답변 방식 수정 | `src/ai/prompt.ts`의 `ANALYSIS_SYSTEM`. 답변은 자유로운 글로 쓰고, 카드는 누를 수 있는 항목(도면 수정, 되묻기)에만 쓴다. `advisor.ts`의 `withoutDeadEnds`가 나머지를 본문으로 옮긴다 |
+| 이전 대화 표시 | `src/app/view.ts`의 `toPastBlocks`, `src/panel/PastConversation.tsx` |
 | 프롬프트와 패턴 규칙 수정 | `src/ai/prompt.ts`, `src/ai/pattern-rules.md` |
 | AI 응답 형식 검사 | `src/ai/contract.ts` |
 | AI가 쓴 수치 검사 | `src/ai/check-numbers.ts`, `evidence.ts`, `quantities.ts`. 앱의 치수, 질문, 첨부에 없는 수치는 화면에 표시하지 않는다 |

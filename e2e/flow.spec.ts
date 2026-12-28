@@ -129,7 +129,8 @@ test('a jacket that cannot be measured is asked about and shortened without choo
 
     await page.getByRole('textbox', { name: '질문' }).fill('암홀이 좁아 팔이 당겨요');
     await page.getByRole('button', { name: '보내기' }).click();
-    await expect(page.getByText('자동 수정 미지원').first()).toBeVisible();
+    await expect(page.getByText('카라 심지 두께와 원단 탄성 회복률을 확인하세요.')).toBeVisible();
+    await expect(page.getByText('자동 수정 미지원')).toHaveCount(0);
     expect(await readFile(logPath, 'utf8')).toContain('Body_Front 1번 선');
 
     await page.getByRole('textbox', { name: '질문' }).fill('기장을 3cm 줄여 주세요');
@@ -140,6 +141,15 @@ test('a jacket that cannot be measured is asked about and shortened without choo
     await page.getByRole('button', { name: /적용/ }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
 
+    const earlier = page.getByRole('region', { name: '이전 대화' });
+    await expect(earlier).toContainText('암홀이 좁아 팔이 당겨요');
+    await expect(earlier).toContainText('기장을 3cm 줄여 주세요');
+    const first = earlier.getByText('암홀이 좁아 팔이 당겨요');
+    await expect(first).not.toBeInViewport();
+    await page.getByText('패턴 적용 완료').hover();
+    await page.mouse.wheel(0, -5000);
+    await expect(first).toBeInViewport();
+
     const exported = join(folder, 'jacket_v2.dxf');
     await answerSaveDialog(app, exported);
     await clickMenu(app, 'DXF 내보내기');
@@ -147,6 +157,27 @@ test('a jacket that cannot be measured is asked about and shortened without choo
     await expect(page.getByText('DXF로 내보냈습니다')).toBeVisible();
     expect(await readFile(original, 'latin1')).toBe(jacket());
     expect(await readFile(exported, 'latin1')).not.toBe(jacket());
+  } finally {
+    await app.close();
+  }
+});
+
+test('an unclear request is asked back and the picked answer is diagnosed again', async () => {
+  const { app, page, folder, logPath } = await startApp();
+  const original = join(folder, 'jacket.dxf');
+  await writeFile(original, jacket(), 'latin1');
+  try {
+    await answerOpenDialog(app, original);
+    await clickMenu(app, 'DXF 가져오기');
+    await page.getByRole('textbox', { name: '질문' }).fill('암홀을 2cm 줄여 주세요');
+    await page.getByRole('button', { name: '보내기' }).click();
+    await page.getByRole('button', { name: /암홀 줄이기/ }).click();
+    await page.getByRole('button', { name: '깊이를 줄입니다' }).click();
+    await expect(page.getByText('→ 깊이를 줄입니다')).toBeVisible();
+    await expect(page.getByRole('list', { name: '진단 항목', exact: true })).toBeVisible();
+    const requests = (await readFile(logPath, 'utf8')).trim().split('\n');
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toContain('둘레와 깊이 중 무엇을 줄일까요?');
   } finally {
     await app.close();
   }

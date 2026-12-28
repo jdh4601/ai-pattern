@@ -200,3 +200,37 @@ test('a shortened attachment name in the question can be read in full', () => {
   expect(bubble.getByTitle('착용 사진')).toBeInTheDocument();
   expect(bubble.getByTitle('SAMPLE.dxf')).toBeInTheDocument();
 });
+
+describe('an unclear diagnosis', () => {
+  const clarification = { question: '둘레와 깊이 중 무엇을 줄일까요?', options: ['둘레를 줄입니다', '깊이를 줄입니다'] };
+  const unclear = (canModify: boolean): readonly DiagnosedSymptom[] => [
+    { id: 'armhole', title: '암홀 축소', summary: '기준이 필요합니다.', checkPoint: '소매산을 함께 확인하세요.', canModify, clarification },
+  ];
+
+  test('opens its question on a click and sends the chosen answer instead of asking for solutions', async () => {
+    const { props } = renderPanel({ view: symptomsView({ symptoms: unclear(true) }) });
+    const card = screen.getByRole('button', { name: /암홀 축소/ });
+    expect(card).toHaveTextContent('확인 필요');
+    expect(screen.queryByText(clarification.question)).not.toBeInTheDocument();
+    await userEvent.click(card);
+    expect(card).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(within(screen.getByRole('group', { name: clarification.question })).getByRole('button', { name: '깊이를 줄입니다' }));
+    expect(props.onAnswerSymptom).toHaveBeenCalledWith('armhole', '깊이를 줄입니다');
+    expect(props.onChooseSymptom).not.toHaveBeenCalled();
+  });
+
+  test('says before the answer when the drawing will have to be changed by hand', async () => {
+    renderPanel({ view: symptomsView({ symptoms: unclear(false) }) });
+    const card = screen.getByRole('button', { name: /암홀 축소/ });
+    expect(card).not.toHaveTextContent('자동 수정 미지원');
+    await userEvent.click(card);
+    expect(screen.getByText(/직접 고치는 방법/)).toBeInTheDocument();
+  });
+});
+
+test('a question that only needs an answer gets plain text without a heading or cards', () => {
+  renderPanel({ view: symptomsView({ heading: '부위 명칭', intro: '뒤목둘레선입니다.', symptoms: [] }) });
+  expect(screen.getByText('뒤목둘레선입니다.')).toBeVisible();
+  expect(screen.queryByRole('heading', { name: '부위 명칭' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('list', { name: '진단 항목' })).not.toBeInTheDocument();
+});

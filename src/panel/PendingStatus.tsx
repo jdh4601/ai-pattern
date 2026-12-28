@@ -1,6 +1,6 @@
 import styles from './Status.module.css';
 
-const MESSAGES = { analyzing: '증상을 확인하고 있어요', proposing: '해결안을 만들고 있어요' } as const;
+const MESSAGES = { analyzing: '생각하는 중', proposing: '해결안을 만드는 중' } as const;
 
 interface PendingStatusProps { step: keyof typeof MESSAGES; onCancel(): void }
 

@@ -320,12 +320,29 @@ it('never offers a drawing change when the pattern has no measurements', async (
   const { client } = createFakeClient(() => replyWith({ text: JSON.stringify(analysisReply) }));
   const advisor = createAdvisor({ client, readAttachment: async () => { throw new Error('no attachment'); } });
   const result = await advisor.analyze({ ...context, measurements: null, lines: [] });
-  expect(result.ok && result.value.symptoms.map(({ canModify }) => canModify)).toEqual([false, false]);
+  expect(result.ok && result.value.symptoms).toEqual([]);
+  expect(result.ok && result.value.intro).toContain(analysisReply.symptoms[0]!.summary);
 });
 
 it('keeps an adjustable diagnosis when the length can be changed without measurements', async () => {
   const { client } = createFakeClient(() => replyWith({ text: JSON.stringify(analysisReply) }));
   const advisor = createAdvisor({ client, readAttachment: async () => { throw new Error('no attachment'); } });
   const result = await advisor.analyze({ ...context, measurements: null, lines: [], lengthPieces: [{ label: 'Body_Front', mm: 767 }] });
-  expect(result.ok && result.value.symptoms.map(({ canModify }) => canModify)).toEqual([true, false]);
+  expect(result.ok && result.value.symptoms.map(({ canModify }) => canModify)).toEqual([true, true]);
+});
+
+it('tells what cannot be pressed in the answer, and keeps the paragraphs and steps of the answer', async () => {
+  const [first, second] = analysisReply.symptoms;
+  const intro = '암홀은 직접 고치셔야 합니다.\n\n1. 겨드랑이점을 올립니다.\n2. 곡선을 다시 그립니다.';
+  const reply = { ...analysisReply, intro, symptoms: [first!, { ...second!, canModify: false }] };
+  const { advisor } = setUp(replyJson(reply));
+  expect(await advisor.analyze(context)).toEqual({
+    ok: true, value: { ...reply, intro: `${intro}\n\n${second!.summary} ${second!.checkPoint}`, symptoms: [first] },
+  });
+});
+
+it('drops only the step with an unknown number and keeps the other lines apart', async () => {
+  const { advisor } = setUp(replyJson({ ...analysisReply, intro: '순서입니다.\n1. 점을 올립니다.\n2. 37mm 줄입니다.\n3. 확인합니다.' }));
+  const result = await advisor.analyze(context);
+  expect(result.ok && result.value.intro).toBe('순서입니다.\n1. 점을 올립니다.\n3. 확인합니다.');
 });

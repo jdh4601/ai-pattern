@@ -1,4 +1,4 @@
-import type { SolutionAdvice, SolutionProposal, SymptomAnalysis } from '../shared/ai';
+import type { Clarification, DiagnosedSymptom, SolutionAdvice, SolutionProposal, SymptomAnalysis } from '../shared/ai';
 import type { Adjustment } from '../shared/pattern';
 import { hideUnsupportedNumbers, readKnownNumbers, withoutUnsupportedNumbers } from './evidence';
 import type { KnownNumbers } from './evidence';
@@ -14,6 +14,14 @@ export const amountsOf = (adjustment: Adjustment): string => {
   }
 };
 
+/** An answer that lost its number would mean something else, so it is dropped as a whole. */
+const checkQuestion = (clarification: Clarification | undefined, known: KnownNumbers): Pick<DiagnosedSymptom, 'clarification'> => {
+  if (!clarification) return {};
+  const isKept = (text: string): boolean => hideUnsupportedNumbers(text, known) === text;
+  const options = clarification.options.filter(isKept);
+  return isKept(clarification.question) && options.length >= 2 ? { clarification: { question: clarification.question, options } } : {};
+};
+
 /** Replaces everything in the analysis that quotes a number nobody measured or wrote. */
 export const checkAnalysis = (analysis: SymptomAnalysis, known: KnownNumbers): SymptomAnalysis => {
   const check = (text: string): string => withoutUnsupportedNumbers(text, known);
@@ -22,8 +30,9 @@ export const checkAnalysis = (analysis: SymptomAnalysis, known: KnownNumbers): S
     conversationTitle: removeNumbersFromTitle(analysis.conversationTitle),
     heading: check(analysis.heading),
     intro: check(analysis.intro),
-    symptoms: analysis.symptoms.map((symptom) => ({
+    symptoms: analysis.symptoms.map(({ clarification, ...symptom }) => ({
       ...symptom,
+      ...checkQuestion(clarification, known),
       title: check(symptom.title),
       summary: check(symptom.summary),
       checkPoint: check(symptom.checkPoint),

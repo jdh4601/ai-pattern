@@ -21,7 +21,7 @@
 .table dl { margin: 0; min-width: 0; }
 .row { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }
 /* A narrow panel wraps the name, because a shortened name hides which measurement it is. */
-.row dt { color: var(--secondary); word-break: keep-all; }
+.row dt { min-width: 0; color: var(--secondary); word-break: keep-all; overflow-wrap: anywhere; }
 .row dd { flex: none; margin: 0; white-space: nowrap; }
 .changed { color: var(--change); }
 .changedValue { display: inline-flex; align-items: center; gap: 4px; }

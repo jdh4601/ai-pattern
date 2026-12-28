@@ -1,4 +1,4 @@
-import type { ConversationTurn } from '../shared/ai';
+import type { ConversationTurn, DiagnosedSymptom } from '../shared/ai';
 import type { Adjustment, PatternEngine } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { readSnapshot, type Snapshot } from './snapshot';
@@ -17,6 +17,9 @@ const isChosen = (adjustment: Adjustment, chosen: Snapshot['chosen']): boolean =
 const toSaved = (adjustment: Adjustment) =>
   (adjustment.kind === 'change-length' ? { ...adjustment, pieceNames: [...adjustment.pieceNames] } : adjustment);
 
+const toSavedSymptom = ({ clarification, ...symptom }: DiagnosedSymptom) =>
+  ({ ...symptom, ...(clarification ? { clarification: { ...clarification, options: [...clarification.options] } } : {}) });
+
 export function toSnapshot(state: AppState): Snapshot | null {
   const step = state.step.name === 'applied' ? state.step.from : state.step;
   if (!state.document || (step.name !== 'symptoms' && step.name !== 'solutions')) return null;
@@ -33,7 +36,7 @@ export function toSnapshot(state: AppState): Snapshot | null {
       selectionLabels: [...question.selectionLabels],
       attachmentNames: [...question.attachments.map(({ name }) => name), ...question.lostAttachments],
     },
-    analysis: { ...analysis, symptoms: [...analysis.symptoms], evidence: [...analysis.evidence] },
+    analysis: { ...analysis, symptoms: analysis.symptoms.map(toSavedSymptom), evidence: [...analysis.evidence] },
     // What was applied is left out, because the pattern that is open later may not include it.
     turns: state.turns.map((turn) => ({ question: turn.question, heading: turn.heading, intro: turn.intro })),
     summary: solutions?.summary ?? '',
