@@ -52,4 +52,4 @@
 .measureRow dd { margin: 0; }
 
 .thread { display: flex; flex-direction: column; gap: 16px; padding-bottom: 8px; }
-.solving { gap: 12px; }
+.solving { gap: 12px; padding-bottom: 0; }
