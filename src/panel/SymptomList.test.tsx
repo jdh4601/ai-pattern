@@ -70,7 +70,7 @@ test.each([
   expect(card).toHaveAttribute('aria-expanded', 'false');
 });
 
-const summary = () => screen.queryByText('첨부에서 확인한 내용');
+const summary = () => screen.queryByText('첨부에서 AI가 읽은 내용');
 const evidence = [
   { attachmentId: 'dxf', note: '카라 달림선이 목둘레보다 짧습니다.' },
   { attachmentId: 'gone', note: '없는 첨부의 설명' },
@@ -87,6 +87,14 @@ test('what was read in the attachments opens below the symptoms', async () => {
   const details = title.closest('details')!;
   expect(within(details).getAllByRole('term').map((term) => term.textContent)).toEqual(['SAMPLE.dxf', '착용 사진']);
   expect(within(details).queryByText('없는 첨부의 설명')).not.toBeInTheDocument();
+});
+
+test('opening what was read reminds the user to check the numbers', async () => {
+  renderPanel({ view: symptoms(SYMPTOM_IDS, { evidence }) });
+  const reminder = screen.getByText('숫자는 원본과 비교해 확인해 주세요.');
+  expect(reminder).not.toBeVisible();
+  await userEvent.click(summary()!);
+  expect(reminder).toBeVisible();
 });
 
 test.each([

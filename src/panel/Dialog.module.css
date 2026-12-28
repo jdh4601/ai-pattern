@@ -28,6 +28,7 @@
 .list { margin: 0; }
 .subtitle { margin: 12px 0 4px; font-size: 14px; font-weight: 600; }
 .text { margin: 0; }
+.note { margin: 0 0 4px; color: var(--secondary); font-size: 11px; }
 .notes { margin: 4px 0 0; padding-left: 18px; }
 .alert { margin: 12px 0 0; }
 .alert strong { font-weight: 600; }

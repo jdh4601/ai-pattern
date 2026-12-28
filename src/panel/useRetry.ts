@@ -15,6 +15,7 @@ export function useRetry({ view, draft, onSend, onChooseSymptom }: PanelProps): 
   }, [step]);
 
   const hasText = draft.text.trim() !== '';
-  if (step === 'symptoms' && (lastRequest === 'proposing' || !hasText)) return () => onChooseSymptom('seam-wavy');
-  return hasText ? onSend : null;
+  if (hasText) return onSend;
+  if (step === 'symptoms' && lastRequest !== 'analyzing') return () => onChooseSymptom('seam-wavy');
+  return null;
 }

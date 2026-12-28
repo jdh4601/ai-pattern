@@ -31,6 +31,8 @@ export function PanelHeader(props: PanelHeaderProps) {
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== 'Escape' || !isOpen) return;
+    // Tells the drawing that this Escape is used up, so it keeps the selection.
+    event.preventDefault();
     close();
     event.currentTarget.querySelector<HTMLElement>('button')?.focus();
   }

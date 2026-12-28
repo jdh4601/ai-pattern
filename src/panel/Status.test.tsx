@@ -57,12 +57,26 @@ test.each(['missing-key', 'invalid-key'] as const)('%s offers the settings', asy
   expect(props.onOpenSettings).toHaveBeenCalledTimes(1);
 });
 
-test('a failed proposal asks for solutions again, even with a new draft typed meanwhile', async () => {
+test('a failed proposal asks for solutions again', async () => {
   const { props, update } = renderPanel({ view: { step: 'proposing', question } });
-  update({ view: symptoms, draft: written, error: failed('connection-failed') });
+  update({ view: symptoms, draft: empty, error: failed('connection-failed') });
   await userEvent.click(retry()!);
   expect(props.onChooseSymptom).toHaveBeenCalledWith('seam-wavy');
   expect(props.onSend).not.toHaveBeenCalled();
+});
+
+test('a new question written after a failed proposal is what gets sent', async () => {
+  const { props, update } = renderPanel({ view: { step: 'proposing', question } });
+  update({ view: symptoms, draft: written, error: failed('invalid-response') });
+  await userEvent.click(retry()!);
+  expect(props.onSend).toHaveBeenCalledTimes(1);
+  expect(props.onChooseSymptom).not.toHaveBeenCalled();
+});
+
+test('clearing the input after a failed follow-up question leaves nothing to retry', () => {
+  const { update } = renderPanel({ view: { step: 'analyzing', question } });
+  update({ view: symptoms, draft: empty, error: failed('connection-failed') });
+  expect(retry()).not.toBeInTheDocument();
 });
 
 test('a failed follow-up question from the symptom step is sent again', async () => {
