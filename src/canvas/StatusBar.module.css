@@ -1,0 +1,60 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 16px;
+  background: var(--window);
+  border-top: 1px solid var(--separator);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.hint {
+  margin: 0;
+  color: var(--secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.snapButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  color: var(--secondary);
+}
+
+.snapButton:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.snapActive {
+  background: var(--control);
+  border-color: var(--border);
+  color: var(--label);
+  font-weight: 600;
+}
+
+.snapKey {
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-weight: 500;
+  color: var(--label);
+}
+
+.unit {
+  margin-left: 6px;
+  font-family: 'Inter', -apple-system, sans-serif;
+  color: var(--secondary);
+}

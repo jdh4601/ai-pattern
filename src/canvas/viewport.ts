@@ -1,0 +1,175 @@
+import type { Pattern, PiecePlacement, Point, Rect } from '../shared/pattern';
+
+export const DEFAULT_PX_PER_CM = 10.8;
+export const DEFAULT_SCALE = DEFAULT_PX_PER_CM / 10; // 1.08 px per sheet mm
+export const DEFAULT_OFFSET_X = 82.8;
+export const DEFAULT_OFFSET_Y = 36;
+export const MIN_SCALE = 0.15;
+export const MAX_SCALE = 20;
+
+export interface Viewport {
+  /** Pixels per sheet millimetre. */
+  readonly scale: number;
+  /** Screen X (px) where sheet X = 0 appears. */
+  readonly offsetX: number;
+  /** Screen Y (px) where sheet Y = 0 appears. */
+  readonly offsetY: number;
+}
+
+export const DEFAULT_VIEWPORT: Viewport = {
+  scale: DEFAULT_SCALE,
+  offsetX: DEFAULT_OFFSET_X,
+  offsetY: DEFAULT_OFFSET_Y,
+};
+
+export interface WheelInput {
+  readonly deltaX: number;
+  readonly deltaY: number;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly shiftKey: boolean;
+}
+
+export interface RulerTick {
+  readonly cm: number;
+  readonly positionPx: number;
+  readonly major: boolean;
+  readonly label: string | null;
+}
+
+export type Matrix = PiecePlacement['matrix'];
+
+export const IDENTITY_MATRIX: Matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+
+export function applyPlacement(point: Point, matrix: Matrix): Point {
+  return {
+    x: matrix.a * point.x + matrix.c * point.y + matrix.e,
+    y: matrix.b * point.x + matrix.d * point.y + matrix.f,
+  };
+}
+
+export function placementMatrixString(matrix: Matrix): string {
+  return `matrix(${matrix.a} ${matrix.b} ${matrix.c} ${matrix.d} ${matrix.e} ${matrix.f})`;
+}
+
+export function piecePlacementMap(pattern: Pattern): ReadonlyMap<string, Matrix> {
+  return new Map(pattern.placements.map((p) => [p.pieceId, p.matrix]));
+}
+
+export function sheetToScreen(point: Point, viewport: Viewport): Point {
+  return {
+    x: point.x * viewport.scale + viewport.offsetX,
+    y: point.y * viewport.scale + viewport.offsetY,
+  };
+}
+
+export function screenToSheet(point: Point, viewport: Viewport): Point {
+  return {
+    x: (point.x - viewport.offsetX) / viewport.scale,
+    y: (point.y - viewport.offsetY) / viewport.scale,
+  };
+}
+
+export function clampScale(scale: number): number {
+  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+}
+
+export function zoomViewportAt(viewport: Viewport, screenPoint: Point, factor: number): Viewport {
+  const nextScale = clampScale(viewport.scale * factor);
+  const ratio = nextScale / viewport.scale;
+  return {
+    scale: nextScale,
+    offsetX: screenPoint.x - (screenPoint.x - viewport.offsetX) * ratio,
+    offsetY: screenPoint.y - (screenPoint.y - viewport.offsetY) * ratio,
+  };
+}
+
+export function panViewport(viewport: Viewport, dx: number, dy: number): Viewport {
+  return {
+    scale: viewport.scale,
+    offsetX: viewport.offsetX + dx,
+    offsetY: viewport.offsetY + dy,
+  };
+}
+
+export function applyWheelToViewport(
+  viewport: Viewport,
+  wheel: WheelInput,
+  pointer: Point,
+): Viewport {
+  if (wheel.ctrlKey || wheel.metaKey) {
+    const factor = Math.exp(-wheel.deltaY * 0.01);
+    return zoomViewportAt(viewport, pointer, factor);
+  }
+  if (wheel.shiftKey || wheel.deltaX !== 0) {
+    return panViewport(viewport, -wheel.deltaX, -wheel.deltaY);
+  }
+  if (wheel.deltaY !== 0) {
+    const factor = Math.exp(-wheel.deltaY * 0.0025);
+    return zoomViewportAt(viewport, pointer, factor);
+  }
+  return viewport;
+}
+
+export function computePatternBounds(pattern: Pattern): Rect | null {
+  const matrices = piecePlacementMap(pattern);
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  for (const piece of pattern.pieces) {
+    const matrix = matrices.get(piece.id) ?? IDENTITY_MATRIX;
+    for (const raw of piece.outline) {
+      const p = applyPlacement(raw, matrix);
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+  }
+
+  if (!Number.isFinite(minX)) return null;
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+export function fitPatternViewport(
+  pattern: Pattern,
+  width: number,
+  height: number,
+  padding = 36,
+): Viewport {
+  const bounds = computePatternBounds(pattern);
+  if (!bounds || width <= padding * 2 || height <= padding * 2) return DEFAULT_VIEWPORT;
+  const usableW = Math.max(1, width - padding * 2);
+  const usableH = Math.max(1, height - padding * 2);
+  const scaleW = bounds.width > 0 ? usableW / bounds.width : DEFAULT_SCALE;
+  const scaleH = bounds.height > 0 ? usableH / bounds.height : DEFAULT_SCALE;
+  const scale = clampScale(Math.min(scaleW, scaleH));
+  const offsetX = (width - bounds.width * scale) / 2 - bounds.x * scale;
+  const offsetY = (height - bounds.height * scale) / 2 - bounds.y * scale;
+  return { scale, offsetX, offsetY };
+}
+
+export function computeRulerTicks(
+  lengthPx: number,
+  offsetPx: number,
+  scalePxPerMm: number,
+): readonly RulerTick[] {
+  const pxPerCm = scalePxPerMm * 10;
+  if (lengthPx <= 0 || pxPerCm <= 0) return [];
+
+  const minorStepCm = pxPerCm < 4 ? 5 : 1;
+  const majorStepCm = pxPerCm < 4 ? 25 : pxPerCm < 7 ? 10 : 5;
+  const startCm = Math.floor(-offsetPx / pxPerCm / minorStepCm) * minorStepCm;
+  const endCm = Math.ceil((lengthPx - offsetPx) / pxPerCm / minorStepCm) * minorStepCm;
+  const ticks: RulerTick[] = [];
+
+  for (let cm = startCm; cm <= endCm; cm += minorStepCm) {
+    const positionPx = offsetPx + cm * pxPerCm;
+    if (positionPx < -20 || positionPx > lengthPx + 20) continue;
+    const major = cm % majorStepCm === 0;
+    ticks.push({ cm, positionPx, major, label: major ? String(cm) : null });
+  }
+  return ticks;
+}
