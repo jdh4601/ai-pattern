@@ -15,6 +15,7 @@ import styles from './App.module.css';
 
 const DEFAULT_PANEL_WIDTH = 440;
 const STATUS_MESSAGES: Readonly<Partial<Record<Step['name'], string>>> = {
+  symptoms: '오른쪽에서 가장 가까운 증상을 고르세요',
   solutions: '주황색 선이 바뀐 모양입니다',
   applied: '변경한 패턴이 적용되었습니다',
 };

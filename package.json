@@ -8,7 +8,8 @@
     "check": "npm run typecheck && npm test",
     "build": "vite build && node scripts/build-electron.mjs",
     "start": "npm run build && electron .",
-    "e2e": "npm run build && playwright test"
+    "e2e": "npm run build && playwright test",
+    "package": "npm run build && electron-builder --mac dir --publish never"
   },
   "repository": {
     "type": "git",

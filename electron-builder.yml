@@ -1,0 +1,22 @@
+appId: com.jdh4601.ai-pattern
+# A Hangul file name makes Electron crash at launch. The menus still show the Korean name.
+productName: AI Pattern
+directories:
+  output: release
+# Vite and esbuild bundle every dependency, so node_modules is not needed at run time.
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+  - "!node_modules/**"
+npmRebuild: false
+mac:
+  category: public.app-category.graphics-design
+  target: [{ target: dir, arch: arm64 }]
+  # Ad hoc signature: runs on this Mac only. Distribution needs an Apple Developer certificate.
+  identity: "-"
+  hardenedRuntime: false
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false

@@ -27,3 +27,14 @@
 - 이 파일에 접근하는 테스트는 폴더가 없으면 건너뛴다.
 - 같은 오류가 두 번 반복되면 멈추고 보고한다.
 - 작업을 마치면 `STATUS <이름> <번호>: done|blocked, <요약>, <커밋>`으로 보고한다.
+
+## 명령
+
+| 명령 | 하는 일 |
+|---|---|
+| `npm start` | 빌드하고 앱을 연다 |
+| `npm run check` | 타입 검사와 단위 테스트 |
+| `npm run e2e` | 빌드하고 실제 데스크톱 창에서 전체 흐름을 테스트한다. 가짜 Claude CLI를 사용한다 |
+| `npm run package` | `release/mac-arm64/AI Pattern.app`을 만든다. 이 Mac에서만 쓰는 임시 서명이다 |
+
+API 키가 없으면 이 Mac에 로그인된 Claude CLI(Sonnet)를 사용한다.

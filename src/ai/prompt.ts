@@ -31,7 +31,10 @@ export const SOLUTION_SYSTEM = `${COMMON_RULES}
 조정량
 - 단위는 mm이고 0보다 커야 한다. 상한은 없다.
 - 질문이나 첨부 자료에 원하는 수치가 있으면 그 수치를 우선 반영한다. cm나 inch로 적혀 있으면 mm로 바꾼다. 질문과 자료의 수치가 다르면 질문을 따른다.
-- 원하는 수치가 없으면 치수와 모든 첨부 자료를 근거로 정한다.`;
+- 원하는 수치가 없으면 치수와 모든 첨부 자료를 근거로 정한다.
+
+reason
+- 이 해결안을 이 순서로 권하는 이유만 한 문장, 공백을 포함해 60자 안으로 쓴다. 무엇이 바뀌고 유지되는지는 앱이 따로 설명하므로 반복하지 않는다.`;
 
 const MEASUREMENT_LABELS: Readonly<Record<keyof Measurements, string>> = {
   neckTotal: '목둘레 전체',

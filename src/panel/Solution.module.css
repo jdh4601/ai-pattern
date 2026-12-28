@@ -17,9 +17,10 @@
 .table { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-top: 4px; }
 .compared { grid-template-columns: minmax(0, 202fr) minmax(0, 182fr); }
 .table dl { margin: 0; min-width: 0; }
-.row { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; white-space: nowrap; }
-.row dt { overflow: hidden; color: var(--secondary); text-overflow: ellipsis; }
-.row dd { margin: 0; }
+.row { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }
+/* A narrow panel wraps the name, because a shortened name hides which measurement it is. */
+.row dt { color: var(--secondary); word-break: keep-all; }
+.row dd { flex: none; margin: 0; white-space: nowrap; }
 .changed { color: var(--change); }
 
 .footer { display: flex; flex: none; justify-content: flex-end; gap: 8px; padding: 4px 20px; }
