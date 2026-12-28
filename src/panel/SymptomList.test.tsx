@@ -106,6 +106,12 @@ test.each([
   expect(summary()).not.toBeInTheDocument();
 });
 
+test('an attachment whose whole note was hidden says so', async () => {
+  renderPanel({ view: symptoms(SYMPTOM_IDS, { evidence: [{ attachmentId: 'dxf', note: '' }] }) });
+  await userEvent.click(summary()!);
+  expect(screen.getByRole('definition')).toHaveTextContent('원본에서 확인되지 않은 숫자가 있어 설명을 숨겼습니다.');
+});
+
 test('an empty reason leaves no empty description behind', async () => {
   renderPanel({ view: symptoms(SYMPTOM_IDS, { reason: '' }) });
   expect(screen.getByRole('button', { name: /울거나 늘어나요/ })).not.toHaveAttribute('title');

@@ -20,7 +20,7 @@ export function EvidenceDetails({ evidence, attachments }: EvidenceDetailsProps)
         {rows.map(({ id, name, note }) => (
           <div key={id}>
             <dt>{name}</dt>
-            <dd>{note}</dd>
+            <dd>{note || '원본에서 확인되지 않은 숫자가 있어 설명을 숨겼습니다.'}</dd>
           </div>
         ))}
       </dl>

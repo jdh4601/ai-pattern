@@ -24,6 +24,7 @@ export interface PatternContext {
 }
 
 /** How the model used each attachment. Every attachment appears exactly once. */
+/** `note` is empty when every sentence quoted a number that the attached text does not contain. */
 export interface AttachmentEvidence { attachmentId: string; note: string }
 
 export interface SymptomAnalysis {
