@@ -1,0 +1,166 @@
+/** @jest-environment jsdom */
+import { act, renderHook } from '@testing-library/react';
+
+import type { SolutionAdvice, SymptomAnalysis } from '../shared/ai';
+import type { DesktopApi, MenuCommand } from '../shared/desktop';
+import type { Measurements, PatternEngine, PatternSession, SolutionPreview } from '../shared/pattern';
+import { err, ok } from '../shared/result';
+import { useWorkspace } from './useWorkspace';
+
+const m = { neckTotal: 461.5, collarLength: 439.8, frontNeckWidth: 78 } as Measurements;
+const session = (source: string) => ({
+  source, options: {}, measurements: ok(m),
+  pattern: { styleName: 'POLO', size: '50', sizes: ['50', '52'], pieces: [], placements: [] },
+}) as unknown as PatternSession;
+const analysis: SymptomAnalysis = {
+  conversationTitle: '카라 처짐', evidence: [],
+  symptoms: [{ id: 'seam-wavy', reason: '' }, { id: 'collar-tip-drops', reason: '' }],
+};
+const advice: SolutionAdvice = {
+  evidence: [],
+  proposals: [
+    { adjustment: { kind: 'narrow-neck', mm: 5 }, reason: '목이 넓습니다.' },
+    { adjustment: { kind: 'raise-front-neck', mm: 999 }, reason: '' },
+    { adjustment: { kind: 'match-collar' }, reason: '' },
+  ],
+};
+
+function setup(overrides: Partial<DesktopApi> = {}, engineOverrides: Partial<PatternEngine> = {}) {
+  let menu: (command: MenuCommand) => void = () => undefined;
+  const desktop = {
+    openDxf: jest.fn(async () => ok({ documentId: 'd', fileName: 'polo.dxf', text: 'original' })),
+    suggestExportName: jest.fn(async () => 'polo_v2.dxf'),
+    saveDxf: jest.fn(async () => ok({ fileName: 'polo_v2.dxf', originalFileName: 'polo.dxf' })),
+    pickAttachments: jest.fn(async () => ok([{ id: 'a', name: 'a.png', kind: 'image', bytes: 1 }])),
+    removeAttachment: jest.fn(async () => undefined),
+    analyze: jest.fn(async () => ok(analysis)),
+    propose: jest.fn(async () => ok(advice)),
+    cancelAi: jest.fn(async () => undefined),
+    hasApiKey: jest.fn(async () => true),
+    setApiKey: jest.fn(async () => ok(undefined)),
+    clearApiKey: jest.fn(async () => undefined),
+    listConversations: jest.fn(async () => []),
+    loadConversation: jest.fn(async () => null),
+    saveConversation: jest.fn(async () => undefined),
+    onMenuCommand: (listener: typeof menu) => { menu = listener; return () => undefined; },
+    ...overrides,
+  } as unknown as jest.Mocked<DesktopApi>;
+  const engine = {
+    open: jest.fn((source: string) => ok(session(source))),
+    preview: jest.fn((before: PatternSession, adjustment) => adjustment.mm === 999
+      ? err({ code: 'invalid-geometry', message: '' })
+      : ok({ before, after: session(adjustment.kind), adjustment, measurementsBefore: m, measurementsAfter: m, changedEdges: [], warnings: [] } as SolutionPreview)),
+    exportDxf: jest.fn((s: PatternSession) => ok(s.source)),
+    selectEdges: jest.fn(() => []),
+    snap: jest.fn(() => null),
+    ...engineOverrides,
+  } as unknown as jest.Mocked<PatternEngine>;
+  const hook = renderHook(() => useWorkspace(desktop, engine));
+  const command = (name: MenuCommand) => act(async () => { menu(name); });
+  const ask = async () => {
+    await command('open');
+    act(() => hook.result.current.setDraftText('카라가 처져요'));
+    await act(async () => { await hook.result.current.send(); });
+  };
+  const reachSolutions = async () => {
+    await ask();
+    await act(async () => { await hook.result.current.chooseSymptom('seam-wavy'); });
+  };
+  return { desktop, engine, hook, command, ask, reachSolutions, current: () => hook.result.current };
+}
+
+test('asking and choosing the first symptom reaches the solutions', async () => {
+  const { current, reachSolutions, desktop } = setup();
+  await reachSolutions();
+  expect(current().state.step.name).toBe('solutions');
+  expect(desktop.propose.mock.calls[0]![1]).toMatchObject({ symptomId: 'seam-wavy', question: '카라가 처져요', measurements: m });
+});
+
+test('a proposal that breaks the outline is left out and reported', async () => {
+  const { current, reachSolutions } = setup();
+  await reachSolutions();
+  const { step } = current().state;
+  expect(step.name === 'solutions' && step.cards.map(({ preview }) => preview.adjustment.kind)).toEqual(['narrow-neck', 'match-collar']);
+  expect(current().notice).toContain('1개');
+});
+
+test('no usable proposal is an error, not an empty screen', async () => {
+  const { current, reachSolutions } = setup({}, { preview: () => err({ code: 'invalid-geometry', message: '' }) });
+  await reachSolutions();
+  expect(current().state.step.name).toBe('symptoms');
+  expect(current().state.error?.code).toBe('invalid-response');
+});
+
+test('a connection failure stops and keeps the question', async () => {
+  const { current, ask, engine } = setup({ analyze: async () => err({ code: 'connection-failed', message: '연결 실패' }) });
+  await ask();
+  expect(current().state).toMatchObject({ step: { name: 'compose' }, draft: { text: '카라가 처져요' }, error: { message: '연결 실패' } });
+  expect(engine.preview).not.toHaveBeenCalled();
+});
+
+test('a rejected bridge call is shown instead of hanging', async () => {
+  const { current, ask } = setup({ analyze: async () => { throw new Error('ipc'); } });
+  await ask();
+  expect(current().state.step.name).toBe('compose');
+  expect(current().state.error?.code).toBe('connection-failed');
+});
+
+test('the menu undoes an applied solution and exports the current pattern', async () => {
+  const { current, reachSolutions, command, desktop } = setup();
+  await reachSolutions();
+  act(() => current().apply());
+  await command('export');
+  expect(current().dialog).toMatchObject({ name: 'export', fileName: 'polo_v2.dxf' });
+  await act(async () => { await current().confirmExport(); });
+  expect(desktop.saveDxf).toHaveBeenCalledWith('d', 'polo_v2.dxf', 'narrow-neck');
+  expect(current().dialog).toMatchObject({ name: 'exported', originalFileName: 'polo.dxf' });
+  act(() => current().closeDialog());
+  await command('undo');
+  expect(current().state.step.name).toBe('solutions');
+});
+
+test('export is refused before anything has changed', async () => {
+  const { current, command } = setup();
+  await command('open');
+  await command('export');
+  expect(current().dialog).toBeNull();
+  expect(current().notice).toContain('적용한 수정');
+});
+
+test('a failed check keeps the dialog open and saves nothing', async () => {
+  const { current, reachSolutions, command, desktop } = setup({}, { exportDxf: () => err({ code: 'verification-failed', message: '치수 불일치' }) });
+  await reachSolutions();
+  act(() => current().apply());
+  await command('export');
+  await act(async () => { await current().confirmExport(); });
+  expect(desktop.saveDxf).not.toHaveBeenCalled();
+  expect(current().dialog).toMatchObject({ name: 'export', error: '치수 불일치', isSaving: false });
+});
+
+test('unidentified pieces open the piece dialog, and the choice reopens the file', async () => {
+  const unmeasured = { ...session('x'), measurements: err({ code: 'pieces-unidentified', message: '조각을 지정해 주세요.' }) } as PatternSession;
+  const open = jest.fn((_: string, options?: object) => ok(options && 'pieceRoles' in options ? session('x') : unmeasured));
+  const { current, command } = setup({}, { open } as never);
+  await command('open');
+  expect(current().dialog).toMatchObject({ name: 'pieces' });
+  act(() => current().assignRoles({ pieceRoles: { p: 'front' }, edgeRoles: {} }));
+  expect(open).toHaveBeenLastCalledWith('x', { pieceRoles: { p: 'front' }, edgeRoles: {} });
+  expect(current().dialog).toBeNull();
+});
+
+test('a file without a base size asks for one', async () => {
+  const open = jest.fn((_: string, options?: { size?: string }) => options?.size
+    ? ok(session('x')) : err({ code: 'size-required', message: '사이즈', sizes: ['36', '38'] }));
+  const { current, command } = setup({}, { open } as never);
+  await command('open');
+  expect(current().dialog).toMatchObject({ name: 'open-options', sizes: ['36', '38'], needsUnits: false });
+  act(() => current().chooseOpenOptions({ size: '38' }));
+  expect(current().state.document?.fileName).toBe('polo.dxf');
+});
+
+test('cancelling the file picker changes nothing', async () => {
+  const { current, command } = setup({ openDxf: async () => err({ code: 'cancelled', message: '' }) });
+  await command('open');
+  expect(current().state.document).toBeNull();
+  expect(current().notice).toBeNull();
+});
