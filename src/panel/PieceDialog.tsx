@@ -1,0 +1,79 @@
+import { useId, useState } from 'react';
+
+import type { EdgeRole, PieceRole } from '../shared/pattern';
+import type { PieceDialogProps } from '../shared/ui';
+import { Dialog } from './Dialog';
+import styles from './Dialog.module.css';
+
+const PIECE_ROLES: Record<PieceRole, string> = { front: '앞판', back: '뒤판', collar: '카라', other: '기타' };
+const EDGE_ROLES: Record<EdgeRole, string> = {
+  'front-neck': '앞목둘레', 'back-neck': '뒤목둘레', 'front-shoulder': '앞어깨선', 'back-shoulder': '뒤어깨선',
+  'front-armhole': '앞암홀', 'back-armhole': '뒤암홀', 'collar-attach': '카라 달림선', other: '기타',
+};
+
+interface ChoiceProps<Role extends string> {
+  label: string;
+  value: Role | '';
+  roles: Record<Role, string>;
+  onChange(role: Role): void;
+}
+
+function Choice<Role extends string>({ label, value, roles, onChange }: ChoiceProps<Role>) {
+  return (
+    <label className={styles.choice}>
+      <span>{label}</span>
+      <select value={value} onChange={(event) => onChange(event.target.value as Role)}>
+        {value === '' && <option value="" disabled>선택해 주세요</option>}
+        {Object.entries<string>(roles).map(([role, name]) => <option key={role} value={role}>{name}</option>)}
+      </select>
+    </label>
+  );
+}
+
+export function PieceDialog({ pieces, edges, message, onCancel, onConfirm }: PieceDialogProps) {
+  const titleId = useId();
+  // Only the user's changes are kept, so new props from the app are never hidden by old state.
+  const [pieceChoices, setPieceChoices] = useState<Readonly<Record<string, PieceRole>>>({});
+  const [edgeChoices, setEdgeChoices] = useState<Readonly<Record<string, EdgeRole>>>({});
+
+  const chosenPieces = pieces.map(({ id, name, role }) => ({ id, name, role: pieceChoices[id] ?? role }));
+  const chosenEdges = edges.map(({ ref, label, role }) => {
+    const key = `${ref.pieceId}/${ref.edgeId}`;
+    return { key, label, role: edgeChoices[key] ?? role };
+  });
+  const isComplete = chosenPieces.every(({ role }) => role !== null);
+
+  function confirm() {
+    onConfirm({
+      pieceRoles: Object.fromEntries(chosenPieces.flatMap(({ id, role }) => (role ? [[id, role]] : []))),
+      edgeRoles: Object.fromEntries(chosenEdges.map(({ key, role }) => [key, role])),
+    });
+  }
+
+  return (
+    <Dialog labelledBy={titleId} onClose={onCancel}>
+      <h2 id={titleId} className={styles.title}>조각 지정</h2>
+      <p className={styles.text}>{message}</p>
+      <fieldset className={styles.group}>
+        <legend>조각</legend>
+        {chosenPieces.map(({ id, name, role }) => (
+          <Choice key={id} label={name} value={role ?? ''} roles={PIECE_ROLES}
+            onChange={(next) => setPieceChoices({ ...pieceChoices, [id]: next })} />
+        ))}
+      </fieldset>
+      {chosenEdges.length > 0 && (
+        <fieldset className={styles.group}>
+          <legend>선</legend>
+          {chosenEdges.map(({ key, label, role }) => (
+            <Choice key={key} label={label} value={role} roles={EDGE_ROLES}
+              onChange={(next) => setEdgeChoices({ ...edgeChoices, [key]: next })} />
+          ))}
+        </fieldset>
+      )}
+      <div className={styles.actions}>
+        <button type="button" className={styles.secondary} onClick={onCancel}>취소</button>
+        <button type="button" className={styles.primary} disabled={!isComplete} onClick={confirm}>확인</button>
+      </div>
+    </Dialog>
+  );
+}

@@ -1,0 +1,13 @@
+.pending { display: flex; align-items: center; gap: 10px; }
+.pending p { flex: 1; margin: 0; color: var(--secondary); }
+.spinner { flex: none; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--label); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+.button { flex: none; padding: 5px 12px; border-radius: 8px; background: var(--control); font-size: 13px; font-weight: 500; }
+
+.error { margin-bottom: 8px; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--card); overflow-wrap: anywhere; }
+.error strong { font-weight: 600; }
+.error p { margin: 2px 0 0; color: var(--secondary); font-size: 13px; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.actions:empty { display: none; }

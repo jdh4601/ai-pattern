@@ -1,0 +1,36 @@
+.head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; }
+.label { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.label strong { flex: none; font-weight: 600; }
+.label span { overflow: hidden; color: var(--secondary); font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+.pager { display: flex; flex: none; align-items: center; gap: 7px; }
+.pager button { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 7px; background: var(--control); font-size: 19px; font-weight: 500; }
+.pager button:disabled { opacity: 0.35; }
+.pager span { color: var(--secondary); font-weight: 600; }
+.drawing { height: 168px; margin-top: 8px; overflow: hidden; border: 1px solid var(--separator); border-radius: 10px; background: var(--canvas); }
+.title { margin: 8px 0 0; font-size: 19px; font-weight: 600; }
+.description { margin-top: 6px; color: var(--secondary); }
+.description p { margin: 0; }
+.description .reason { margin-top: 6px; overflow-wrap: anywhere; }
+.sectionTitle { margin: 0; font-size: 14px; font-weight: 600; }
+.values { margin-top: 12px; }
+
+.table { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-top: 4px; }
+.compared { grid-template-columns: minmax(0, 202fr) minmax(0, 182fr); }
+.table dl { margin: 0; min-width: 0; }
+.row { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; white-space: nowrap; }
+.row dt { overflow: hidden; color: var(--secondary); text-overflow: ellipsis; }
+.row dd { margin: 0; }
+.changed { color: var(--change); }
+
+.warnings { margin-top: 12px; padding-bottom: 4px; }
+.warnings ul { margin: 4px 0 0; padding-left: 18px; }
+
+.footer { display: flex; flex: none; justify-content: flex-end; gap: 8px; padding: 4px 20px; }
+.back, .apply { padding: 7px 16px; border-radius: 8px; font-weight: 500; }
+.back { background: var(--control); }
+.apply { background: var(--label); color: var(--dark); }
+
+.applied { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-top: 6px; }
+.applied .title, .applied .description { margin: 0; }
+.applied .table { align-self: stretch; }
+.badge { padding: 4px 10px; border-radius: 7px; background: var(--control); font-weight: 600; }

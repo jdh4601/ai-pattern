@@ -1,0 +1,62 @@
+import { useRef } from 'react';
+
+import type { PanelProps } from '../shared/ui';
+import { AppliedView } from './AppliedView';
+import { Composer } from './Composer';
+import { ErrorNotice } from './ErrorNotice';
+import { MeasureList } from './MeasureList';
+import styles from './Panel.module.css';
+import { PanelHeader } from './PanelHeader';
+import { PendingStatus } from './PendingStatus';
+import { QuestionBubble } from './QuestionBubble';
+import { ResizeHandle } from './ResizeHandle';
+import { SolutionActions, SolutionView } from './SolutionView';
+import { SymptomList } from './SymptomList';
+import { useRetry } from './useRetry';
+
+function Conversation(props: PanelProps) {
+  const { view } = props;
+  if (view.step === 'compose') {
+    return (
+      <>
+        <MeasureList title="선택한 부분" rows={view.selected} />
+        <MeasureList title="함께 확인할 곳" rows={view.related} />
+      </>
+    );
+  }
+  if (view.step === 'applied') return <AppliedView card={view.card} />;
+  return (
+    <div className={view.step === 'solutions' ? `${styles.thread} ${styles.solving}` : styles.thread}>
+      <QuestionBubble question={view.question} />
+      {(view.step === 'analyzing' || view.step === 'proposing') && <PendingStatus step={view.step} onCancel={props.onCancel} />}
+      {view.step === 'symptoms' && <SymptomList analysis={view.analysis} onChoose={props.onChooseSymptom} />}
+      {view.step === 'solutions' && (
+        <SolutionView cards={view.cards} index={view.index} renderDrawing={props.renderDrawing}
+          onIndexChange={props.onSolutionIndexChange} />
+      )}
+    </div>
+  );
+}
+
+export function Panel(props: PanelProps) {
+  const ref = useRef<HTMLElement>(null);
+  const { step } = props.view;
+  const retry = useRetry(props);
+  const isPending = step === 'analyzing' || step === 'proposing';
+  return (
+    <aside ref={ref} className={styles.panel} aria-label="도우미">
+      <ResizeHandle panelRef={ref} onWidthChange={props.onWidthChange} />
+      <PanelHeader {...props} isPending={isPending} />
+      <div className={styles.conversation}>
+        <Conversation {...props} />
+      </div>
+      {props.view.step === 'solutions' && (
+        <SolutionActions canApply={props.view.cards.length > 0} onBack={props.onBack} onApply={props.onApply} />
+      )}
+      <div className={styles.inputArea}>
+        {props.error && <ErrorNotice error={props.error} onRetry={retry} onOpenSettings={props.onOpenSettings} />}
+        <Composer {...props} isPending={isPending} isFirstQuestion={step === 'compose'} />
+      </div>
+    </aside>
+  );
+}
