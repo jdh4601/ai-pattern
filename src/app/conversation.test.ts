@@ -2,6 +2,7 @@ import type { SymptomAnalysis } from '../shared/ai';
 import type { Adjustment, PatternEngine, PatternSession, SolutionPreview } from '../shared/pattern';
 import { err, ok } from '../shared/result';
 import { restoreConversation, toSnapshot } from './conversation';
+import { readSnapshot } from './snapshot';
 import { initialState, type AppState } from './state';
 
 const analysis: SymptomAnalysis = {
@@ -143,6 +144,10 @@ describe('a conversation saved by version 1', () => {
     expect(restored.ok && restored.value.step).toMatchObject({ name: 'solutions', index: 1, question: { lostAttachments: [] } });
   });
 
+  test('opens without a chosen solution when none was chosen', () => {
+    expect(readSnapshot({ ...saved, chosen: null })?.chosen).toBeNull();
+  });
+
   test('opens as symptoms when no solution had been made', () => {
     const restored = restoreConversation(engine, document, { ...saved, proposals: [], chosen: null });
     expect(restored.ok && restored.value.step.name).toBe('symptoms');
@@ -154,4 +159,17 @@ test.each([
   ['an unknown adjustment', { ...(JSON.parse(JSON.stringify(toSnapshot({ ...initialState, document, step: solutions }))) as object), proposals: [{ adjustment: { kind: 'widen', mm: 1 } }] }],
 ])('a record with %s is reported without failing', (_name, saved) => {
   expect(restoreConversation(engine, document, saved)).toEqual(err('저장된 대화를 읽지 못했습니다.'));
+});
+
+describe('a damaged record is refused', () => {
+  const saved = roundTrip({ ...initialState, document, step: solutions }) as { analysis: object; proposals: object[] };
+  test.each([
+    ['an amount of zero', { ...saved, proposals: [{ ...saved.proposals[0], adjustment: { kind: 'narrow-neck', mm: 0 } }] }],
+    ['a negative amount', { ...saved, proposals: [{ ...saved.proposals[0], adjustment: { kind: 'narrow-neck', mm: -5 } }] }],
+    ['no diagnosis', { ...saved, analysis: { ...saved.analysis, symptoms: [] } }],
+    ['two diagnoses with one id', { ...saved, analysis: { ...saved.analysis, symptoms: [...analysis.symptoms, ...analysis.symptoms] } }],
+  ])('with %s', (_name, record) => {
+    expect(readSnapshot(saved)).not.toBeNull();
+    expect(readSnapshot(record)).toBeNull();
+  });
 });

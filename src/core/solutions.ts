@@ -55,7 +55,9 @@ export function mismatchWarning(before: Measurements, after: Measurements): stri
   const beforeText = `${formatNeckCollarDifference(before)}cm`;
   const afterText = `${formatNeckCollarDifference(after)}cm`;
   if (beforeText === afterText) return null;
-  const direction = after.collarLength > after.neckTotal ? '더 남게 됩니다' : '더 모자라게 됩니다';
+  const hasExcess = after.collarLength > after.neckTotal;
+  const hadExcess = before.collarLength > before.neckTotal;
+  const direction = `${hasExcess === hadExcess ? '더 ' : ''}${hasExcess ? '남게' : '모자라게'} 됩니다`;
   return `수정 후 카라가 목둘레보다 ${direction} (목둘레-카라 차이: ${beforeText} → ${afterText}).`;
 }
 

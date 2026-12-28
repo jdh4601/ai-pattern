@@ -3,13 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import type { ConversationSummary, DesktopApi } from '../../shared/desktop';
 import type { PatternEngine } from '../../shared/pattern';
 import { restoreConversation, toSnapshot } from '../conversation';
-import { isPending } from '../state';
+import { isPending, type Step } from '../state';
 import type { Screen } from './useScreen';
 
 export function useConversations(desktop: DesktopApi, engine: PatternEngine, screen: Screen) {
   const { state, reportFailure } = screen;
   const [history, setHistory] = useState<readonly ConversationSummary[]>([]);
   const lastRefresh = useRef(0);
+  /** Saving it again would move a conversation that was only read to the top of the list. */
+  const restoredStep = useRef<Step | null>(null);
 
   const newConversation = () => {
     if (isPending(screen.latestState().step)) return;
@@ -32,7 +34,9 @@ export function useConversations(desktop: DesktopApi, engine: PatternEngine, scr
       if (!restored.ok) { screen.showNotice(restored.error); return; }
       screen.showNotice(null);
       screen.dispatch({ type: 'restored', conversationId: id, title: record.title, ...restored.value });
+      restoredStep.current = screen.latestState().step;
     } catch (error) {
+      if (startedAt !== screen.visit()) { console.error('A conversation that is no longer awaited failed to load', error); return; }
       reportFailure('저장된 대화를 불러오지 못했습니다.', error);
     }
   };
@@ -41,7 +45,7 @@ export function useConversations(desktop: DesktopApi, engine: PatternEngine, scr
     const save = async () => {
       const snapshot = toSnapshot(state);
       const id = state.conversationId;
-      if (!snapshot || !id) return;
+      if (!snapshot || !id || state.step === restoredStep.current) return;
       try {
         await desktop.saveConversation({ id, title: state.title, updatedAt: new Date().toISOString(), state: snapshot });
       } catch (error) {

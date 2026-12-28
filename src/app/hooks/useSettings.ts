@@ -16,8 +16,11 @@ const attempt = async (change: Change, message: string): Promise<Result<void, Ai
 
 export function useSettings(desktop: DesktopApi, screen: Screen) {
   const openSettings = async () => {
+    const shown = screen.latestDialog();
     try {
-      screen.showDialog({ name: 'settings', hasKey: await desktop.hasApiKey(), isSaving: false, error: null });
+      const hasKey = await desktop.hasApiKey();
+      if (screen.latestDialog() !== shown) return;
+      screen.showDialog({ name: 'settings', hasKey, isSaving: false, error: null });
     } catch (error) {
       screen.reportFailure('설정을 불러오지 못했습니다. 다시 시도해 주세요.', error);
     }

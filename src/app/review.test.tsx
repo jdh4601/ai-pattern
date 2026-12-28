@@ -37,7 +37,8 @@ const ALL: readonly Adjustment[] = [{ kind: 'raise-front-neck', mm: 5 }, { kind:
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  return { promise: new Promise<T>((done) => { resolve = done; }), resolve };
+  let reject!: (error: Error) => void;
+  return { promise: new Promise<T>((done, fail) => { resolve = done; reject = fail; }), resolve, reject };
 }
 
 function setup() {
@@ -393,4 +394,64 @@ test('while a window is open the menu only opens files and settings', async () =
   expect(t.now()).toMatchObject({ dialog: { name: 'export' }, isPanelOpen: true, fitRequest: 0, state: { step: { name: 'applied' } } });
   await t.command('settings');
   expect(t.now().dialog).toMatchObject({ name: 'settings' });
+});
+
+describe('opening a saved conversation', () => {
+  test('does not save it again until something changes', async () => {
+    const t = setup();
+    await t.openFile('A');
+    await t.solve('첫 질문');
+    const [id, record] = [...t.records][0]!;
+    act(() => t.now().newConversation());
+    t.api.saveConversation.mockClear();
+    await act(async () => { await t.now().openConversation(id); });
+    expect(stepOf(t).name).toBe('solutions');
+    expect(t.api.saveConversation).not.toHaveBeenCalled();
+    expect(t.records.get(id)).toEqual(record);
+    await act(async () => { t.now().apply(); });
+    expect(t.api.saveConversation).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not report a failure on a screen that has moved on', async () => {
+    const t = setup();
+    await t.openFile('A');
+    const slow = deferred<ConversationRecord | null>();
+    t.api.loadConversation.mockReturnValueOnce(slow.promise);
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    let loading!: Promise<void>;
+    act(() => { loading = t.now().openConversation('c'); });
+    await t.openFile('B');
+    await act(async () => { slow.reject(new Error('disk')); await loading; });
+    expect(t.now().notice).toBeNull();
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+  });
+});
+
+describe('a window that opens late', () => {
+  test('settings do not replace a window that was opened in the meantime', async () => {
+    const t = setup();
+    await t.openFile('A');
+    await t.solve('질문');
+    t.apply();
+    const slow = deferred<boolean>();
+    t.api.hasApiKey.mockReturnValueOnce(slow.promise);
+    await t.command('settings');
+    await t.command('export');
+    await act(async () => { slow.resolve(true); });
+    expect(t.now().dialog?.name).toBe('export');
+  });
+
+  test('the export does not replace a window that was opened in the meantime', async () => {
+    const t = setup();
+    await t.openFile('A');
+    await t.solve('질문');
+    t.apply();
+    const slow = deferred<string>();
+    t.api.suggestExportName.mockReturnValueOnce(slow.promise);
+    await t.command('export');
+    await t.command('settings');
+    await act(async () => { slow.resolve('A_v2.dxf'); });
+    expect(t.now().dialog?.name).toBe('settings');
+  });
 });

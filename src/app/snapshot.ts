@@ -4,9 +4,13 @@ import type { Adjustment } from '../shared/pattern';
 
 const edges = z.array(z.object({ pieceId: z.string(), edgeId: z.string() }));
 const evidence = z.array(z.object({ attachmentId: z.string(), note: z.string() }));
+const amount = z.number().positive();
+/** The screen needs something to choose from, and finds the choice by its id. */
+const hasUniqueIds = (items: readonly { id: string }[]): boolean =>
+  items.length > 0 && new Set(items.map(({ id }) => id)).size === items.length;
 const adjustment = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('raise-front-neck'), mm: z.number() }),
-  z.object({ kind: z.literal('narrow-neck'), mm: z.number() }),
+  z.object({ kind: z.literal('raise-front-neck'), mm: amount }),
+  z.object({ kind: z.literal('narrow-neck'), mm: amount }),
   z.object({ kind: z.literal('match-collar') }),
 ]);
 const kind = z.enum(['raise-front-neck', 'narrow-neck', 'match-collar']);
@@ -23,7 +27,7 @@ const snapshotSchema = z.object({
     intro: z.string(),
     symptoms: z.array(z.object({
       id: z.string(), title: z.string(), summary: z.string(), checkPoint: z.string(), canModify: z.boolean(),
-    })),
+    })).refine(hasUniqueIds),
     evidence,
   }),
   /** Not saved by the first builds of version 2. */
@@ -80,7 +84,7 @@ const snapshotV1Schema = z.object({
     conversationTitle: z.string(),
     symptoms: z.array(z.object({
       id: z.enum(['seam-wavy', 'collar-tip-drops', 'collar-stands-away', 'collar-sags-over-time']), reason: z.string(),
-    })),
+    })).refine(hasUniqueIds),
     evidence,
   }),
   proposals: z.array(z.object({ adjustment, reason: z.string() })),
@@ -110,7 +114,7 @@ const fromV1 = (saved: z.infer<typeof snapshotV1Schema>): Snapshot => {
       return { adjustment: change, ...copy, description: [description], reason };
     }),
     solutionEvidence: [],
-    chosen: chosen ? { kind: chosen } : proposals[index]?.adjustment ?? null,
+    chosen: chosen === undefined ? proposals[index]?.adjustment ?? null : chosen && { kind: chosen },
   };
 };
 

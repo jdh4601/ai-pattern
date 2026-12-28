@@ -15,9 +15,10 @@ export function useExport(desktop: DesktopApi, engine: PatternEngine, screen: Sc
       return;
     }
     const { id: documentId, session } = document;
+    const shown = screen.latestDialog();
     try {
       const fileName = await desktop.suggestExportName(documentId);
-      if (screen.latestState().document?.session !== session) return;
+      if (screen.latestState().document?.session !== session || screen.latestDialog() !== shown) return;
       screen.showDialog({ name: 'export', documentId, session, fileName, isSaving: false, error: null });
     } catch (error) {
       screen.reportFailure('내보낼 파일 이름을 만들지 못했습니다. 다시 시도해 주세요.', error);
