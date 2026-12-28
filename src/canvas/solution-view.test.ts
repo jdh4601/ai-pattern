@@ -1,3 +1,6 @@
+import { patternEngine } from '../core';
+import { jacket, unwrap } from '../core/sample';
+import { applyPlacement } from './viewport';
 import {
   SOLUTION_HEIGHT,
   SOLUTION_WIDTH,
@@ -67,5 +70,29 @@ describe('solution-view helpers', () => {
     // Collar length 462mm should fill most of the 400px width (like 3-3)
     expect(462 * view.scale).toBeLessThanOrEqual(SOLUTION_WIDTH);
     expect(462 * view.scale).toBeGreaterThan(330);
+  });
+});
+
+describe('a length change', () => {
+  const session = unwrap(patternEngine.open(jacket()));
+  const preview = unwrap(patternEngine.preview(session, { kind: 'change-length', mm: -30, pieceNames: ['Body_Front', 'Body_Back', 'Body_Panel'] }));
+
+  it('highlights the hem of every changed piece', () => {
+    const ids = new Set(filterHighlightedChangedEdges(preview).map(({ pieceId }) => pieceId));
+    expect(ids.size).toBe(3);
+  });
+
+  it('shows the hem of the first changed piece, before and after, inside the close-up', () => {
+    const view = computeSolutionView(preview);
+    expect(view.focusPieceIds).toHaveLength(1);
+    expect(view.collarHorizontal).toBe(false);
+    const id = view.focusPieceIds[0]!;
+    const matrix = alignedBeforeMatrix(preview.before.pattern, preview.after.pattern, id);
+    for (const { pattern } of [preview.before, preview.after]) {
+      const lowest = Math.max(...pattern.pieces.find((p) => p.id === id)!.outline.map((p) => applyPlacement(p, matrix).y));
+      const y = lowest * view.scale + view.offsetY;
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(SOLUTION_HEIGHT);
+    }
   });
 });

@@ -27,10 +27,12 @@ export interface PatternContext {
   size: string;
   pieceNames: readonly string[];
   selection: readonly { label: string; mm: number }[];
-  /** null when the neck and collar cannot be measured. Such a pattern can be diagnosed but not adjusted. */
+  /** null when the neck and collar cannot be measured. Then only the length of `lengthPieces` can be adjusted. */
   measurements: Measurements | null;
   /** Every line of the pattern with its place and shape, given when there are no measurements. */
   lines?: readonly { label: string; mm: number }[];
+  /** The pieces whose length can be changed, with their present length from top to hem. */
+  lengthPieces?: readonly { label: string; mm: number }[];
   attachmentIds: readonly string[];
   history?: readonly ConversationTurn[];
 }
@@ -57,7 +59,7 @@ export interface SymptomAnalysis {
   evidence: readonly AttachmentEvidence[];
 }
 
-export interface SolutionRequest extends PatternContext { measurements: Measurements; symptomId: SymptomId; analysis: SymptomAnalysis }
+export interface SolutionRequest extends PatternContext { symptomId: SymptomId; analysis: SymptomAnalysis }
 
 /** The app computes every displayed measurement from `adjustment`. */
 export interface SolutionProposal {

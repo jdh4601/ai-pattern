@@ -68,7 +68,8 @@ it.each<[keyof DesktopHandlers, readonly unknown[]]>([
   ['analyze', ['r1', { ...context, selection: [{ label: '앞목', mm: Number.POSITIVE_INFINITY }] }]],
   ['analyze', ['r1', { ...context, measurements: undefined }]],
   ['analyze', ['r1', { ...context, measurements: null, lines: [{ label: '앞판 1번 선', mm: Number.NaN }] }]],
-  ['propose', ['r1', { ...solutionRequest, measurements: null }]],
+  ['analyze', ['r1', { ...context, history: [{ question: 'q', heading: 'h', intro: 'i', appliedAdjustment: { kind: 'change-length', mm: 0, pieceNames: ['앞판'] } }] }]],
+  ['analyze', ['r1', { ...context, history: [{ question: 'q', heading: 'h', intro: 'i', appliedAdjustment: { kind: 'change-length', mm: 20, pieceNames: [] } }] }]],
   ['analyze', ['r1', { ...context, attachmentIds: 'all' }]],
   ['analyze', ['r1', { ...context, attachmentIds: [''] }]],
   ['analyze', ['r1', { ...context, attachmentIds: ['a'.repeat(201)] }]],
@@ -165,4 +166,12 @@ it('analyze passes the lines of a pattern without measurements on', async () => 
   const unmeasured = { ...context, measurements: null, lines: [{ label: '앞판 1번 선 (위쪽, 가로 곡선)', mm: 254 }] };
   await invoke('analyze', 'r1', unmeasured);
   expect(handlers.analyze).toHaveBeenCalledWith('r1', unmeasured);
+});
+
+it('propose accepts a pattern whose length alone can be changed', async () => {
+  const { invoke, handlers } = setUp();
+  const request = { ...solutionRequest, measurements: null, lines: [], lengthPieces: [{ label: '앞판', mm: 767 }],
+    history: [{ question: 'q', heading: 'h', intro: 'i', appliedAdjustment: { kind: 'change-length', mm: -20, pieceNames: ['앞판'] } }] };
+  await invoke('propose', 'r1', request);
+  expect(handlers.propose).toHaveBeenCalledWith('r1', request);
 });

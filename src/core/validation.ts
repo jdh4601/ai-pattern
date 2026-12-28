@@ -2,6 +2,7 @@ import type { Measurements, Pattern, PatternError, PatternSession, Point } from 
 import { err, ok, type Result } from '../shared/result';
 import { parseDxf, type Block, type DxfDocument } from './dxf/document';
 import { blockFor, contour, cross, distance, dot, factorFor, last, norm, paths, sub } from './geometry';
+import { hasSameLines } from './hem';
 import { measureGarment } from './neck';
 import { readPattern } from './pattern';
 import { segmentIndex } from './segments';
@@ -55,12 +56,11 @@ export function outlineError(doc: DxfDocument, pattern: Pattern): string | null 
 
 export const near = (a: number, b: number) => Math.abs(a - b) <= 0.1 + 1e-9;
 
-function agrees(a: Measurements, b: Measurements) {
+export function agrees(a: Measurements, b: Measurements) {
   return (Object.keys(a) as (keyof Measurements)[]).every(key => near(a[key], b[key]));
 }
 
 export function exportDxf(session: PatternSession): Result<string, PatternError> {
-  if (!session.measurements.ok) return session.measurements;
   const failed = err({ code: 'verification-failed', message: '저장할 파일의 치수나 외곽선이 일치하지 않습니다.' } as const);
   const doc = parseDxf(session.source);
   if (!doc.ok) return failed;
@@ -69,6 +69,9 @@ export function exportDxf(session: PatternSession): Result<string, PatternError>
   const message = outlineError(doc.value, pattern.value);
   if (message) return err({ code: 'verification-failed', message });
   const measured = measureGarment(pattern.value, doc.value);
-  if (!measured.ok || !agrees(measured.value, session.measurements.value)) return failed;
+  // A pattern whose neck cannot be measured is compared by its lines alone.
+  const isMeasured = session.measurements.ok
+    ? measured.ok && agrees(measured.value, session.measurements.value) : !measured.ok;
+  if (!isMeasured || !hasSameLines(session.pattern, pattern.value)) return failed;
   return ok(session.source);
 }

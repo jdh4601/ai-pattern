@@ -49,6 +49,11 @@ export function lineLabel(pattern: Pattern, piece: PatternPiece, edge: PatternEd
   return `${piece.name} ${piece.edges.indexOf(edge) + 1}번 선 (${place}, ${shapeOf(edge, points)})`;
 }
 
+/** The present length of every piece whose hem can be moved. */
+export const describeLengthPieces = (pattern: Pattern): readonly MeasureRow[] =>
+  pattern.pieces.filter(({ canChangeLength }) => canChangeLength).slice(0, MAX_LINES)
+    .map((piece) => ({ label: piece.name, mm: boundsOf(onSheet(pattern, piece, piece.outline)).height }));
+
 /** Gives the AI the shape of a pattern whose neck and collar cannot be measured. */
 export function describeLines(pattern: Pattern): readonly MeasureRow[] {
   return pattern.pieces.flatMap((piece) => {

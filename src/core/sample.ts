@@ -50,13 +50,22 @@ export function garment(fold = true, units = 'METRIC') {
   ], 'M', units);
 }
 
-/** A tailored front with a shaped edge instead of a fold and a waisted side seam, so no choice of lines can give a neck measurement. */
+const PANEL: readonly Pair[] = [[0, 560], [80, 560], [76, 330], [80, 0], [0, 0]];
+
+/**
+ * A tailored jacket: a shaped edge instead of a fold and a waisted side seam, so no choice of
+ * lines can give a neck measurement. The front has a dart, and its hem corner is rounded.
+ */
 export function jacket() {
-  const back: Pair[] = [[0, 100], [7, 101], [14, 105], [20, 112], [52, 105],
-    [51, 95], [54, 85], [60, 81], [60, 0], [0, 0]];
-  const front: Pair[] = [...back.slice(0, 8), [56, 40], [60, 0], [0, 0], [-9, 25], [-12, 50], [-9, 75]];
+  const back: Pair[] = [[0, 740], [35, 741], [70, 748], [100, 770], [230, 720],
+    [225, 660], [235, 560], [262, 500], [250, 330], [262, 0], [0, 0]];
+  const front: Pair[] = [...back.slice(0, 9), [262, 20], [110, 0], [50, 12], [15, 50], [2, 110], [-9, 250], [-12, 500], [-9, 640]];
+  const grain = line(7, [120, 260], [120, 340]);
   return dxf([
-    ...block('Body_Front', 'M', poly(1, front)), ...block('Body_Back', 'M', poly(1, back)),
-    ...block('Collar', 'M', poly(1, [[0, 0], [90, 0], [90, 10], [45, 14], [0, 10]])),
+    ...block('Body_Front', 'M', [...poly(1, front), ...grain, ...poly(8, [[150, 235], [156, 330], [150, 470], [144, 330], [150, 235]], false)]),
+    ...block('Body_Back', 'M', [...poly(1, back), ...grain]),
+    ...block('Body_Panel', 'M', [...poly(1, PANEL), ...line(7, [40, 260], [40, 340])]),
+    ...block('Pocket', 'M', [...poly(1, [[0, 0], [160, 0], [160, 40], [0, 40]]), ...line(7, [70, 5], [78, 5])]),
+    ...block('Collar', 'M', poly(1, [[0, 0], [370, 0], [370, 60], [185, 72], [0, 60]])),
   ]);
 }

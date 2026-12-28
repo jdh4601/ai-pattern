@@ -1,7 +1,7 @@
 import type { ConversationTurn, PatternContext } from '../shared/ai';
 import type { EdgeRef, EdgeRole, PatternEdge, PatternSession } from '../shared/pattern';
 import type { MeasureRow, SentQuestion } from '../shared/ui';
-import { describeLines, lengthOf, lineLabel } from './lines';
+import { describeLengthPieces, describeLines, lengthOf, lineLabel } from './lines';
 
 type RowKey = 'frontNeckWidth' | 'backNeckWidth' | 'frontShoulder' | 'backShoulder' | 'collarLength' | 'neckTotal' | 'armholeTotal';
 interface RoleInfo { label: string; row: RowKey; related: readonly RowKey[] }
@@ -76,6 +76,7 @@ function contextSelection(session: PatternSession, refs: readonly EdgeRef[]): re
 export function toPatternContext(
   session: PatternSession, question: SentQuestion, refs: readonly EdgeRef[], history?: readonly ConversationTurn[],
 ): PatternContext {
+  const lengthPieces = describeLengthPieces(session.pattern);
   return {
     question: question.text,
     styleName: session.pattern.styleName,
@@ -84,6 +85,7 @@ export function toPatternContext(
     selection: contextSelection(session, refs),
     ...(session.measurements.ok
       ? { measurements: session.measurements.value } : { measurements: null, lines: describeLines(session.pattern) }),
+    ...(lengthPieces.length > 0 ? { lengthPieces } : {}),
     attachmentIds: question.attachments.map(({ id }) => id),
     ...(history && history.length > 0 ? { history } : {}),
   };

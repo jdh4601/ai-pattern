@@ -9,7 +9,7 @@ import { segmentIndex } from './segments';
 type Shift = (point: Point, layer: number) => Point;
 const editable = new Set([1, 84, 2, 3, ...notchLayers, 6, 8, 85]);
 
-function transform(doc: DxfDocument, id: string, pattern: Pattern, shift: Shift) {
+export function transform(doc: DxfDocument, id: string, pattern: Pattern, shift: Shift) {
   const factor = factorFor(pattern.units);
   const block = blockFor(doc, pattern, id)!;
   return movePoints(doc, block, (p, path) => {

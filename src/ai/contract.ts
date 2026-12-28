@@ -30,7 +30,7 @@ const symptomItem = z.object({
   title: text.describe('질문과 도면 치수에 맞춘 구체적인 진단 항목 제목.'),
   summary: text.describe('이 항목이 원인인 이유 또는 질문에 대한 전문적인 판단 1~2문장.'),
   checkPoint: text.describe('패턴사가 도면이나 가봉에서 직접 확인할 구체적인 점검 포인트.'),
-  canModify: z.boolean().describe('현재 도면 자동 수정 엔진(앞목 올리기·목너비 줄이기·카라 길이 맞춤)으로 안전하게 수정 가능한 항목일 때만 true.'),
+  canModify: z.boolean().describe('현재 도면 자동 수정 엔진(앞목 올리기·목너비 줄이기·카라 길이 맞춤·기장 조정)으로 안전하게 수정 가능한 항목일 때만 true.'),
 });
 
 const analysisSchema = z.object({
@@ -50,6 +50,13 @@ const proposalItem = z.object({
     z.object({ kind: z.literal('raise-front-neck'), mm: amount }),
     z.object({ kind: z.literal('narrow-neck'), mm: amount }),
     z.object({ kind: z.literal('match-collar') }),
+    z.object({
+      kind: z.literal('change-length'),
+      mm: z.number().refine((value) => value !== 0, '기장 조정량은 0이 아니어야 합니다').describe('기장 조정량(mm). 늘리면 양수, 줄이면 음수다.'),
+      pieceNames: z.array(text)
+        .refine((names) => names.length >= 1 && hasUnique(names), '기장을 바꿀 조각을 한 번씩 적어야 합니다')
+        .describe("'기장을 바꿀 수 있는 조각'에 있는 이름을 그대로 적는다. 밑단이 이어지는 조각을 모두 적는다."),
+    }),
   ]),
   title: text.describe('이 수정안의 핵심을 드러내는 짧은 한국어 제목.'),
   guide: text.describe('이 수정안의 방향과 특성을 요약하는 한 줄 안내.'),

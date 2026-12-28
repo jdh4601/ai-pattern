@@ -1,5 +1,5 @@
 import { formatCm } from '../shared/measure';
-import type { EdgeRef, EdgeRole, Pattern, Point, SolutionPreview } from '../shared/pattern';
+import type { EdgeRef, EdgeRole, Measurements, Pattern, Point, SolutionPreview } from '../shared/pattern';
 import { edgeKey } from './selection';
 import { IDENTITY_MATRIX, applyPlacement, piecePlacementMap, type Matrix } from './viewport';
 
@@ -28,6 +28,7 @@ export function alignedBeforeMatrix(before: Pattern, after: Pattern, pieceId: st
 
 export function filterHighlightedChangedEdges(preview: SolutionPreview): readonly EdgeRef[] {
   const pieces = new Map(preview.after.pattern.pieces.map((p) => [p.id, p]));
+  if (preview.adjustment.kind === 'change-length') return preview.changedEdges;
   return preview.changedEdges.filter((ref) => {
     const piece = pieces.get(ref.pieceId);
     if (!piece) return false;
@@ -132,13 +133,29 @@ function fitBoundsBox(
   return { scale, offsetX, offsetY };
 }
 
+const collarCm = (measurements: Measurements | null): string => (measurements ? formatCm(measurements.collarLength) : '');
+
+/** The hem of the first changed piece, because all changed pieces together would be too small to compare. */
+function collectHem({ before, after, changedEdges }: SolutionPreview): { pieceId: string; points: readonly Point[] } | null {
+  const changedIds = new Set(changedEdges.map(({ pieceId }) => pieceId));
+  const next = after.pattern.pieces.find(({ id }) => changedIds.has(id));
+  const old = before.pattern.pieces.find(({ id }) => id === next?.id);
+  if (!next || !old || old.outline.length !== next.outline.length) return null;
+  const matrix = alignedBeforeMatrix(before.pattern, after.pattern, next.id);
+  const points = next.outline.flatMap((p, i) => {
+    const was = old.outline[i]!; // both outlines have the same length
+    return Math.hypot(p.x - was.x, p.y - was.y) > 0.01 ? [applyPlacement(p, matrix), applyPlacement(was, matrix)] : [];
+  });
+  return points.length > 0 ? { pieceId: next.id, points } : null;
+}
+
 export function computeSolutionView(
   preview: SolutionPreview,
   width = SOLUTION_WIDTH,
   height = SOLUTION_HEIGHT,
 ): SolutionView {
-  const beforeCollarCm = formatCm(preview.measurementsBefore.collarLength);
-  const afterCollarCm = formatCm(preview.measurementsAfter.collarLength);
+  const beforeCollarCm = collarCm(preview.measurementsBefore);
+  const afterCollarCm = collarCm(preview.measurementsAfter);
 
   if (isCollarOnlyChange(preview)) {
     const { pieceId, points } = collectCollarPoints(preview);
@@ -153,6 +170,14 @@ export function computeSolutionView(
       focusPieceIds: pieceId ? [pieceId] : [],
       beforeCollarCm,
       afterCollarCm,
+    };
+  }
+
+  const hem = preview.adjustment.kind === 'change-length' ? collectHem(preview) : null;
+  if (hem) {
+    return {
+      collarHorizontal: false, rotateDeg: 0, ...fitBoundsBox(hem.points, width, height, 20, 14, 14),
+      focusPieceIds: [hem.pieceId], beforeCollarCm, afterCollarCm,
     };
   }
 

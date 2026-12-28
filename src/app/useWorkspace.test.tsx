@@ -1,6 +1,8 @@
 /** @jest-environment jsdom */
 import { act, renderHook } from '@testing-library/react';
 
+import { patternEngine } from '../core';
+import { jacket } from '../core/sample';
 import type { SolutionAdvice, SymptomAnalysis } from '../shared/ai';
 import type { ConversationRecord, DesktopApi, MenuCommand } from '../shared/desktop';
 import type { Measurements, PatternEngine, PatternSession, SolutionPreview } from '../shared/pattern';
@@ -77,7 +79,7 @@ function setup(overrides: Partial<DesktopApi> = {}, engineOverrides: Partial<Pat
     open: jest.fn((source: string) => ok(session(source))),
     preview: jest.fn((before: PatternSession, adjustment) => adjustment.mm === 999
       ? err({ code: 'invalid-geometry', message: '' })
-      : ok({ before, after: session(adjustment.kind), adjustment, measurementsBefore: m, measurementsAfter: m, changedEdges: [], warnings: [] } as SolutionPreview)),
+      : ok({ before, after: session(adjustment.kind), adjustment, measurementsBefore: m, measurementsAfter: m, pieceLengths: [], changedEdges: [], warnings: [] } as SolutionPreview)),
     exportDxf: jest.fn((s: PatternSession) => ok(s.source)),
     selectEdges: jest.fn(() => []),
     snap: jest.fn(() => null),
@@ -442,4 +444,26 @@ test('ignores non-modifiable symptom choices and recovers when cancelAi rejects'
   } finally {
     errorSpy.mockRestore();
   }
+});
+
+test('a jacket without neck measurements is shortened, applied and exported', async () => {
+  const change = { kind: 'change-length', mm: -30, pieceNames: ['Body_Front', 'Body_Back', 'Body_Panel'] };
+  const shorten = { summary: '3cm 줄입니다.', evidence: [], proposals: [{ adjustment: change, title: '기장 줄이기', guide: '안내', description: ['설명'], appliedSummary: '완료', reason: '요청' }] };
+  const { current, command, desktop } = setup({
+    openDxf: jest.fn(async () => ok({ documentId: 'j', fileName: 'jacket.dxf', text: jacket() })),
+    propose: jest.fn(async () => ok(shorten)),
+  } as never, patternEngine);
+  await command('open');
+  expect(current().notice).toContain('기장 수정');
+  act(() => current().setDraftText('기장을 3cm 줄여 주세요'));
+  await act(async () => { await current().send(); });
+  await act(async () => { await current().chooseSymptom('neck-tension'); });
+  expect(desktop.propose.mock.calls[0]![1]).toMatchObject({ measurements: null, lengthPieces: [{ label: 'Body_Front', mm: 770 }, { label: 'Body_Back' }, { label: 'Body_Panel' }] });
+  expect(current().state.step).toMatchObject({ name: 'solutions', cards: [{ preview: { pieceLengths: [{ name: 'Body_Front' }, {}, {}] } }] });
+  act(() => current().apply());
+  await command('export');
+  await act(async () => { await current().confirmExport(); });
+  const text = desktop.saveDxf.mock.calls[0]![2];
+  expect(text).not.toBe(jacket());
+  expect(patternEngine.open(text).ok).toBe(true);
 });

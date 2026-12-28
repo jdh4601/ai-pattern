@@ -10,6 +10,7 @@ export const amountsOf = (adjustment: Adjustment): string => {
     case 'raise-front-neck': return `${adjustment.mm}mm`;
     case 'narrow-neck': return `${adjustment.mm}mm ${adjustment.mm * 2}mm`;
     case 'match-collar': return '';
+    case 'change-length': return `${Math.abs(adjustment.mm)}mm`;
   }
 };
 

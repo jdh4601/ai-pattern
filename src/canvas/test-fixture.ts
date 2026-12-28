@@ -310,6 +310,7 @@ export function createNeckRaisePreview(before: PatternSession): SolutionPreview 
     after,
     measurementsBefore,
     measurementsAfter,
+    pieceLengths: [],
     changedEdges,
     warnings: ['수정한 선의 시접을 확인해 주세요.'],
   };
@@ -373,6 +374,7 @@ export function createCollarMatchPreview(before: PatternSession): SolutionPrevie
     after,
     measurementsBefore,
     measurementsAfter,
+    pieceLengths: [],
     changedEdges,
     warnings: ['수정한 선의 시접을 확인해 주세요.'],
   };

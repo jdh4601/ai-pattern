@@ -13,11 +13,16 @@ const isChosen = (adjustment: Adjustment, chosen: Snapshot['chosen']): boolean =
   chosen !== null && adjustment.kind === chosen.kind
   && (amountOf(chosen) === undefined || amountOf(chosen) === amountOf(adjustment));
 
+/** The saved form has its own, mutable lists. */
+const toSaved = (adjustment: Adjustment) =>
+  (adjustment.kind === 'change-length' ? { ...adjustment, pieceNames: [...adjustment.pieceNames] } : adjustment);
+
 export function toSnapshot(state: AppState): Snapshot | null {
   const step = state.step.name === 'applied' ? state.step.from : state.step;
   if (!state.document || (step.name !== 'symptoms' && step.name !== 'solutions')) return null;
   const { question, analysis } = step;
   const solutions = step.name === 'solutions' ? step : null;
+  const chosen = solutions?.cards[solutions.index]?.preview.adjustment;
   return {
     version: 2,
     fileName: state.document.fileName,
@@ -33,10 +38,10 @@ export function toSnapshot(state: AppState): Snapshot | null {
     turns: state.turns.map((turn) => ({ question: turn.question, heading: turn.heading, intro: turn.intro })),
     summary: solutions?.summary ?? '',
     proposals: (solutions?.cards ?? []).map(({ preview, reason, description, title, guide, appliedSummary }) => ({
-      adjustment: preview.adjustment, title, guide, description: [...description], appliedSummary, reason: reason ?? '',
+      adjustment: toSaved(preview.adjustment), title, guide, description: [...description], appliedSummary, reason: reason ?? '',
     })),
     solutionEvidence: [...solutions?.evidence ?? []],
-    chosen: solutions?.cards[solutions.index]?.preview.adjustment ?? null,
+    chosen: chosen ? toSaved(chosen) : null,
   };
 }
 

@@ -5,16 +5,19 @@ import type {
 import { err, ok, type Result } from '../shared/result';
 import { parseDxf, serializeDxf, type DxfDocument } from './dxf/document';
 import { distance, last, length } from './geometry';
+import { changeLength, lengthPieces, pieceLength } from './hem';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
 import { resizeCollar, shiftNeck } from './transform';
-import { near, outlineError } from './validation';
+import { agrees, isSimple, near, outlineError } from './validation';
 
 const invalid = err({ code: 'invalid-geometry',
   message: '수정 후 외곽선이 뒤집히거나 끊어지거나 유지해야 할 치수가 바뀝니다.' } as const);
 
+type NeckChange = Exclude<Adjustment, { kind: 'change-length' }>;
+
 function adjusted(doc: DxfDocument, session: PatternSession, g: Garment,
-  a: Adjustment, m: Measurements): Result<DxfDocument, PatternError> {
+  a: NeckChange, m: Measurements): Result<DxfDocument, PatternError> {
   if (a.kind === 'match-collar') return ok(resizeCollar(doc, session.pattern, g, m.neckTotal));
   if (a.kind === 'narrow-neck') {
     if (a.mm >= Math.min(g.front.width, g.back.width)) return invalid;
@@ -31,7 +34,7 @@ function adjusted(doc: DxfDocument, session: PatternSession, g: Garment,
   return target > 0 ? ok(resizeCollar(raised, session.pattern, g, target)) : invalid;
 }
 
-function preserved(a: Adjustment, before: Measurements, after: Measurements, g: Garment, next: Garment) {
+function preserved(a: NeckChange, before: Measurements, after: Measurements, g: Garment, next: Garment) {
   for (const side of ['front', 'back'] as const) {
     if (!near(length(g[side].armhole), length(next[side].armhole)) ||
       distance(last(g[side].shoulder), last(next[side].shoulder)) > 0.1) return false;
@@ -84,11 +87,13 @@ function notchesMoved(before: Pattern, after: Pattern): boolean {
   });
 }
 
+const SEAM_NOTE = '수정한 선의 시접을 확인해 주세요.';
+
 function notes(
-  a: Adjustment, before: Pattern, after: Pattern,
+  a: NeckChange, before: Pattern, after: Pattern,
   measurementsBefore: Measurements, measurementsAfter: Measurements,
 ) {
-  const warnings = ['수정한 선의 시접을 확인해 주세요.'];
+  const warnings = [SEAM_NOTE];
   if (a.kind === 'raise-front-neck') {
     warnings.push('앞트임이 있는 디자인이라면 트임 길이와 위치를 확인해 주세요.');
   }
@@ -100,7 +105,43 @@ function notes(
   return warnings;
 }
 
+function previewLength(before: PatternSession, adjustment: Extract<Adjustment, { kind: 'change-length' }>): Result<SolutionPreview, PatternError> {
+  const pieces = lengthPieces(before.pattern, adjustment);
+  if (!pieces.ok) return pieces;
+  const doc = parseDxf(before.source);
+  if (!doc.ok) return doc;
+  const beforeError = outlineError(doc.value, before.pattern);
+  if (beforeError) return err({ code: 'invalid-geometry', message: beforeError });
+  const changed = changeLength(doc.value, before.pattern, pieces.value, adjustment.mm);
+  if (!changed.ok) return changed;
+  const pattern = readPattern(changed.value, before.options);
+  if (!pattern.ok) return pattern;
+  const afterError = outlineError(changed.value, pattern.value);
+  if (afterError) return err({ code: 'invalid-geometry', message: afterError });
+  const measurements = measureGarment(pattern.value, changed.value);
+  const pieceLengths = pieces.value.flatMap((piece) => {
+    const next = pattern.value.pieces.find(({ id }) => id === piece.id);
+    return next && isSimple(next.outline) ? [{ name: piece.name, before: pieceLength(piece), after: pieceLength(next) }] : [];
+  });
+  const isKept = before.measurements.ok
+    ? measurements.ok && agrees(before.measurements.value, measurements.value) : !measurements.ok;
+  if (!isKept || pieceLengths.length !== pieces.value.length ||
+    !pieceLengths.every((row) => near(row.after - row.before, adjustment.mm))) return invalid;
+  return ok({
+    adjustment, before, pieceLengths,
+    after: {
+      source: serializeDxf(changed.value), options: before.options, measurements,
+      pattern: { ...pattern.value, placements: before.pattern.placements },
+    },
+    measurementsBefore: before.measurements.ok ? before.measurements.value : null,
+    measurementsAfter: measurements.ok ? measurements.value : null,
+    changedEdges: changes(before.pattern, pattern.value),
+    warnings: [SEAM_NOTE, '맞물리는 옆판, 안단, 안감의 기장도 같은 양만큼 바뀌었는지 확인해 주세요.'],
+  });
+}
+
 export function preview(before: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError> {
+  if (adjustment?.kind === 'change-length') return previewLength(before, adjustment);
   if (!adjustment || (adjustment.kind !== 'match-collar' &&
     ((adjustment.kind !== 'raise-front-neck' && adjustment.kind !== 'narrow-neck') ||
      !Number.isFinite(adjustment.mm) || adjustment.mm <= 0))) {
@@ -130,7 +171,7 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
     pattern: { ...pattern.value, placements: before.pattern.placements },
   };
   return ok({
-    adjustment, before, after, measurementsBefore, measurementsAfter: measurements.value,
+    adjustment, before, after, measurementsBefore, measurementsAfter: measurements.value, pieceLengths: [],
     changedEdges: changes(before.pattern, after.pattern),
     warnings: notes(adjustment, before.pattern, after.pattern, measurementsBefore, measurements.value),
   });

@@ -1,4 +1,4 @@
-import { patternEngine as engine } from './index';
+import { neckEngine as engine } from './testing';
 import { block, garment, line, poly, unwrap } from './sample';
 import { isSimple } from './validation';
 

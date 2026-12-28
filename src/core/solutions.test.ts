@@ -1,6 +1,6 @@
 import type { Adjustment, Measurements, Pattern } from '../shared/pattern';
 import { formatCm, formatNeckCollarDifference } from '../shared/measure';
-import { patternEngine as engine } from './index';
+import { neckEngine as engine } from './testing';
 import { block, garment, poly, unwrap } from './sample';
 import { fixture, privateTest } from './private-fixtures';
 import { parseDxf, type Block } from './dxf/document';
@@ -298,13 +298,13 @@ test('equal-length collar match produces no edge changes and chained adjustments
   expect(engine.exportDxf(alreadyMatched.after).ok).toBe(true);
 });
 
-test('preview rejects corrupted session source and exportDxf propagates measurement error or 0.1mm boundary', () => {
+test('preview rejects corrupted session source and exportDxf checks the measurements within 0.1mm', () => {
   const session = unwrap(engine.open(garment()));
   expect(engine.preview({ ...session, source: 'corrupted' }, raise))
     .toMatchObject({ ok: false, error: { code: 'invalid-dxf' } });
 
   const unmeasured = unwrap(engine.open(garment(false)));
-  expect(engine.exportDxf(unmeasured)).toMatchObject({ ok: false, error: { code: 'edges-unidentified' } });
+  expect(engine.exportDxf({ ...unmeasured, source: garment() })).toMatchObject({ ok: false, error: { code: 'verification-failed' } });
 
   const m = unwrap(session.measurements);
   expect(engine.exportDxf({ ...session, measurements: { ok: true, value: { ...m, neckTotal: m.neckTotal + 0.1 } } }).ok)

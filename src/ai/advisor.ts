@@ -81,8 +81,8 @@ const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
   return ok({ ...checked, evidence: checkEvidence(evidence, texts) });
 };
 
-/** A pattern without measurements cannot be adjusted, whatever the reply says. */
-const withoutChanges = (analysis: SymptomAnalysis, { measurements }: PatternContext): SymptomAnalysis => (measurements
+/** A pattern that has neither measurements nor pieces with a movable hem cannot be adjusted, whatever the reply says. */
+const withoutChanges = (analysis: SymptomAnalysis, { measurements, lengthPieces = [] }: PatternContext): SymptomAnalysis => (measurements || lengthPieces.length > 0
   ? analysis : { ...analysis, symptoms: analysis.symptoms.map((symptom) => ({ ...symptom, canModify: false })) });
 
 const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): PatternAdvisor => ({

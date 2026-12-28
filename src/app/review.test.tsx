@@ -67,7 +67,7 @@ function setup() {
     open: (source: string) => ok(session(source)),
     preview: (before: PatternSession, adjustment: Adjustment) => refused.has(adjustment.kind)
       ? err({ code: 'invalid-geometry', message: '' })
-      : ok({ before, after: session(`${before.source}+${adjustment.kind}`), adjustment, measurementsBefore: m, measurementsAfter: m, changedEdges: [], warnings: [] }),
+      : ok({ before, after: session(`${before.source}+${adjustment.kind}`), adjustment, measurementsBefore: m, measurementsAfter: m, pieceLengths: [], changedEdges: [], warnings: [] }),
     exportDxf: (s: PatternSession) => ok(s.source),
   } as unknown as PatternEngine;
   const { result } = renderHook(() => useWorkspace(api as unknown as DesktopApi, engine));
