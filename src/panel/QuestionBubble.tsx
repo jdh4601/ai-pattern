@@ -34,7 +34,7 @@ export function QuestionBubble({ question }: { question: SentQuestion }) {
       {selectionLabels.length > 0 && (
         <span className={styles.selection}>
           <img src={selectionIcon} alt="" />
-          {selectionLabels.join(', ')}
+          선택 영역
         </span>
       )}
       <p className={styles.text}>{text}</p>

@@ -23,12 +23,13 @@ function symptoms(ids: readonly SymptomId[] = SYMPTOM_IDS, options: Options = {}
 
 const list = () => screen.getByRole('list', { name: '증상 선택' });
 
-test('the question is repeated with its attachments and selected lines', () => {
+test('the question is repeated with its attachments and a selection area badge', () => {
   renderPanel({ view: symptoms() });
   const bubble = screen.getByRole('article', { name: '내 질문' });
   expect(bubble).toHaveTextContent('착용 사진');
   expect(bubble).toHaveTextContent('SAMPLE.dxf');
-  expect(bubble).toHaveTextContent('앞목둘레, 앞어깨선');
+  expect(bubble).toHaveTextContent('선택 영역');
+  expect(bubble).not.toHaveTextContent('앞목둘레, 앞어깨선');
   expect(bubble).toHaveTextContent('카라가 처져요');
 });
 
