@@ -58,8 +58,8 @@ describe('canvas geometry helpers', () => {
 
   it('finds the nearest edge within tolerance using placement coordinates', () => {
     const session = createSampleSession();
-    // Collar attach edge is at x=60 in piece coords -> x=360 in sheet coords, y in [40, 480]
-    const hit = findNearestEdge(session, { x: 362, y: 200 }, 10);
+    // Collar attach edge is at x=60 in piece coords -> x=651.7+60=711.7 in sheet coords, y in [58.3, 498.3]
+    const hit = findNearestEdge(session, { x: 713, y: 200 }, 10);
     expect(hit?.ref).toEqual({ pieceId: 'collar', edgeId: 'e-collar-attach' });
     expect(hit?.lengthMm).toBeCloseTo(440);
 

@@ -2,6 +2,7 @@ import {
   DRAG_THRESHOLD_PX,
   EMPTY_SELECTION,
   buildSheetDragRect,
+  clampPointToBounds,
   edgeKey,
   isBoxDrag,
   isDragSelectionTool,
@@ -41,5 +42,11 @@ describe('selection helpers', () => {
     expect(set.has(edgeKey({ pieceId: 'front', edgeId: 'e-front-neck' }))).toBe(true);
     expect(set.has(edgeKey({ pieceId: 'collar', edgeId: 'e-collar-attach' }))).toBe(false);
     expect(EMPTY_SELECTION).toEqual({ area: null, edges: [] });
+  });
+
+  it('clamps drag endpoints inside canvas bounds', () => {
+    expect(clampPointToBounds({ x: -20, y: 1200 }, 958, 750)).toEqual({ x: 0, y: 750 });
+    expect(clampPointToBounds({ x: 1400, y: -15 }, 958, 750)).toEqual({ x: 958, y: 0 });
+    expect(clampPointToBounds({ x: 200, y: 300 }, 958, 750)).toEqual({ x: 200, y: 300 });
   });
 });

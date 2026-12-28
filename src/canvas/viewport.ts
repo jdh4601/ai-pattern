@@ -1,4 +1,4 @@
-import type { Pattern, PiecePlacement, Point, Rect } from '../shared/pattern';
+import type { Pattern, PatternPiece, PiecePlacement, Point, Rect } from '../shared/pattern';
 
 export const DEFAULT_PX_PER_CM = 10.8;
 export const DEFAULT_SCALE = DEFAULT_PX_PER_CM / 10; // 1.08 px per sheet mm
@@ -6,6 +6,8 @@ export const DEFAULT_OFFSET_X = 82.8;
 export const DEFAULT_OFFSET_Y = 36;
 export const MIN_SCALE = 0.15;
 export const MAX_SCALE = 20;
+
+const PRIMARY_ROLES = new Set(['front', 'back', 'collar']);
 
 export interface Viewport {
   /** Pixels per sheet millimetre. */
@@ -25,6 +27,7 @@ export const DEFAULT_VIEWPORT: Viewport = {
 export interface WheelInput {
   readonly deltaX: number;
   readonly deltaY: number;
+  readonly wheelDeltaY?: number;
   readonly ctrlKey: boolean;
   readonly metaKey: boolean;
   readonly shiftKey: boolean;
@@ -92,33 +95,43 @@ export function panViewport(viewport: Viewport, dx: number, dy: number): Viewpor
   };
 }
 
+export function isMouseWheelZoom(wheel: WheelInput): boolean {
+  return (
+    wheel.deltaX === 0 &&
+    wheel.deltaY !== 0 &&
+    typeof wheel.wheelDeltaY === 'number' &&
+    wheel.wheelDeltaY !== 0 &&
+    wheel.wheelDeltaY % 120 === 0
+  );
+}
+
 export function applyWheelToViewport(
   viewport: Viewport,
   wheel: WheelInput,
   pointer: Point,
 ): Viewport {
-  if (wheel.ctrlKey || wheel.metaKey) {
-    const factor = Math.exp(-wheel.deltaY * 0.01);
-    return zoomViewportAt(viewport, pointer, factor);
+  if (wheel.ctrlKey) {
+    return zoomViewportAt(viewport, pointer, Math.exp(-wheel.deltaY * 0.01));
   }
-  if (wheel.shiftKey || wheel.deltaX !== 0) {
+  if (wheel.metaKey) {
+    return zoomViewportAt(viewport, pointer, Math.exp(-wheel.deltaY * 0.004));
+  }
+  if (!wheel.shiftKey && isMouseWheelZoom(wheel)) {
+    return zoomViewportAt(viewport, pointer, Math.exp(-wheel.deltaY * 0.0025));
+  }
+  if (wheel.deltaX !== 0 || wheel.deltaY !== 0) {
     return panViewport(viewport, -wheel.deltaX, -wheel.deltaY);
-  }
-  if (wheel.deltaY !== 0) {
-    const factor = Math.exp(-wheel.deltaY * 0.0025);
-    return zoomViewportAt(viewport, pointer, factor);
   }
   return viewport;
 }
 
-export function computePatternBounds(pattern: Pattern): Rect | null {
-  const matrices = piecePlacementMap(pattern);
+function boundsForPieces(pieces: readonly PatternPiece[], matrices: ReadonlyMap<string, Matrix>): Rect | null {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
 
-  for (const piece of pattern.pieces) {
+  for (const piece of pieces) {
     const matrix = matrices.get(piece.id) ?? IDENTITY_MATRIX;
     for (const raw of piece.outline) {
       const p = applyPlacement(raw, matrix);
@@ -133,13 +146,23 @@ export function computePatternBounds(pattern: Pattern): Rect | null {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
+export function computePatternBounds(pattern: Pattern): Rect | null {
+  return boundsForPieces(pattern.pieces, piecePlacementMap(pattern));
+}
+
+export function computePrimaryPatternBounds(pattern: Pattern): Rect | null {
+  const primary = pattern.pieces.filter((p) => p.role !== null && PRIMARY_ROLES.has(p.role));
+  const targets = primary.length > 0 ? primary : pattern.pieces;
+  return boundsForPieces(targets, piecePlacementMap(pattern));
+}
+
 export function fitPatternViewport(
   pattern: Pattern,
   width: number,
   height: number,
-  padding = 36,
+  padding = 40,
 ): Viewport {
-  const bounds = computePatternBounds(pattern);
+  const bounds = computePrimaryPatternBounds(pattern);
   if (!bounds || width <= padding * 2 || height <= padding * 2) return DEFAULT_VIEWPORT;
   const usableW = Math.max(1, width - padding * 2);
   const usableH = Math.max(1, height - padding * 2);

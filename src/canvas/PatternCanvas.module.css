@@ -184,9 +184,8 @@
 
 .previewBeforeEdge {
   fill: none;
-  stroke: rgba(242, 242, 243, 0.42);
-  stroke-width: 1.1;
-  stroke-dasharray: 4 3;
+  stroke: rgba(242, 242, 243, 0.45);
+  stroke-width: 1;
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;

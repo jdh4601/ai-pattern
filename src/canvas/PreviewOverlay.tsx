@@ -1,7 +1,7 @@
 import type { SolutionPreview } from '../shared/pattern';
 import { pointsToPath } from './geometry';
 import { edgeKey, selectedEdgeSet } from './selection';
-import { alignedBeforeMatrix } from './solution-view';
+import { alignedBeforeMatrix, filterHighlightedChangedEdges } from './solution-view';
 import { IDENTITY_MATRIX, piecePlacementMap, placementMatrixString } from './viewport';
 import styles from './PatternCanvas.module.css';
 
@@ -11,7 +11,7 @@ interface PreviewOverlayProps {
 }
 
 export function PreviewOverlay({ preview, pieceFilter }: PreviewOverlayProps) {
-  const changedSet = selectedEdgeSet(preview.changedEdges);
+  const changedSet = selectedEdgeSet(filterHighlightedChangedEdges(preview));
   const afterPlacements = piecePlacementMap(preview.after.pattern);
 
   return (

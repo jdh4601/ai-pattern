@@ -9,7 +9,7 @@ import {
 } from './test-fixture';
 
 describe('SolutionDrawing', () => {
-  it('renders a 400x168 close-up of changed neck edges with faint original and highlighted new edges', () => {
+  it('renders only front close-up in 400x168 and excludes role=other front edges from highlight', () => {
     const before = createSampleSession();
     const preview = createNeckRaisePreview(before);
     const { container } = render(<SolutionDrawing preview={preview} />);
@@ -17,10 +17,17 @@ describe('SolutionDrawing', () => {
     const svg = screen.getByRole('img', { name: /해결안 확대 도면/ });
     expect(svg).toHaveAttribute('viewBox', '0 0 400 168');
 
+    // Only front piece is drawn in the neck close-up (not collar or back)
+    const outlines = container.querySelectorAll('[data-part="solution-outline"]');
+    expect(outlines).toHaveLength(1);
+
+    // Only front-neck is highlighted; e-front-cf (role=other) and collar are NOT highlighted here
     const beforeEdges = container.querySelectorAll('[data-part="preview-before-edge"]');
     const afterEdges = container.querySelectorAll('[data-part="preview-after-edge"]');
-    expect(beforeEdges.length).toBeGreaterThan(0);
-    expect(afterEdges.length).toBeGreaterThan(0);
+    expect(beforeEdges).toHaveLength(1);
+    expect(afterEdges).toHaveLength(1);
+    expect(beforeEdges[0]).toHaveAttribute('data-edge-id', 'e-front-neck');
+    expect(afterEdges[0]).toHaveAttribute('data-edge-id', 'e-front-neck');
     expect(beforeEdges[0]).toHaveAttribute('vector-effect', 'non-scaling-stroke');
     expect(afterEdges[0]).toHaveAttribute('vector-effect', 'non-scaling-stroke');
   });

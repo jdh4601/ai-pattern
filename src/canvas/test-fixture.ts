@@ -16,13 +16,16 @@ function makeEdge(id: string, role: PatternEdge['role'], points: readonly Point[
 }
 
 export function createSampleSession(): PatternSession {
+  // Realistic polo-like proportions (front ~270x720mm, back ~270x760mm, collar ~60x440mm, plus an 'other' piece far right)
   const frontOutline: readonly Point[] = [
     { x: 0, y: 80 },
     { x: 40, y: 72 },
     { x: 78, y: 30 },
     { x: 220, y: 60 },
-    { x: 220, y: 500 },
-    { x: 0, y: 500 },
+    { x: 215, y: 150 },
+    { x: 270, y: 240 },
+    { x: 270, y: 720 },
+    { x: 0, y: 720 },
   ];
   const frontPiece: PatternPiece = {
     id: 'front',
@@ -41,14 +44,19 @@ export function createSampleSession(): PatternSession {
       ]),
       makeEdge('e-front-armhole', 'front-armhole', [
         { x: 220, y: 60 },
-        { x: 220, y: 500 },
+        { x: 215, y: 150 },
+        { x: 270, y: 240 },
+      ]),
+      makeEdge('e-front-side', 'other', [
+        { x: 270, y: 240 },
+        { x: 270, y: 720 },
       ]),
       makeEdge('e-front-hem', 'other', [
-        { x: 220, y: 500 },
-        { x: 0, y: 500 },
+        { x: 270, y: 720 },
+        { x: 0, y: 720 },
       ]),
       makeEdge('e-front-cf', 'other', [
-        { x: 0, y: 500 },
+        { x: 0, y: 720 },
         { x: 0, y: 80 },
       ]),
     ],
@@ -63,6 +71,55 @@ export function createSampleSession(): PatternSession {
       { x: 110, y: 380 },
     ],
     notches: [{ x: 40, y: 72 }],
+  };
+
+  const backOutline: readonly Point[] = [
+    { x: 0, y: 240 },
+    { x: 55, y: 150 },
+    { x: 50, y: 60 },
+    { x: 192, y: 0 },
+    { x: 270, y: 35 },
+    { x: 270, y: 760 },
+    { x: 0, y: 760 },
+  ];
+  const backPiece: PatternPiece = {
+    id: 'back',
+    name: 'Body BK',
+    role: 'back',
+    outline: backOutline,
+    edges: [
+      makeEdge('e-back-armhole', 'back-armhole', [
+        { x: 0, y: 240 },
+        { x: 55, y: 150 },
+        { x: 50, y: 60 },
+      ]),
+      makeEdge('e-back-shoulder', 'back-shoulder', [
+        { x: 50, y: 60 },
+        { x: 192, y: 0 },
+      ]),
+      makeEdge('e-back-neck', 'back-neck', [
+        { x: 192, y: 0 },
+        { x: 270, y: 35 },
+      ]),
+      makeEdge('e-back-cb', 'other', [
+        { x: 270, y: 35 },
+        { x: 270, y: 760 },
+      ]),
+      makeEdge('e-back-hem', 'other', [
+        { x: 270, y: 760 },
+        { x: 0, y: 760 },
+      ]),
+      makeEdge('e-back-side', 'other', [
+        { x: 0, y: 760 },
+        { x: 0, y: 240 },
+      ]),
+    ],
+    internalLines: [],
+    grainline: [
+      { x: 135, y: 200 },
+      { x: 135, y: 380 },
+    ],
+    notches: [],
   };
 
   // Vertical collar in sheet coordinates (height 440mm, width 60mm)
@@ -103,9 +160,34 @@ export function createSampleSession(): PatternSession {
     notches: [],
   };
 
+  // Extra piece ('other') placed far to the right, as in core's place()
+  const sleeveOutline: readonly Point[] = [
+    { x: 0, y: 0 },
+    { x: 350, y: 0 },
+    { x: 350, y: 300 },
+    { x: 0, y: 300 },
+  ];
+  const sleevePiece: PatternPiece = {
+    id: 'sleeve',
+    name: 'Sleeve',
+    role: 'other',
+    outline: sleeveOutline,
+    edges: [
+      makeEdge('e-sleeve-top', 'other', [
+        { x: 0, y: 0 },
+        { x: 350, y: 0 },
+      ]),
+    ],
+    internalLines: [],
+    grainline: null,
+    notches: [],
+  };
+
   const placements: readonly PiecePlacement[] = [
-    { pieceId: 'front', matrix: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
-    { pieceId: 'collar', matrix: { a: 1, b: 0, c: 0, d: 1, e: 300, f: 40 } },
+    { pieceId: 'front', matrix: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 40 } },
+    { pieceId: 'back', matrix: { a: 1, b: 0, c: 0, d: 1, e: 323.4, f: 0 } },
+    { pieceId: 'collar', matrix: { a: 1, b: 0, c: 0, d: 1, e: 651.7, f: 58.3 } },
+    { pieceId: 'sleeve', matrix: { a: 1, b: 0, c: 0, d: 1, e: 900, f: 0 } },
   ];
 
   const pattern: Pattern = {
@@ -113,7 +195,7 @@ export function createSampleSession(): PatternSession {
     units: 'mm',
     size: '50',
     sizes: ['48', '50', '52'],
-    pieces: [frontPiece, collarPiece],
+    pieces: [frontPiece, backPiece, collarPiece, sleevePiece],
     placements,
   };
 
@@ -140,19 +222,49 @@ export function createSampleSession(): PatternSession {
 
 export function createNeckRaisePreview(before: PatternSession): SolutionPreview {
   const afterPieces = before.pattern.pieces.map((piece) => {
-    if (piece.id !== 'front') return piece;
-    const raisedNeck: readonly Point[] = [
-      { x: 0, y: 75 },
-      { x: 40, y: 69 },
-      { x: 78, y: 30 },
-    ];
-    return {
-      ...piece,
-      outline: [raisedNeck[0]!, raisedNeck[1]!, ...piece.outline.slice(2)],
-      edges: piece.edges.map((edge) =>
-        edge.id === 'e-front-neck' ? { ...edge, points: raisedNeck } : edge,
-      ),
-    };
+    if (piece.id === 'front') {
+      const raisedNeck: readonly Point[] = [
+        { x: 0, y: 75 },
+        { x: 40, y: 69 },
+        { x: 78, y: 30 },
+      ];
+      return {
+        ...piece,
+        outline: [raisedNeck[0]!, raisedNeck[1]!, ...piece.outline.slice(2)],
+        edges: piece.edges.map((edge) => {
+          if (edge.id === 'e-front-neck') return { ...edge, points: raisedNeck };
+          if (edge.id === 'e-front-cf') {
+            return {
+              ...edge,
+              points: [
+                { x: 0, y: 720 },
+                { x: 0, y: 75 },
+              ],
+            };
+          }
+          return edge;
+        }),
+      };
+    }
+    if (piece.id === 'collar') {
+      const outline: readonly Point[] = [
+        { x: 0, y: 3.5 },
+        { x: 60, y: 3.5 },
+        { x: 60, y: 436.5 },
+        { x: 0, y: 436.5 },
+      ];
+      return {
+        ...piece,
+        outline,
+        edges: [
+          makeEdge('e-collar-top', 'other', [outline[0]!, outline[1]!]),
+          makeEdge('e-collar-attach', 'collar-attach', [outline[1]!, outline[2]!]),
+          makeEdge('e-collar-bottom', 'other', [outline[2]!, outline[3]!]),
+          makeEdge('e-collar-outer', 'other', [outline[3]!, outline[0]!]),
+        ],
+      };
+    }
+    return piece;
   });
 
   const measurementsBefore = before.measurements.ok
@@ -181,7 +293,16 @@ export function createNeckRaisePreview(before: PatternSession): SolutionPreview 
     pattern: { ...before.pattern, pieces: afterPieces },
     measurements: ok(measurementsAfter),
   };
-  const changedEdges: readonly EdgeRef[] = [{ pieceId: 'front', edgeId: 'e-front-neck' }];
+  // Includes e-front-cf ('other') as real core solutions.ts does when CF endpoint moves,
+  // plus collar edges!
+  const changedEdges: readonly EdgeRef[] = [
+    { pieceId: 'front', edgeId: 'e-front-neck' },
+    { pieceId: 'front', edgeId: 'e-front-cf' },
+    { pieceId: 'collar', edgeId: 'e-collar-top' },
+    { pieceId: 'collar', edgeId: 'e-collar-attach' },
+    { pieceId: 'collar', edgeId: 'e-collar-bottom' },
+    { pieceId: 'collar', edgeId: 'e-collar-outer' },
+  ];
 
   return {
     adjustment: { kind: 'raise-front-neck', mm: 5 },
