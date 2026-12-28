@@ -17,7 +17,8 @@ import { createAttachmentStore } from './attachment-store';
 import { createConversationStore } from './conversations';
 import type { Dialogs } from './dialogs';
 import { createDxfFiles } from './dxf-files';
-import type { DesktopHandlers } from './ipc-schemas';
+import { versionRecord, type DesktopHandlers } from './ipc-schemas';
+import { createVersionStore } from './version-history';
 
 const THUMBNAIL_SIZE = { width: 96, height: 96 };
 
@@ -55,6 +56,7 @@ export const createServices = (dialogs: Dialogs): Services => {
   const attachments = createAttachmentStore({ dialogs, createThumbnail });
   const apiKey = createApiKeyStore({ directory: userData, encryption: keychain });
   const conversations = createConversationStore(path.join(userData, 'conversations'));
+  const versions = createVersionStore(path.join(userData, 'version-history'), versionRecord);
   const ai = createAiService({
     choose: chooseAdvisor({
       readStoredKey: apiKey.read,
@@ -78,6 +80,15 @@ export const createServices = (dialogs: Dialogs): Services => {
       listConversations: conversations.list,
       loadConversation: conversations.load,
       saveConversation: conversations.save,
+      loadVersionHistory: async (documentId, scope) => {
+        const fingerprint = files.originalFingerprint(documentId);
+        return fingerprint ? versions.load(fingerprint, scope) : [];
+      },
+      appendVersion: async (documentId, scope, record) => {
+        const fingerprint = files.originalFingerprint(documentId);
+        if (!fingerprint) throw new Error('열린 파일을 찾지 못했습니다.');
+        await versions.append(fingerprint, scope, record);
+      },
     },
   };
 };

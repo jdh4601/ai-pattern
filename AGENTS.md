@@ -13,6 +13,7 @@
 | `src/core/` | DXF와 치수 계산. React, DOM, Node API 금지 | aip-core |
 | `src/canvas/` | 도면과 도구 | aip-canvas |
 | `src/panel/` | 대화 패널과 창 | aip-panel |
+| `src/history/` | 도면 왼쪽의 수정 이력 창과 표시 형식 | 통합 담당 |
 | `src/ai/`, `electron/` | AI 연결(Codex CLI · Gemini CLI · Claude API)과 메인 프로세스 | 통합 담당 (이전: aip-ai) |
 
 ## 규칙
@@ -46,6 +47,7 @@ API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol
 | 화면 동작 수정(파일, 질문, 첨부, 내보내기, 설정, 대화 기록) | `src/app/hooks/use*.ts`. 공유 상태와 늦은 응답 처리는 `useScreen.ts` |
 | 치수를 계산할 수 없는 패턴의 질문 | `src/app/lines.ts`가 선의 위치, 모양, 길이를 AI에 전달한다. 이런 패턴에서는 기장만 수정할 수 있다 |
 | 기장 수정 | `src/core/hem.ts`. 다트와 노치를 피한 높이에서 도면을 늘리거나 줄인다. 식서가 세로인 조각만 지원한다 |
+| 수정 이력과 실행 취소·다시 실행 | `src/app/versions.ts`, `src/app/state.ts`, `src/app/hooks/useVersionHistory.ts`. 화면은 `src/history/VersionHistoryPanel.tsx`, 파일 저장은 `electron/version-history.ts` |
 | 저장된 대화의 형식 변경 | `src/app/snapshot.ts`. 버전을 올리고 이전 버전을 변환한다 |
 | 답변 방식 수정 | `src/ai/prompt.ts`의 `ANALYSIS_SYSTEM`. 답변은 자유로운 글로 쓰고, 카드는 누를 수 있는 항목(도면 수정, 되묻기)에만 쓴다. `advisor.ts`의 `withoutDeadEnds`가 나머지를 본문으로 옮긴다 |
 | 답변의 마크다운 표시(굵게, 목록, 표) | `src/panel/Markdown.tsx`. 링크, 이미지, HTML은 일부러 표시하지 않는다. 수치 검사에서 마크다운 구조를 지키는 코드는 `src/ai/reason.ts`의 `keepSentences` |

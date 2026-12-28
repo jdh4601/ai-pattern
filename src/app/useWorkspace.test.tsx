@@ -5,6 +5,7 @@ import { patternEngine } from '../core';
 import { jacket } from '../core/sample';
 import type { SolutionAdvice, SymptomAnalysis } from '../shared/ai';
 import type { ConversationRecord, DesktopApi, MenuCommand } from '../shared/desktop';
+import type { VersionRecord } from '../shared/version-history';
 import type { Measurements, PatternEngine, PatternSession, SolutionPreview } from '../shared/pattern';
 import { err, ok } from '../shared/result';
 import { useWorkspace } from './useWorkspace';
@@ -12,7 +13,7 @@ import { useWorkspace } from './useWorkspace';
 const m = { neckTotal: 461.5, collarLength: 439.8, frontNeckWidth: 78 } as Measurements;
 const session = (source: string) => ({
   source, options: {}, measurements: ok(m),
-  pattern: { styleName: 'POLO', size: '50', sizes: ['50', '52'], pieces: [], placements: [] },
+  pattern: { styleName: 'POLO', size: '50', units: 'mm', sizes: ['50', '52'], pieces: [], placements: [] },
 }) as unknown as PatternSession;
 const analysis: SymptomAnalysis = {
   conversationTitle: '카라 처짐',
@@ -72,6 +73,8 @@ function setup(overrides: Partial<DesktopApi> = {}, engineOverrides: Partial<Pat
     listConversations: jest.fn(async () => []),
     loadConversation: jest.fn(async () => null),
     saveConversation: jest.fn(async () => undefined),
+    loadVersionHistory: jest.fn(async () => []),
+    appendVersion: jest.fn(async () => undefined),
     onMenuCommand: (listener: typeof menu) => { menu = listener; return () => undefined; },
     ...overrides,
   } as unknown as jest.Mocked<DesktopApi>;
@@ -482,4 +485,79 @@ test('answering the question of an unclear diagnosis asks again with the same co
   });
   await act(async () => { await current().answerSymptom('missing', '깊이'); });
   expect(desktop.analyze).toHaveBeenCalledTimes(2);
+});
+
+test('version history saves only metadata, reopens at original, and calculates a saved version only on selection', async () => {
+  const saved: VersionRecord[] = [];
+  const { current, reachSolutions, command, desktop, engine } = setup({
+    loadVersionHistory: jest.fn(async () => [...saved]),
+    appendVersion: jest.fn(async (_documentId, _scope, record) => { saved.push(record); }),
+  });
+  await reachSolutions();
+  act(() => current().apply());
+  await act(async () => undefined);
+  expect(saved).toHaveLength(1);
+  expect(saved[0]).toEqual({ id: expect.any(String), parentId: 'original', createdAt: expect.any(String), title: '목너비 축소', adjustment: { kind: 'narrow-neck', mm: 5 } });
+  engine.preview.mockClear();
+  await command('open');
+  expect(current().state.document?.session.source).toBe('original');
+  expect(current().state.versionHistory?.entries).toHaveLength(1);
+  expect(engine.preview).not.toHaveBeenCalled();
+  await act(async () => { await current().goVersion(saved[0]!.id); });
+  expect(current().state.document?.session.source).toBe('narrow-neck');
+  expect(engine.preview).toHaveBeenCalledTimes(1);
+  expect(desktop.appendVersion).toHaveBeenCalledTimes(1);
+  await act(async () => { await current().goVersion('original'); });
+  expect(current().state.document?.session.source).toBe('original');
+  expect(current().state.versionHistory?.entries).toHaveLength(1);
+  await act(async () => { await current().goVersion('original'); });
+  expect(current().state.document?.session.source).toBe('narrow-neck');
+});
+
+test('unreplayable versions remain in the history and never change the current drawing', async () => {
+  const records = [{ id: 'bad', parentId: 'original', title: '위험한 수정', createdAt: '2026-12-28T01:00:00Z', adjustment: { kind: 'raise-front-neck', mm: 999 } as const },
+    { id: 'child', parentId: 'bad', title: '이어서 수정', createdAt: '2026-12-28T01:01:00Z', adjustment: { kind: 'narrow-neck', mm: 5 } as const }];
+  const { current, command, engine } = setup({ loadVersionHistory: jest.fn(async () => records) });
+  await command('open');
+  expect(engine.preview).not.toHaveBeenCalled();
+  await act(async () => { await current().goVersion('child'); });
+  expect(current().state.document?.session.source).toBe('original');
+  expect(current().state.versionHistory?.entries.map(v => v.unavailable)).toEqual([true, true]);
+  expect(current().notice).toContain('다시 만들 수 없습니다');
+});
+
+
+test('AI receives only the edits on the visible branch, including a lazily replayed version', async () => {
+  const records: VersionRecord[] = [
+    { id: 'v1', parentId: 'original', title: '첫 수정', createdAt: '2026-12-28T01:00:00Z', adjustment: { kind: 'narrow-neck', mm: 5 } },
+    { id: 'v2', parentId: 'v1', title: '둘째 수정', createdAt: '2026-12-28T01:01:00Z', adjustment: { kind: 'raise-front-neck', mm: 7 } },
+  ];
+  const { current, command, desktop } = setup({ loadVersionHistory: jest.fn(async () => records) });
+  await command('open');
+  await act(async () => { await current().goVersion('v2'); });
+  act(() => current().setDraftText('수정한 도면이 어떤가요?'));
+  await act(async () => { await current().send(); });
+  const applied = () => desktop.analyze.mock.calls.at(-1)![1].history?.flatMap(turn => turn.appliedAdjustment ?? []) ?? [];
+  expect(applied()).toEqual(records.map(r => r.adjustment));
+  await act(async () => { await current().goVersion('v1'); });
+  act(() => current().setDraftText('앞 수정만 적용했어요'));
+  await act(async () => { await current().send(); });
+  expect(applied()).toEqual([records[0]!.adjustment]);
+  await act(async () => { await current().goVersion('original'); });
+  act(() => current().setDraftText('원본으로 돌아왔어요'));
+  await act(async () => { await current().send(); });
+  expect(applied()).toEqual([]);
+});
+
+test('a delayed version list cannot replace another opened file or selected size', async () => {
+  let complete!: (records: readonly VersionRecord[]) => void;
+  const load = jest.fn().mockReturnValueOnce(new Promise<readonly VersionRecord[]>(resolve => { complete = resolve; })).mockResolvedValue([]);
+  const { current, command, desktop } = setup({ loadVersionHistory: load });
+  await command('open');
+  expect(load).toHaveBeenCalledWith('d', { size: '50', units: 'mm' });
+  desktop.openDxf.mockResolvedValueOnce(ok({ documentId: 'other', fileName: 'different.dxf', text: 'other' }));
+  await command('open');
+  await act(async () => { complete([{ id: 'old', parentId: 'original', title: '첫 파일', createdAt: '2026-12-28T01:00:00Z', adjustment: { kind: 'match-collar' } }]); });
+  expect(current().state.document?.id).toBe('other');
+  expect(current().state.versionHistory?.entries).toEqual([]);
 });

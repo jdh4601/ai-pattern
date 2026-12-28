@@ -10,6 +10,7 @@ import { useFiles } from './hooks/useFiles';
 import { stopRequest, useQuestions } from './hooks/useQuestions';
 import { useScreen } from './hooks/useScreen';
 import { useSettings } from './hooks/useSettings';
+import { useVersionHistory } from './hooks/useVersionHistory';
 
 /** A modal dialog owns the screen, except that another file or the settings may replace it. */
 const ALLOWED_OVER_DIALOG: ReadonlySet<MenuCommand> = new Set(['open', 'settings']);
@@ -18,6 +19,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   const screen = useScreen();
   const { state, dialog, notice, dispatch, showDialog, showNotice, latestDialog } = screen;
   const [isPanelOpen, setIsPanelOpen] = useState(true);
+  const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(true);
   const [fitRequest, setFitRequest] = useState(0);
   const files = useFiles(desktop, engine, screen, (requestId) => stopRequest(desktop, requestId));
   const questions = useQuestions(desktop, engine, screen);
@@ -26,15 +28,18 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   const settings = useSettings(desktop, screen);
   const conversations = useConversations(desktop, engine, screen);
   const togglePanel = () => setIsPanelOpen((isOpen) => !isOpen);
+  const versions = useVersionHistory(desktop, engine, screen);
+  const toggleVersionHistory = () => setIsVersionHistoryOpen(open => !open);
 
   const commands: Record<MenuCommand, () => unknown> = {
     open: files.open,
     export: startExport,
     settings: settings.openSettings,
-    undo: () => dispatch({ type: 'undo' }),
-    redo: () => dispatch({ type: 'redo' }),
+    undo: () => versions.travel('undo'),
+    redo: () => versions.travel('redo'),
     'new-conversation': conversations.newConversation,
     'toggle-panel': togglePanel,
+    'toggle-version-history': toggleVersionHistory,
     'fit-view': () => setFitRequest((count) => count + 1),
   };
   const latestCommands = useRef(commands);
@@ -45,13 +50,13 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   }), [desktop, latestDialog]);
 
   return {
-    state, dialog, notice, isPanelOpen, fitRequest, togglePanel, confirmExport,
+    state, dialog, notice, isPanelOpen, isVersionHistoryOpen, fitRequest, togglePanel, toggleVersionHistory, confirmExport,
+    ...versions,
     ...files, ...questions, ...attachments, ...settings, ...conversations,
     setDraftText: (text: string) => dispatch({ type: 'draft-text', text }),
     select: (selection: PatternSelection) => dispatch({ type: 'select', selection }),
     showSolution: (index: number) => dispatch({ type: 'solution-index', index }),
     back: () => dispatch({ type: 'back' }),
-    apply: () => { showNotice(null); dispatch({ type: 'apply' }); },
     closeDialog: () => showDialog(null),
     dismissNotice: () => showNotice(null),
   };

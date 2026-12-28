@@ -24,6 +24,8 @@ export const createDesktopApi = (ipc: Ipc, isTyping: () => boolean): DesktopApi 
   listConversations: () => ipc.invoke('listConversations'),
   loadConversation: (id) => ipc.invoke('loadConversation', id),
   saveConversation: (record) => ipc.invoke('saveConversation', record),
+  loadVersionHistory: (documentId, scope) => ipc.invoke('loadVersionHistory', documentId, scope),
+  appendVersion: (documentId, scope, record) => ipc.invoke('appendVersion', documentId, scope, record),
   onMenuCommand: (listener) => {
     const onCommand = (_event: unknown, command: MenuCommand): void => {
       if ((command === 'undo' || command === 'redo') && isTyping()) ipc.send(EDIT_TEXT, command);

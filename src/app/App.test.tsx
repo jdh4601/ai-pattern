@@ -27,6 +27,8 @@ function createDesktop() {
     listConversations: jest.fn(async () => []),
     loadConversation: jest.fn(async () => null),
     saveConversation: jest.fn(async () => undefined),
+    loadVersionHistory: jest.fn(async () => []),
+    appendVersion: jest.fn(async () => undefined),
     onMenuCommand: jest.fn((listener: (command: MenuCommand) => void) => {
       onMenu = listener;
       return () => undefined;
@@ -46,6 +48,11 @@ test('starts on an empty grid without a floating open button and opens DXF via t
   expect(screen.getByRole('toolbar', { name: '도면 도구' })).toBeInTheDocument();
   expect(screen.getByRole('complementary', { name: '도우미' })).toBeInTheDocument();
   expect(screen.getByText('열린 파일 없음')).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: '수정 이력' })).toBeInTheDocument();
+  await triggerMenu('toggle-version-history');
+  expect(screen.getByRole('button', { name: '수정 이력' })).toBeInTheDocument();
+  await triggerMenu('toggle-version-history');
+  expect(screen.getByRole('region', { name: '수정 이력' })).toBeInTheDocument();
 
   await triggerMenu('open');
   expect(await screen.findByText('Demo')).toBeInTheDocument();

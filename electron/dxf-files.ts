@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile, readdir, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -11,7 +11,7 @@ import type { Dialogs } from './dialogs';
 import { logFailure } from './log';
 
 interface FileIdentity { dev: bigint; ino: bigint }
-interface OpenDocument { file: string; fileName: string; identity: FileIdentity }
+interface OpenDocument { file: string; fileName: string; identity: FileIdentity; fingerprint: string }
 
 const FILTERS = [{ name: 'DXF', extensions: ['dxf'] }];
 export const FALLBACK_NAME = '패턴_v2.dxf';
@@ -60,6 +60,8 @@ const toSafeName = (suggested: string): string => {
 
 export interface DxfFiles {
   openDxf(): Promise<Result<OpenedDxf, FileError>>;
+  /** Identifies the exact original bytes even when the file is moved or renamed. */
+  originalFingerprint(documentId: string): string | undefined;
   suggestExportName(documentId: string): Promise<string>;
   saveDxf(documentId: string, suggestedName: string, text: string): Promise<Result<SavedDxf, FileError>>;
 }
@@ -76,7 +78,7 @@ const open = async (dialogs: Dialogs, documents: Map<string, OpenDocument>): Pro
     // latin1 maps every byte to one character, so saving restores the same bytes.
     const text = await readFile(file, 'latin1');
     const documentId = randomUUID();
-    documents.set(documentId, { file, fileName, identity: { dev, ino } });
+    documents.set(documentId, { file, fileName, identity: { dev, ino }, fingerprint: createHash('sha256').update(text, 'latin1').digest('hex') });
     return ok({ documentId, fileName, text });
   } catch (error) {
     logFailure('open DXF', error);
@@ -118,6 +120,7 @@ export const createDxfFiles = (dialogs: Dialogs): DxfFiles => {
   const documents = new Map<string, OpenDocument>();
   return {
     openDxf: () => open(dialogs, documents),
+    originalFingerprint: documentId => documents.get(documentId)?.fingerprint,
     suggestExportName: async (documentId) => {
       const document = documents.get(documentId);
       if (!document) return FALLBACK_NAME;

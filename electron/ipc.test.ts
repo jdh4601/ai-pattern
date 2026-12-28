@@ -13,6 +13,8 @@ afterEach(() => log.mockRestore());
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const record = { id: ID, title: '대화', updatedAt: '2026-12-28T01:00:00.000Z', state: { step: 1 } };
+const scope = { size: 'M', units: 'mm' };
+const version = { id: ID, parentId: 'original', createdAt: record.updatedAt, title: '수정', adjustment: { kind: 'match-collar' } };
 
 const setUp = (isTrusted = true) => {
   const handlers = {
@@ -30,6 +32,8 @@ const setUp = (isTrusted = true) => {
     listConversations: jest.fn(async () => []),
     loadConversation: jest.fn(async () => record),
     saveConversation: jest.fn(async () => undefined),
+    loadVersionHistory: jest.fn(async () => []),
+    appendVersion: jest.fn(async () => undefined),
   };
   const channels = new Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown>>();
   registerIpc({ handle: (channel, listener) => { channels.set(channel, listener); } }, handlers as DesktopHandlers, () => isTrusted);
@@ -41,6 +45,7 @@ const VALID: Readonly<Record<keyof DesktopHandlers, readonly unknown[]>> = {
   openDxf: [], suggestExportName: [ID], saveDxf: [ID, 'a.dxf', 'text'], pickAttachments: ['files'], removeAttachment: [ID],
   analyze: ['r1', context], propose: ['r1', solutionRequest], cancelAi: ['r1'], hasApiKey: [], setApiKey: ['key'],
   clearApiKey: [], listConversations: [], loadConversation: [ID], saveConversation: [record],
+  loadVersionHistory: [ID, scope], appendVersion: [ID, scope, version],
 };
 const names = Object.keys(VALID) as (keyof DesktopHandlers)[];
 
@@ -87,6 +92,7 @@ it.each<[keyof DesktopHandlers, readonly unknown[]]>([
   ['hasApiKey', ['extra']],
   ['cancelAi', ['r1', 'extra']],
   ['loadConversation', ['../secret']],
+  ['loadVersionHistory', [ID, { size: 'M', units: 'cm' }]],
 ])('%s does not act on wrong arguments', async (name, args) => {
   const { invoke, handlers } = setUp();
   await invoke(name, ...args);
@@ -174,4 +180,14 @@ it('propose accepts a pattern whose length alone can be changed', async () => {
     history: [{ question: 'q', heading: 'h', intro: 'i', appliedAdjustment: { kind: 'change-length', mm: -20, pieceNames: ['앞판'] } }] };
   await invoke('propose', 'r1', request);
   expect(handlers.propose).toHaveBeenCalledWith('r1', request);
+});
+
+
+it('version persistence rejects bad kinds and ids, and strips drawing data from metadata', async () => {
+  const { invoke, handlers } = setUp();
+  await expect(invoke('appendVersion', ID, scope, { ...version, id: '../secret' })).rejects.toThrow('수정 이력을 저장하지 못했습니다.');
+  await expect(invoke('appendVersion', ID, scope, { ...version, adjustment: { kind: 'unknown' } })).rejects.toThrow('수정 이력을 저장하지 못했습니다.');
+  expect(handlers.appendVersion).not.toHaveBeenCalled();
+  await invoke('appendVersion', ID, scope, { ...version, source: 'ignored', adjustment: { ...version.adjustment, points: [1, 2] } });
+  expect(handlers.appendVersion).toHaveBeenCalledWith(ID, scope, version);
 });

@@ -2,14 +2,15 @@ import type { DesktopApi, FileError, SavedDxf } from '../../shared/desktop';
 import type { PatternEngine } from '../../shared/pattern';
 import { err, type Result } from '../../shared/result';
 import type { Screen } from './useScreen';
+import { ORIGINAL_VERSION } from '../../shared/version-history';
 
 const SAVE_FAILED: FileError = { code: 'write-failed', message: '파일을 저장하지 못했습니다. 다시 시도해 주세요.' };
 
 export function useExport(desktop: DesktopApi, engine: PatternEngine, screen: Screen) {
   const startExport = async () => {
-    const { document, past, step } = screen.latestState();
+    const { document, versionHistory, step } = screen.latestState();
     if (!document) { screen.showNotice('열린 패턴이 없어 내보낼 내용이 없습니다.'); return; }
-    if (past.length === 0) { screen.showNotice('적용한 수정이 없어 내보낼 내용이 없습니다.'); return; }
+    if (!versionHistory || versionHistory.currentId === ORIGINAL_VERSION) { screen.showNotice('적용한 수정이 없어 내보낼 내용이 없습니다.'); return; }
     if (step.name === 'solutions') {
       screen.showNotice('보고 있는 해결안은 아직 적용되지 않았습니다. 적용하거나 이전 단계로 돌아간 뒤 내보내 주세요.');
       return;

@@ -25,6 +25,7 @@ it.each<[string, string, string | undefined, MenuCommand]>([
   ['편집', '실행 취소', 'Cmd+Z', 'undo'],
   ['편집', '다시 실행', 'Shift+Cmd+Z', 'redo'],
   ['보기', '대화 패널 보기/숨기기', undefined, 'toggle-panel'],
+  ['보기', '수정 이력 보기/숨기기', undefined, 'toggle-version-history'],
 ])('%s > %s (%s) sends "%s"', (menu, label, accelerator, command) => {
   const { template, onCommand } = setUp();
   const item = submenuOf(template.find((top) => top.label === menu)!).find((entry) => entry.label === label);
