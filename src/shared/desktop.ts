@@ -1,0 +1,36 @@
+import type { AiError, AttachmentInfo, PatternContext, SolutionAdvice, SolutionRequest, SymptomAnalysis } from './ai';
+import type { Result } from './result';
+
+export interface FileError {
+  code: 'cancelled' | 'unreadable' | 'unsupported' | 'would-overwrite-original' | 'write-failed';
+  message: string;
+}
+
+/** `documentId` stands for a path that only the main process knows. */
+export interface OpenedDxf { documentId: string; fileName: string; text: string }
+export interface SavedDxf { fileName: string; originalFileName: string }
+
+export interface ConversationSummary { id: string; title: string; updatedAt: string }
+/** `state` is JSON owned by src/app. */
+export interface ConversationRecord extends ConversationSummary { state: unknown }
+
+export type MenuCommand = 'open' | 'export' | 'undo' | 'redo' | 'new-conversation' | 'settings' | 'toggle-panel';
+
+/** Exposed by the preload script as `window.desktop`. The API key never reaches the renderer. */
+export interface DesktopApi {
+  openDxf(): Promise<Result<OpenedDxf, FileError>>;
+  suggestExportName(documentId: string): Promise<string>;
+  saveDxf(documentId: string, suggestedName: string, text: string): Promise<Result<SavedDxf, FileError>>;
+  pickAttachments(source: 'files' | 'folder'): Promise<Result<readonly AttachmentInfo[], FileError>>;
+  removeAttachment(id: string): Promise<void>;
+  analyze(requestId: string, context: PatternContext): Promise<Result<SymptomAnalysis, AiError>>;
+  propose(requestId: string, request: SolutionRequest): Promise<Result<SolutionAdvice, AiError>>;
+  cancelAi(requestId: string): Promise<void>;
+  hasApiKey(): Promise<boolean>;
+  setApiKey(key: string): Promise<Result<void, AiError>>;
+  clearApiKey(): Promise<void>;
+  listConversations(): Promise<readonly ConversationSummary[]>;
+  loadConversation(id: string): Promise<ConversationRecord | null>;
+  saveConversation(record: ConversationRecord): Promise<void>;
+  onMenuCommand(listener: (command: MenuCommand) => void): () => void;
+}

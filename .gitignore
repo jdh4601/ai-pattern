@@ -10,3 +10,4 @@ credentials.json
 .DS_Store
 fixtures/private/
 test-results/
+design-ref/

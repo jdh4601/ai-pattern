@@ -1,0 +1,113 @@
+import type { Result } from './result';
+
+/** Lengths are millimetres. DXF points keep the file's own axes. */
+export interface Point { x: number; y: number }
+export interface Rect { x: number; y: number; width: number; height: number }
+
+export type PieceRole = 'front' | 'back' | 'collar' | 'other';
+export type EdgeRole =
+  | 'front-neck' | 'back-neck' | 'front-shoulder' | 'back-shoulder'
+  | 'front-armhole' | 'back-armhole' | 'collar-attach' | 'other';
+
+export interface EdgeRef { pieceId: string; edgeId: string }
+
+export interface PatternEdge {
+  id: string;
+  role: EdgeRole;
+  points: readonly Point[];
+}
+
+export interface PatternPiece {
+  id: string;
+  name: string;
+  /** null: the piece could not be identified and the user must choose. */
+  role: PieceRole | null;
+  outline: readonly Point[];
+  edges: readonly PatternEdge[];
+  internalLines: readonly (readonly Point[])[];
+  grainline: readonly [Point, Point] | null;
+  notches: readonly Point[];
+}
+
+/** Maps file points to the sheet: x' = a*x + c*y + e, y' = b*x + d*y + f. Sheet y grows down. */
+export interface PiecePlacement {
+  pieceId: string;
+  matrix: { a: number; b: number; c: number; d: number; e: number; f: number };
+}
+
+export interface Pattern {
+  styleName: string;
+  units: 'mm' | 'inch';
+  size: string;
+  sizes: readonly string[];
+  pieces: readonly PatternPiece[];
+  placements: readonly PiecePlacement[];
+}
+
+export interface Measurements {
+  frontNeckHalf: number;
+  backNeckHalf: number;
+  neckTotal: number;
+  collarLength: number;
+  frontNeckDepth: number;
+  frontNeckWidth: number;
+  backNeckWidth: number;
+  frontShoulder: number;
+  backShoulder: number;
+  armholeTotal: number;
+}
+
+export type Adjustment =
+  | { kind: 'raise-front-neck'; mm: number }
+  | { kind: 'narrow-neck'; mm: number }
+  | { kind: 'match-collar' };
+
+export type PatternErrorCode =
+  | 'invalid-dxf' | 'unknown-units' | 'size-required' | 'size-not-found'
+  | 'pieces-unidentified' | 'edges-unidentified'
+  | 'invalid-adjustment' | 'invalid-geometry' | 'verification-failed';
+
+/** message is Korean copy that can be shown to the user. */
+export interface PatternError { code: PatternErrorCode; message: string; sizes?: readonly string[] }
+
+export interface OpenOptions {
+  size?: string;
+  units?: 'mm' | 'inch';
+  pieceRoles?: Readonly<Record<string, PieceRole>>;
+  /** Keyed by `${pieceId}/${edgeId}`. */
+  edgeRoles?: Readonly<Record<string, EdgeRole>>;
+}
+
+/** Immutable. `source` is the complete DXF text including every applied change. */
+export interface PatternSession {
+  source: string;
+  options: OpenOptions;
+  pattern: Pattern;
+  /** Fails when pieces or edges are unidentified; the pattern can still be viewed. */
+  measurements: Result<Measurements, PatternError>;
+}
+
+export interface SolutionPreview {
+  adjustment: Adjustment;
+  before: PatternSession;
+  after: PatternSession;
+  measurementsBefore: Measurements;
+  measurementsAfter: Measurements;
+  changedEdges: readonly EdgeRef[];
+  /** Korean notes about notches, seam allowance or the placket. */
+  warnings: readonly string[];
+}
+
+export type SnapMode = 'endpoint' | 'free' | 'intersection' | 'midpoint';
+
+/** Implemented by src/core/index.ts, which exports `patternEngine: PatternEngine`. */
+export interface PatternEngine {
+  open(source: string, options?: OpenOptions): Result<PatternSession, PatternError>;
+  preview(session: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError>;
+  /** Re-reads the text and checks measurements within 0.1 mm before returning it. */
+  exportDxf(session: PatternSession): Result<string, PatternError>;
+  /** `area` is in sheet millimetres. */
+  selectEdges(session: PatternSession, area: Rect): readonly EdgeRef[];
+  /** `point` and `radius` are in sheet millimetres. */
+  snap(session: PatternSession, point: Point, mode: SnapMode, radius: number): Point | null;
+}
