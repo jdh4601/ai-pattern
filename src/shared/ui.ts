@@ -34,14 +34,20 @@ export interface SolutionDrawingProps { preview: SolutionPreview }
 
 export interface MeasureRow { label: string; mm: number }
 export interface SentQuestion { text: string; attachments: readonly AttachmentInfo[]; selectionLabels: readonly string[] }
-/** `reason` is null when the model's text contradicted the computed numbers. */
-export interface SolutionCard { preview: SolutionPreview; reason: string | null }
+export interface SolutionCard {
+  preview: SolutionPreview;
+  title: string;
+  guide: string;
+  description: readonly string[];
+  appliedSummary: string;
+  reason: string | null;
+}
 
 export type PanelView =
   | { step: 'compose'; selected: readonly MeasureRow[]; related: readonly MeasureRow[] }
   | { step: 'analyzing' | 'proposing'; question: SentQuestion }
   | { step: 'symptoms'; question: SentQuestion; analysis: SymptomAnalysis }
-  | { step: 'solutions'; question: SentQuestion; cards: readonly SolutionCard[]; index: number }
+  | { step: 'solutions'; question: SentQuestion; summary: string; cards: readonly SolutionCard[]; index: number }
   | { step: 'applied'; card: SolutionCard };
 
 export interface Draft { text: string; attachments: readonly AttachmentInfo[]; hasSelection: boolean }

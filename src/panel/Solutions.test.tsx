@@ -7,7 +7,6 @@ import type { Adjustment, Measurements, SolutionPreview } from '../shared/patter
 import type { PanelView, SolutionCard } from '../shared/ui';
 import { renderPanel } from './testFixtures';
 
-// Deliberately not the numbers on the design screens: everything must be computed.
 const before: Measurements = {
   frontNeckHalf: 130, backNeckHalf: 110, neckTotal: 480, collarLength: 449, frontNeckDepth: 90,
   frontNeckWidth: 82, backNeckWidth: 94, frontShoulder: 151, backShoulder: 149, armholeTotal: 530,
@@ -18,38 +17,68 @@ const narrowed: Measurements = {
 };
 const matched: Measurements = { ...before, collarLength: 480 };
 
-function card(adjustment: Adjustment, after: Measurements, extra: Partial<SolutionPreview> = {}, reason: string | null = null): SolutionCard {
+function card(
+  adjustment: Adjustment,
+  after: Measurements,
+  copy: Partial<Pick<SolutionCard, 'title' | 'guide' | 'description' | 'appliedSummary' | 'reason'>> = {},
+  extra: Partial<SolutionPreview> = {},
+): SolutionCard {
   const preview = { adjustment, measurementsBefore: before, measurementsAfter: after, warnings: [], ...extra };
-  return { preview: preview as unknown as SolutionPreview, reason };
+  return {
+    preview: preview as unknown as SolutionPreview,
+    title: copy.title ?? `${adjustment.kind} 수정안`,
+    guide: copy.guide ?? `${adjustment.kind} 안내`,
+    description: copy.description ?? ['동적으로 생성된 수정 설명입니다.'],
+    appliedSummary: copy.appliedSummary ?? '동적으로 생성된 적용 완료 설명입니다.',
+    reason: copy.reason ?? null,
+  };
 }
+
 const cards = {
-  raise: card({ kind: 'raise-front-neck', mm: 6 }, raised),
-  narrow: card({ kind: 'narrow-neck', mm: 5 }, narrowed),
-  match: card({ kind: 'match-collar' }, matched),
+  raise: card({ kind: 'raise-front-neck', mm: 6 }, raised, {
+    title: '앞목 중심 보정 및 카라 연동',
+    guide: '현재 목둘레와 카라 차이를 유지하며 앞목을 높입니다',
+    description: ['앞목점을 올려 처짐을 완화합니다.', '카라도 동일 비율로 줄여 차이를 유지합니다.'],
+    appliedSummary: '앞목 깊이와 카라 길이를 함께 보정했습니다.',
+  }),
+  narrow: card({ kind: 'narrow-neck', mm: 5 }, narrowed, {
+    title: '옆목너비 축소',
+    guide: '카라 길이는 유지하고 목둘레만 줄입니다',
+    description: ['앞뒤 옆목점을 안쪽으로 옮깁니다.'],
+    appliedSummary: '목너비를 줄여 목둘레 차이를 좁혔습니다.',
+  }),
+  match: card({ kind: 'match-collar' }, matched, {
+    title: '몸판 유지 및 카라 길이 일치',
+    guide: '몸판은 건드리지 않고 카라만 조정합니다',
+    description: ['카라 길이를 목둘레에 정확히 맞춥니다.'],
+    appliedSummary: '몸판은 그대로 두고 카라 길이만 늘렸습니다.',
+  }),
 };
+
 const question = { text: '카라가 처져요', attachments: [], selectionLabels: [] };
-const solutions = (list: readonly SolutionCard[], index = 0): PanelView => ({ step: 'solutions', question, cards: list, index });
+const solutions = (list: readonly SolutionCard[], index = 0, summary = '제안 요약입니다.'): PanelView =>
+  ({ step: 'solutions', question, summary, cards: list, index });
 const all = [cards.raise, cards.narrow, cards.match];
 
 const term = (label: string) => screen.queryByText(label, { selector: 'dt' });
 const row = (label: string) => term(label)?.parentElement as HTMLElement;
 const value = (label: string) => within(row(label)).getByRole('definition').textContent;
 
-test('raising the front neck shows its copy with the computed difference', () => {
+test('renders dynamic title, guide, description and pager from the LLM proposal', () => {
   renderPanel({ view: solutions(all) });
-  expect(screen.getByRole('heading', { name: '앞목 깊이 올리고 카라 줄이기' })).toBeInTheDocument();
-  expect(screen.getByText('3.1cm 차이를 유지하는 안입니다')).toBeInTheDocument();
-  expect(screen.getByText('줄어든 목둘레에 맞춰 카라도 줄여, 3.1cm 차이는 유지해요.')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '앞목 중심 보정 및 카라 연동' })).toBeInTheDocument();
+  expect(screen.getByText('현재 목둘레와 카라 차이를 유지하며 앞목을 높입니다')).toBeInTheDocument();
+  expect(screen.getByText('앞목점을 올려 처짐을 완화합니다.')).toBeInTheDocument();
   expect(screen.getByText('1 / 3')).toBeInTheDocument();
 });
 
-test('only values that look different are written as before and after', () => {
+test('shows all key computed measurements including both front neck depth and width', () => {
   renderPanel({ view: solutions(all) });
   expect(value('목둘레 전체')).toBe('48.0 → 47.2');
   expect(value('앞목 깊이')).toBe('9.0 → 8.4');
+  expect(value('앞목너비 (반쪽)')).toBe('8.2');
   expect(value('목둘레와 카라의 차이')).toBe('3.1');
   expect(value('암홀 전체')).toBe('53.0');
-  expect(term('앞목너비 (반쪽)')).not.toBeInTheDocument();
 });
 
 test('a change below the displayed precision is not shown as a change', () => {
@@ -58,27 +87,9 @@ test('a change below the displayed precision is not shown as a change', () => {
   expect(value('암홀 전체')).toBe('53.0');
 });
 
-test('narrowing the neck shows the front neck width instead of the depth', () => {
-  renderPanel({ view: solutions(all, 1) });
-  expect(screen.getByRole('heading', { name: '목너비 줄이기, 어깨 끝점 유지' })).toBeInTheDocument();
-  expect(screen.getByText('늘리는 양을 줄이는 안입니다')).toBeInTheDocument();
-  expect(value('앞목너비 (반쪽)')).toBe('8.2 → 7.7');
-  expect(value('목둘레와 카라의 차이')).toBe('3.1 → 1.5');
-  expect(term('앞목 깊이')).not.toBeInTheDocument();
-});
-
-test('matching the collar says whether the collar gets longer or shorter', () => {
-  const { update } = renderPanel({ view: solutions(all, 2) });
-  expect(screen.getByRole('heading', { name: '카라를 목둘레 길이에 맞추기' })).toBeInTheDocument();
-  expect(screen.getByText('카라를 늘려 목둘레와 카라 달림선의 길이를 맞춰요.')).toBeInTheDocument();
-  const shorter = card({ kind: 'match-collar' }, { ...before, collarLength: 440, neckTotal: 440 });
-  update({ view: solutions([shorter]) });
-  expect(screen.getByText('카라를 줄여 목둘레와 카라 달림선의 길이를 맞춰요.')).toBeInTheDocument();
-});
-
 test('the cards are shown in the given order with the real count', () => {
   renderPanel({ view: solutions([cards.match, cards.raise], 1) });
-  expect(screen.getByRole('heading', { name: '앞목 깊이 올리고 카라 줄이기' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '앞목 중심 보정 및 카라 연동' })).toBeInTheDocument();
   expect(screen.getByText('2 / 2')).toBeInTheDocument();
 });
 
@@ -101,7 +112,7 @@ test('the close-up comes from the app and follows the shown card', () => {
 });
 
 test('the reason is shown when there is one', () => {
-  const explained = card({ kind: 'match-collar' }, matched, {}, '사진에서 달림선이 울어 보여요.');
+  const explained = card({ kind: 'match-collar' }, matched, { reason: '사진에서 달림선이 울어 보여요.' });
   const { update } = renderPanel({ view: solutions([explained]) });
   expect(screen.getByText('사진에서 달림선이 울어 보여요.')).toBeInTheDocument();
   update({ view: solutions([cards.match]) });
@@ -109,7 +120,7 @@ test('the reason is shown when there is one', () => {
 });
 
 test('warnings are left to the export window', () => {
-  const noisy = card({ kind: 'match-collar' }, matched, { warnings: ['앞트임 위치를 확인해 주세요.'] });
+  const noisy = card({ kind: 'match-collar' }, matched, {}, { warnings: ['앞트임 위치를 확인해 주세요.'] });
   renderPanel({ view: solutions([noisy]) });
   expect(screen.queryByText('확인할 항목')).not.toBeInTheDocument();
   expect(screen.queryByText('앞트임 위치를 확인해 주세요.')).not.toBeInTheDocument();
@@ -123,23 +134,22 @@ test('a solution can be applied or left', async () => {
   expect(props.onApply).toHaveBeenCalledTimes(1);
 });
 
-test('with no usable solution the panel says so and only offers to go back', () => {
-  renderPanel({ view: solutions([]) });
-  expect(screen.getByText('이 패턴에 적용할 수 있는 해결안이 없습니다.')).toBeInTheDocument();
+test('with zero proposals the panel displays the dynamic summary explaining why and hides apply', () => {
+  renderPanel({ view: solutions([], 0, '목둘레와 카라를 모두 고정한 채 차이를 0으로 만드는 것은 기하학적으로 불가능합니다.') });
+  expect(screen.getByText('목둘레와 카라를 모두 고정한 채 차이를 0으로 만드는 것은 기하학적으로 불가능합니다.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '돌아가기' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '적용하기' })).not.toBeInTheDocument();
 });
 
 test.each([
-  [cards.raise, '앞목 깊이와 카라 길이를 줄였어요.', '목둘레와 카라 길이의 3.1cm 차이는 유지했어요.', ['47.2', '44.1', '8.4']],
-  [cards.narrow, '목너비를 줄여 목둘레와 카라 길이의 차이를 좁혔어요.', '카라 길이와 어깨 끝점은 그대로예요.', ['1.5', '46.4', '7.7', '8.9', '15.6', '15.4']],
-  [cards.match, '몸판은 그대로 두고 카라 길이만 늘렸어요.', '이제 카라 길이가 목둘레와 같아요.', ['0.0', '48.0']],
-])('the applied step shows the new values and marks the changed ones', (applied, first, second, changed) => {
+  [cards.raise, '앞목 깊이와 카라 길이를 함께 보정했습니다.', ['47.2', '44.1', '8.4']],
+  [cards.narrow, '목너비를 줄여 목둘레 차이를 좁혔습니다.', ['1.5', '46.4', '7.7', '8.9', '15.6', '15.4']],
+  [cards.match, '몸판은 그대로 두고 카라 길이만 늘렸습니다.', ['0.0', '48.0']],
+])('the applied step shows the dynamic summary and marks changed measurements', (applied, summaryText, changed) => {
   renderPanel({ view: { step: 'applied', card: applied } });
   expect(screen.getByText('패턴 적용 완료')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: '적용된 치수 (cm)' })).toBeInTheDocument();
-  expect(screen.getByText(first)).toBeInTheDocument();
-  expect(screen.getByText(second)).toBeInTheDocument();
+  expect(screen.getByText(summaryText)).toBeInTheDocument();
   expect(screen.queryByText(/→/)).not.toBeInTheDocument();
   expect(screen.getAllByTitle(/에서 바뀜$/).map((element) => element.textContent).sort()).toEqual([...changed].sort());
 });
