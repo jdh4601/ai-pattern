@@ -81,3 +81,12 @@ test('auto-matches Front_Body, Korean variants and CLO selffabric suffixes while
   const cloDoc = unwrap(parseDxf(dxf(clo.flatMap(name => block(name, 'M', shape)))));
   expect(unwrap(readPattern(cloDoc)).pieces.map(p => p.role)).toEqual(['front', 'back', 'collar', 'other']);
 });
+
+test.each(['LOGO_DECO', 'DISCO', 'VELCRO'])('does not misidentify %s as collar when no collar exists', (part) => {
+  const doc = unwrap(parseDxf(dxf(['Body FR', 'Body BK', part].flatMap(name => block(name, 'M', shape)))));
+  expect(unwrap(readPattern(doc)).pieces.map(p => [p.name, p.role])).toEqual([
+    ['Body FR', 'front'],
+    ['Body BK', 'back'],
+    [part, null],
+  ]);
+});

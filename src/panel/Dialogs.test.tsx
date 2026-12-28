@@ -146,6 +146,20 @@ test('remaining pieces default to other once front, back and collar are each ass
   });
 });
 
+test('duplicate front, back or collar assignments disable confirm and show a warning', async () => {
+  pieceDialog({
+    pieces: [
+      { id: 'f1', name: 'Body_Front', role: 'front' },
+      { id: 'f2', name: 'Other_Front', role: null },
+      { id: 'b', name: 'Body_Back', role: 'back' },
+      { id: 'c', name: 'Collar', role: 'collar' },
+    ],
+  });
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Other_Front' }), '앞판');
+  expect(screen.getByRole('button', { name: '확인' })).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('하나씩');
+});
+
 const keyProps: ApiKeyDialogProps = {
   hasKey: false, isSaving: false, error: null, onSave: jest.fn(), onClear: jest.fn(), onClose: jest.fn(),
 };

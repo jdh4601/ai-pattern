@@ -9,9 +9,9 @@ const SECONDARY_PART = /(?:^|[\s_-])(?:sleeves?|pocket|cuff|placket|yoke|facing|
 function identify(name: string): PieceRole | null {
   const base = name.trim().replace(/(?:[\s_-]self(?:fabric)?)(?:[\s_-]\d+)?$/i, '');
   if (SECONDARY_PART.test(base)) return null;
-  if (/(?:FR|(?:^|[\s_-])(?:FRONT(?:[\s_-](?:BODY|BODICE))?|앞판|앞몸판))$/i.test(base)) return 'front';
-  if (/(?:BK|(?:^|[\s_-])(?:BACK(?:[\s_-](?:BODY|BODICE))?|뒤판|뒤몸판))$/i.test(base)) return 'back';
-  if (/(?:CO|(?:^|[\s_-])(?:COLLAR|카라|칼라|에리))$/i.test(base)) return 'collar';
+  if (/(?:(?:^|[\s_\d-]|\d[A-Z])FR|(?:^|[\s_-])(?:FRONT(?:[\s_-](?:BODY|BODICE))?|앞판|앞몸판))$/i.test(base)) return 'front';
+  if (/(?:(?:^|[\s_\d-]|\d[A-Z])BK|(?:^|[\s_-])(?:BACK(?:[\s_-](?:BODY|BODICE))?|뒤판|뒤몸판))$/i.test(base)) return 'back';
+  if (/(?:(?:^|[\s_\d-]|\d[A-Z])CO|(?:^|[\s_-])(?:COLLAR|카라|칼라|에리))$/i.test(base)) return 'collar';
   return null;
 }
 
