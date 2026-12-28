@@ -3,6 +3,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { AiError, AttachmentEvidence, PatternAdvisor } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
+import { sendWithAgyCli } from './agy-cli';
 import { sendWithApi } from './api';
 import type { ApiClient } from './api';
 import { readAttachments } from './attachments';
@@ -12,12 +13,17 @@ import type { CliOptions } from './cli';
 import { ADVICE_FORMAT, ANALYSIS_FORMAT, parseAdvice, parseAnalysis } from './contract';
 import { aiError } from './errors';
 import { checkEvidence } from './evidence';
+import { sendWithFallback } from './fallback';
 import { ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest } from './prompt';
 import type { SendRequest } from './request';
 
 export type AdvisorClient = ApiClient;
 export interface AdvisorOptions { client: AdvisorClient; readAttachment: ReadAttachment }
-export interface CliAdvisorOptions extends CliOptions { readAttachment: ReadAttachment }
+export interface CliAdvisorOptions extends CliOptions {
+  readAttachment: ReadAttachment;
+  /** Optional Antigravity CLI (`agy`) path for automatic Gemini 4 Neon fallback when GPT usage is exhausted. */
+  agyExecutable?: string | null;
+}
 
 interface Task<T> {
   system: string;
@@ -73,6 +79,14 @@ const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): P
 export const createAdvisor = ({ client, readAttachment }: AdvisorOptions): PatternAdvisor =>
   createAdvisorWith(sendWithApi(client), readAttachment);
 
-/** Codex CLI with gpt-6.2-sol, on the account that is logged in on this Mac. */
-export const createCliAdvisor = ({ readAttachment, ...cli }: CliAdvisorOptions): PatternAdvisor =>
-  createAdvisorWith(sendWithCli(cli), readAttachment);
+/**
+ * Codex CLI with gpt-6.2-sol, automatically falling back to Gemini 4 Neon via Antigravity CLI (`agy`)
+ * when GPT usage is exhausted or Codex CLI is unavailable.
+ */
+export const createCliAdvisor = ({ readAttachment, agyExecutable = null, ...cli }: CliAdvisorOptions): PatternAdvisor => {
+  const primary = sendWithCli(cli);
+  const send = agyExecutable
+    ? sendWithFallback(primary, sendWithAgyCli({ ...cli, executable: agyExecutable }))
+    : primary;
+  return createAdvisorWith(send, readAttachment);
+};

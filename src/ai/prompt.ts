@@ -1,7 +1,10 @@
 import type { PatternContext, SolutionRequest } from '../shared/ai';
 import type { Measurements } from '../shared/pattern';
+import { loadPatternRules } from './rules';
 
-const COMMON_RULES = `너는 의류 패턴사를 돕는 패턴 전문가다. 앱이 DXF에서 계산한 모든 치수, 선택한 선, 사용자의 질문, 모든 첨부 자료(텍스트·이미지·PDF·DXF 치수 요약)를 충분히 대조하고 원인을 깊이 추론한 뒤 판단한다.
+const COMMON_RULES = `${loadPatternRules()}
+
+너는 의류 패턴사를 돕는 패턴 전문가다. 앱이 DXF에서 계산한 모든 치수, 선택한 선, 사용자의 질문, 모든 첨부 자료(텍스트·이미지·PDF·DXF 치수 요약)를 충분히 대조하고 원인을 깊이 추론한 뒤 판단한다.
 
 첨부 자료
 - 모든 첨부 자료를 읽고 판단의 근거로 사용한다. evidence에는 모든 첨부를 id로 한 번씩 적고, 무엇을 확인해 어떻게 반영했는지 쓴다. 판단에 도움이 되지 않은 자료도 빼지 않고 그 이유를 쓴다.
