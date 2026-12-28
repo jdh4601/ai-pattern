@@ -27,7 +27,7 @@ export interface PatternContext {
   size: string;
   pieceNames: readonly string[];
   selection: readonly { label: string; mm: number }[];
-  /** null when the neck and collar cannot be measured. Then only the length of `lengthPieces` can be adjusted. */
+  /** null when the neck and collar cannot be measured. Then neck-dependent adjustments cannot be calculated. */
   measurements: Measurements | null;
   /** Every line of the pattern with its place and shape, given when there are no measurements. */
   lines?: readonly { label: string; mm: number }[];

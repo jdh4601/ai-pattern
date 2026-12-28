@@ -1,10 +1,12 @@
 import { formatNeckCollarDifference } from '../shared/measure';
 import type {
-  Adjustment, EdgeRef, Measurements, Pattern, PatternError, PatternSession, SolutionPreview,
+  Adjustment, ArmholeAdjustment, EngineAdjustment, EdgeRef, Measurements, Pattern, PatternError, PatternSession, SolutionPreview, WidthAdjustment,
 } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { parseDxf, serializeDxf, type DxfDocument } from './dxf/document';
 import { distance, last, length } from './geometry';
+import { adjustArmhole } from './armhole';
+import { adjustWidth } from './width';
 import { changeLength, lengthPieces, pieceLength } from './hem';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
@@ -68,12 +70,15 @@ export function changes(before: Pattern, after: Pattern): EdgeRef[] {
   const afterById = new Map(after.pieces.map((piece) => [piece.id, piece]));
   return before.pieces.flatMap((piece) => {
     const afterPiece = afterById.get(piece.id);
-    return piece.edges.flatMap((edge) => {
+    const changed = piece.edges.flatMap((edge) => {
       const other = afterPiece?.edges.find((e) => e.id === edge.id);
       if (other && edge.points.length === other.points.length &&
         edge.points.every((p, j) => distance(p, other.points[j]!) < 1e-6)) return [];
       return [{ pieceId: piece.id, edgeId: edge.id }];
     });
+    const oldIds = new Set(piece.edges.map(e => e.id));
+    const added = afterPiece?.edges.filter(e => !oldIds.has(e.id)).map(e => ({ pieceId: piece.id, edgeId: e.id })) ?? [];
+    return [...changed, ...added];
   });
 }
 
@@ -140,7 +145,29 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   });
 }
 
-export function preview(before: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError> {
+export function preview(before: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError>;
+export function preview(before: PatternSession, adjustment: ArmholeAdjustment): Result<SolutionPreview<ArmholeAdjustment>, PatternError>;
+export function preview(before: PatternSession, adjustment: WidthAdjustment): Result<SolutionPreview<WidthAdjustment>, PatternError>;
+export function preview(before: PatternSession, adjustment: EngineAdjustment): Result<SolutionPreview<EngineAdjustment>, PatternError>;
+export function preview(before: PatternSession, adjustment: EngineAdjustment): Result<SolutionPreview<EngineAdjustment>, PatternError> {
+  if (adjustment?.kind === 'change-width') {
+    const result = adjustWidth(before, adjustment);
+    if (!result.ok) return result;
+    const { after, width, warnings } = result.value;
+    return ok({ adjustment, before, after, width, warnings, pieceLengths: [],
+      measurementsBefore: before.measurements.ok ? before.measurements.value : null,
+      measurementsAfter: after.measurements.ok ? after.measurements.value : null,
+      changedEdges: changes(before.pattern, after.pattern) });
+  }
+  if (adjustment?.kind === 'change-armhole') {
+    const result = adjustArmhole(before, adjustment);
+    if (!result.ok) return result;
+    const { after, armhole, warnings } = result.value;
+    return ok({ adjustment, before, after, armhole, warnings, pieceLengths: [],
+      measurementsBefore: before.measurements.ok ? before.measurements.value : null,
+      measurementsAfter: after.measurements.ok ? after.measurements.value : null,
+      changedEdges: changes(before.pattern, after.pattern) });
+  }
   if (adjustment?.kind === 'change-length') return previewLength(before, adjustment);
   if (!adjustment || (adjustment.kind !== 'match-collar' &&
     ((adjustment.kind !== 'raise-front-neck' && adjustment.kind !== 'narrow-neck') ||
