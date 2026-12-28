@@ -7,7 +7,7 @@ const MAX_WIDTH = 720;
 const DEFAULT_WIDTH = 440;
 const KEY_STEP = 16;
 /** What the toolbar beside the panel needs to show every tool. The app's style sheet uses the same number. */
-const TOOLBAR_ROOM = 590;
+const TOOLBAR_ROOM = 696;
 
 const widestPanel = (): number => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, window.innerWidth - TOOLBAR_ROOM));
 

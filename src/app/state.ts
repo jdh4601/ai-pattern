@@ -148,7 +148,11 @@ export function reduce(state: AppState, action: AppAction): AppState {
   const { step, draft } = state;
   switch (action.type) {
     case 'opened':
-      return { ...initialState, document: { id: action.documentId, fileName: action.fileName, session: action.session } };
+      return {
+        ...initialState,
+        draft: state.document === null ? state.draft : initialState.draft,
+        document: { id: action.documentId, fileName: action.fileName, session: action.session },
+      };
     case 'reidentified':
       if (!state.document) return state;
       return { ...state, document: { ...state.document, session: action.session } };
