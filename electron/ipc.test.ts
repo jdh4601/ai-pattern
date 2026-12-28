@@ -70,6 +70,7 @@ it.each<[keyof DesktopHandlers, readonly unknown[]]>([
   ['pickAttachments', ['/etc']],
   ['attachDropped', [[]]],
   ['attachDropped', ['/files/a.png']],
+  ['attachDropped', [['files/a.png']]],
   ['analyze', ['r1', { ...context, measurements: { ...context.measurements, neckTotal: Number.NaN } }]],
   ['analyze', ['r1', { ...context, measurements: { ...context.measurements, neckTotal: Number.POSITIVE_INFINITY } }]],
   ['analyze', ['r1', { ...context, measurements: { ...context.measurements, neckTotal: Number.NEGATIVE_INFINITY } }]],

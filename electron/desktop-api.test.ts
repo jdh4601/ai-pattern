@@ -13,7 +13,7 @@ const setUp = (isTyping = false) => {
     on: (channel: string, listener: (...args: unknown[]) => void) => { events.on(channel, listener); },
     removeListener: (channel: string, listener: (...args: unknown[]) => void) => { events.removeListener(channel, listener); },
   };
-  const api = createDesktopApi(ipc as unknown as Parameters<typeof createDesktopApi>[0], () => isTyping, ({ name }) => `/files/${name}`);
+  const api = createDesktopApi(ipc as unknown as Parameters<typeof createDesktopApi>[0], () => isTyping, ({ name }) => (name ? `/files/${name}` : ''));
   const press = (command: MenuCommand) => events.emit(MENU_COMMAND, { sender: 'secret' }, command);
   return { api, ipc, press, events };
 };
@@ -32,6 +32,14 @@ it('hands over the paths of dropped files, which the page does not know', async 
   const { api, ipc } = setUp();
   await api.attachDropped([new File([], 'a.png'), new File([], 'b.pdf')]);
   expect(ipc.invoke).toHaveBeenCalledWith('attachDropped', ['/files/a.png', '/files/b.pdf']);
+});
+
+it('takes only real files from the page, never paths that the page made up', async () => {
+  const { api, ipc } = setUp();
+  const forged = { length: 1, map: () => ['/etc/hosts'] } as unknown as readonly File[];
+  await expect(api.attachDropped(forged)).rejects.toThrow();
+  await expect(api.attachDropped([new File([], '')])).rejects.toThrow(); // made by the page, so it has no path
+  expect(ipc.invoke).not.toHaveBeenCalled();
 });
 
 it('tells the window about menu commands until it stops listening', () => {

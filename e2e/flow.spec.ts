@@ -306,3 +306,21 @@ test('a work order dropped on the panel from outside the app is attached', async
     await app.close();
   }
 });
+
+test('the page cannot attach a file that the user did not drop', async () => {
+  const { app, page, folder } = await startApp();
+  const secret = join(folder, 'secret.txt');
+  await writeFile(secret, 'secret');
+  try {
+    const outcomes = await page.evaluate(async (path) => {
+      const { desktop } = window as unknown as { desktop: { attachDropped(files: unknown): Promise<unknown> } };
+      const attempts = [{ length: 1, map: () => [path] }, [path], [{ name: path, path }], [new File(['x'], path)]];
+      return Promise.all(attempts.map(async (files) => {
+        try { return JSON.stringify(await desktop.attachDropped(files)); } catch { return 'refused'; }
+      }));
+    }, secret);
+    expect(outcomes).toEqual(['refused', 'refused', 'refused', 'refused']);
+  } finally {
+    await app.close();
+  }
+});

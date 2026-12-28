@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import { z } from 'zod';
 
 import type { PatternContext, SolutionRequest, SymptomAnalysis } from '../src/shared/ai';
@@ -85,7 +87,7 @@ export const ARGUMENTS: { readonly [Name in keyof DesktopHandlers]: z.ZodType<Pa
   suggestExportName: z.tuple([id]),
   saveDxf: z.tuple([id, z.string().max(1000), z.string().max(60_000_000)]),
   pickAttachments: z.tuple([z.enum(['files', 'folder'])]),
-  attachDropped: z.tuple([z.array(z.string().min(1).max(4096)).min(1).max(1000)]),
+  attachDropped: z.tuple([z.array(z.string().max(4096).refine((file) => path.isAbsolute(file))).min(1).max(1000)]),
   removeAttachment: z.tuple([id]),
   analyze: z.tuple([id, context]),
   propose: z.tuple([id, solutionRequest]),
