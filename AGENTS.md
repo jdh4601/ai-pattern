@@ -23,6 +23,7 @@
 - 자기 브랜치에만 커밋한다. push, `main` 병합, 다른 worktree 수정은 하지 않는다.
 - Conventional Commits를 사용하고, 마지막 줄에 자기 모델의 `Co-Authored-By`를 적는다.
 - `any` 금지, 불변 데이터, 함수 50줄 이하, 파일 400줄 이하를 목표로 한다. 사용자 입력 오류는 `Result`로 반환한다.
+- `README.md`(영어)와 `README.ko.md`(한국어)는 내용이 같다. 하나를 고치면 다른 하나도 고친다.
 - 화면 문구는 한국어다. 색만으로 상태를 표시하지 않는다.
 - 실제 패턴은 `/Users/jayden/Developer/ai-pattern/fixtures/private/`에 있다. aip-core와 aip-ai만 읽을 수 있고, 내용이나 좌표를 커밋하지 않는다. 저장소가 공개되어 있으므로 반드시 지킨다.
 - 이 파일에 접근하는 테스트는 폴더가 없으면 건너뛴다.
