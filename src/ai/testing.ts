@@ -57,7 +57,7 @@ export const adviceReply: SolutionAdvice = {
   evidence: [],
 };
 
-export const context: PatternContext = {
+export const context = {
   question: '카라 다는 선이 울어요. 앞목을 7mm 올리고 싶어요.',
   styleName: 'SAMPLE-1',
   size: '50',
@@ -68,7 +68,7 @@ export const context: PatternContext = {
     frontNeckWidth: 78, backNeckWidth: 89, frontShoulder: 147, backShoulder: 146, armholeTotal: 515,
   },
   attachmentIds: [],
-};
+} satisfies PatternContext;
 
 export const solutionRequest: SolutionRequest = {
   ...context,

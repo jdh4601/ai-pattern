@@ -88,14 +88,15 @@ const describeTurn = (turn: ConversationTurn): Record<string, string> => ({
 });
 
 /** Numbers in these texts name something. They are not lengths. */
-export const namesOf = ({ styleName, size, pieceNames, selection }: PatternContext): string =>
-  [styleName, size, ...pieceNames, ...selection.map(({ label }) => label)].join('\n');
+export const namesOf = ({ styleName, size, pieceNames, selection, lines = [] }: PatternContext): string =>
+  [styleName, size, ...pieceNames, ...[...selection, ...lines].map(({ label }) => label)].join('\n');
 
 /** Every number that the app measured or the user wrote, for checking the reply. Attachments are added later. */
 export const knownNumbersSource = (context: PatternContext): string => [
   context.question,
   ...context.selection.map(({ mm }) => formatMm(mm)),
-  ...Object.values(describeMeasurements(context.measurements)),
+  ...(context.measurements ? Object.values(describeMeasurements(context.measurements)) : []),
+  ...(context.lines ?? []).map(({ mm }) => formatBoth(mm)),
   ...(context.history ?? []).flatMap((turn) => Object.values(describeTurn(turn))),
 ].join('\n');
 
@@ -108,19 +109,25 @@ export const knownNumbersForSolution = (request: SolutionRequest): string => {
   ].join('\n');
 };
 
+const UNMEASURED = `앱이 이 패턴의 목둘레와 카라 치수를 계산할 수 없어 도면을 자동으로 수정할 수 없다. canModify는 모두 false로 적는다.
+아래 '조각별 선'의 위치, 모양, 길이와 조각 이름을 근거로 진단한다. 어떤 선이 암홀, 어깨선, 라펠, 밑단 등에 해당하는지 스스로 판단하되, 추정이면 추정이라고 밝힌다.
+화면 문구에서는 선 번호 대신 '앞판 암홀로 보이는 선'처럼 패턴사가 알아볼 수 있는 이름을 쓴다.`;
+
 const describePattern = (context: PatternContext): string => JSON.stringify({
   스타일: context.styleName,
   사이즈: context.size,
   조각: context.pieceNames,
   '사용자가 선택한 선': context.selection.map(({ label, mm }) => ({ 이름: label, 길이: formatMm(mm) })),
-  '현재 치수': describeMeasurements(context.measurements),
+  ...(context.measurements ? { '현재 치수': describeMeasurements(context.measurements) } : {
+    '조각별 선': (context.lines ?? []).map(({ label, mm }) => ({ 이름: label, 길이: formatBoth(mm) })),
+  }),
 }, null, 1);
 
 export const describeQuestion = (context: PatternContext): string => {
   const historyBlock = context.history && context.history.length > 0
     ? `\n\n이전 대화 기록(오래된 순서. 현재 치수에는 적용한 수정이 이미 반영되어 있다)\n${JSON.stringify(context.history.map(describeTurn), null, 1)}`
     : '';
-  return `패턴 정보\n${describePattern(context)}${historyBlock}\n\n사용자의 질문\n${context.question}`;
+  return `패턴 정보\n${describePattern(context)}${context.measurements ? '' : `\n\n${UNMEASURED}`}${historyBlock}\n\n사용자의 질문\n${context.question}`;
 };
 
 export const describeSolutionRequest = (request: SolutionRequest): string => {

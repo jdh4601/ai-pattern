@@ -44,6 +44,7 @@ API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol
 | 하려는 일 | 볼 파일 |
 |---|---|
 | 화면 동작 수정(파일, 질문, 첨부, 내보내기, 설정, 대화 기록) | `src/app/hooks/use*.ts`. 공유 상태와 늦은 응답 처리는 `useScreen.ts` |
+| 치수를 계산할 수 없는 패턴의 질문 | `src/app/lines.ts`가 선의 위치, 모양, 길이를 AI에 전달한다. 이런 패턴은 진단만 하고 도면은 수정하지 않는다 |
 | 저장된 대화의 형식 변경 | `src/app/snapshot.ts`. 버전을 올리고 이전 버전을 변환한다 |
 | 프롬프트와 패턴 규칙 수정 | `src/ai/prompt.ts`, `src/ai/pattern-rules.md` |
 | AI 응답 형식 검사 | `src/ai/contract.ts` |

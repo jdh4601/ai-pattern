@@ -17,12 +17,14 @@ function withRoles({ options, pattern }: PatternSession, roles: ChosenRoles): Op
   };
 }
 
-/** Asks for roles when they can help, and otherwise says why the pattern cannot be measured. */
+/** Asks for roles when they can help, and otherwise says why the drawing cannot be changed. Questions work either way. */
 export function checkMeasurements(screen: Screen, { measurements }: PatternSession): void {
   const error = measurements.ok ? null : measurements.error;
   const canAssign = error !== null && error.code !== 'unsupported-pattern';
   screen.showDialog(canAssign ? { name: 'pieces', message: error.message } : null);
-  if (error && !canAssign) screen.showNotice(error.message);
+  if (error && !canAssign) {
+    screen.showNotice(`${error.message} 도면을 자동으로 수정할 수는 없지만, AI에 질문해 진단을 받을 수 있습니다.`);
+  }
 }
 
 export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Screen, stopRequest: (requestId: string) => Promise<void>) {

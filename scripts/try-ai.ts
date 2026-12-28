@@ -89,13 +89,14 @@ const main = async (): Promise<void> => {
   }
 
   const modifiable = analysis.value.symptoms.find(({ canModify }) => canModify);
-  if (!modifiable) {
+  const { measurements } = context;
+  if (!modifiable || !measurements) {
     console.log('\n[해결안] 자동 수정 가능한 항목이 없어 진단 단계에서 종료합니다.');
     return;
   }
 
   const adviceStart = Date.now();
-  const advice = await advisor.propose({ ...context, symptomId: modifiable.id, analysis: analysis.value }, controller.signal);
+  const advice = await advisor.propose({ ...context, measurements, symptomId: modifiable.id, analysis: analysis.value }, controller.signal);
   report('해결안', adviceStart, advice);
   if (!advice.ok) process.exitCode = 1;
 };

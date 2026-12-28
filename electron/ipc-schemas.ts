@@ -30,13 +30,16 @@ const turn = z.object({
   appliedAdjustment: adjustment.optional(),
 });
 
+const line = z.object({ label: z.string().max(3000), mm });
+
 const context = z.object({
   question: z.string().max(100_000),
   styleName: z.string().max(1000),
   size: z.string().max(1000),
   pieceNames: z.array(z.string().max(1000)).max(2000),
-  selection: z.array(z.object({ label: z.string().max(1000), mm })).max(500),
-  measurements,
+  selection: z.array(line).max(500),
+  measurements: measurements.nullable(),
+  lines: z.array(line).max(500).optional(),
   attachmentIds: z.array(id).max(200),
   history: z.array(turn).max(50).optional(),
 }) satisfies z.ZodType<PatternContext>;
@@ -55,7 +58,7 @@ const analysis = z.object({
   evidence: z.array(z.object({ attachmentId: z.string().max(200), note: z.string().max(20_000) })).max(200),
 }) satisfies z.ZodType<SymptomAnalysis>;
 
-const solutionRequest = context.extend({ symptomId: z.string().min(1).max(200), analysis }) satisfies z.ZodType<SolutionRequest>;
+const solutionRequest = context.extend({ measurements, symptomId: z.string().min(1).max(200), analysis }) satisfies z.ZodType<SolutionRequest>;
 
 const nothing = z.tuple([]);
 

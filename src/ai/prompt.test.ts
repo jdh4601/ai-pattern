@@ -70,3 +70,15 @@ describe('known numbers', () => {
 it('gives both tasks the same rules', () => {
   for (const system of [ANALYSIS_SYSTEM, SOLUTION_SYSTEM]) expect(system.startsWith(loadPatternRules())).toBe(true);
 });
+
+test('a pattern without measurements sends its lines, which may then be quoted', () => {
+  const line = { label: 'Body_Front 1번 선 (위쪽, 가로 곡선)', mm: 254 };
+  const unmeasured = { ...context, measurements: null, lines: [line, { ...line, mm: 260 }] };
+  const text = describeQuestion(unmeasured);
+  expect(text).toContain('Body_Front 1번 선 (위쪽, 가로 곡선)');
+  expect(text).toContain('254.0mm');
+  expect(text).toContain('260.0mm');
+  expect(text).toContain('canModify는 모두 false');
+  expect(text).not.toContain('목둘레 전체');
+  expect(knownNumbersSource(unmeasured)).toContain('254.0mm (25.4cm)');
+});

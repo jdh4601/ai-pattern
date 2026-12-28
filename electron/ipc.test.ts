@@ -66,6 +66,9 @@ it.each<[keyof DesktopHandlers, readonly unknown[]]>([
   ['analyze', ['r1', { ...context, measurements: { ...context.measurements, neckTotal: Number.POSITIVE_INFINITY } }]],
   ['analyze', ['r1', { ...context, measurements: { ...context.measurements, neckTotal: Number.NEGATIVE_INFINITY } }]],
   ['analyze', ['r1', { ...context, selection: [{ label: '앞목', mm: Number.POSITIVE_INFINITY }] }]],
+  ['analyze', ['r1', { ...context, measurements: undefined }]],
+  ['analyze', ['r1', { ...context, measurements: null, lines: [{ label: '앞판 1번 선', mm: Number.NaN }] }]],
+  ['propose', ['r1', { ...solutionRequest, measurements: null }]],
   ['analyze', ['r1', { ...context, attachmentIds: 'all' }]],
   ['analyze', ['r1', { ...context, attachmentIds: [''] }]],
   ['analyze', ['r1', { ...context, attachmentIds: ['a'.repeat(201)] }]],
@@ -155,4 +158,11 @@ it('rejects without details when a conversation or the key change is not saved',
   await expect(invoke('saveConversation', record)).rejects.toThrow(/^대화 기록을 저장하지 못했습니다\.$/);
   await expect(invoke('clearApiKey')).resolves.toMatchObject({ ok: false, error: { message: expect.stringContaining('삭제하지 못했습니다') } });
   await expect(invoke('saveConversation', { ...record, id: '../x' })).rejects.toThrow(/^대화 기록/);
+});
+
+it('analyze passes the lines of a pattern without measurements on', async () => {
+  const { invoke, handlers } = setUp();
+  const unmeasured = { ...context, measurements: null, lines: [{ label: '앞판 1번 선 (위쪽, 가로 곡선)', mm: 254 }] };
+  await invoke('analyze', 'r1', unmeasured);
+  expect(handlers.analyze).toHaveBeenCalledWith('r1', unmeasured);
 });

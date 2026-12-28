@@ -5,7 +5,6 @@ import { err, type Result } from '../../shared/result';
 import { describeSelection, toPatternContext } from '../selection';
 import { toSolutionCards } from '../solutions';
 import { isPending } from '../state';
-import { checkMeasurements } from './useFiles';
 import type { Screen } from './useScreen';
 
 const CONNECTION_FAILED: AiError = { code: 'connection-failed', message: '연결 실패. 잠시 후 다시 보내 주세요.' };
@@ -38,13 +37,12 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
     if (!draft.text.trim() || isPending(step)) return;
     if (!document) { showNotice('먼저 DXF 패턴을 열어 주세요.'); return; }
     const { session } = document;
-    if (!session.measurements.ok) { checkMeasurements(screen, session); return; }
     const requestId = crypto.randomUUID();
     const { labels } = describeSelection(session, edges);
     showNotice(null);
     dispatch({ type: 'send', requestId, conversationId: crypto.randomUUID(), selectionLabels: labels });
     const question = { text: draft.text.trim(), attachments: draft.attachments, selectionLabels: labels };
-    const context = toPatternContext(session, session.measurements.value, question, edges, turns);
+    const context = toPatternContext(session, question, edges, turns);
     const result = await callAi(() => desktop.analyze(requestId, context));
     dispatch(result.ok ? { type: 'analyzed', requestId, analysis: result.value } : { type: 'ai-failed', requestId, error: result.error });
   };
@@ -59,12 +57,13 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
       return;
     }
     const { session } = document;
+    const { value: measurements } = document.session.measurements;
     const requestId = crypto.randomUUID();
     // The last turn is the question itself.
-    const context = toPatternContext(session, document.session.measurements.value, question, question.edges, turns.slice(0, -1));
+    const context = toPatternContext(session, question, question.edges, turns.slice(0, -1));
     showNotice(null);
     dispatch({ type: 'propose', requestId, symptomId });
-    const result = await callAi(() => desktop.propose(requestId, { ...context, symptomId, analysis }));
+    const result = await callAi(() => desktop.propose(requestId, { ...context, measurements, symptomId, analysis }));
     if (!result.ok) { dispatch({ type: 'ai-failed', requestId, error: result.error }); return; }
     const now = latestState().step;
     if (now.name !== 'proposing' || now.requestId !== requestId) return;

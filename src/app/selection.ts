@@ -1,6 +1,7 @@
 import type { ConversationTurn, PatternContext } from '../shared/ai';
-import type { EdgeRef, EdgeRole, Measurements, PatternEdge, PatternSession } from '../shared/pattern';
+import type { EdgeRef, EdgeRole, PatternEdge, PatternSession } from '../shared/pattern';
 import type { MeasureRow, SentQuestion } from '../shared/ui';
+import { describeLines, lengthOf, lineLabel } from './lines';
 
 type RowKey = 'frontNeckWidth' | 'backNeckWidth' | 'frontShoulder' | 'backShoulder' | 'collarLength' | 'neckTotal' | 'armholeTotal';
 interface RoleInfo { label: string; row: RowKey; related: readonly RowKey[] }
@@ -35,10 +36,7 @@ export interface SelectionDescription {
   related: readonly MeasureRow[];
 }
 
-const lengthOf = ({ points }: PatternEdge): number =>
-  points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y), 0); // slice(1) keeps i in range
-
-export const labelOf = (edge: PatternEdge): string => ROLE_INFO[edge.role]?.label ?? UNNAMED_LINE;
+const labelOf = (edge: PatternEdge): string => ROLE_INFO[edge.role]?.label ?? UNNAMED_LINE;
 
 function findEdges(session: PatternSession, refs: readonly EdgeRef[]): readonly PatternEdge[] {
   const keys = new Set(refs.map(({ pieceId, edgeId }) => `${pieceId}/${edgeId}`));
@@ -66,13 +64,17 @@ export function describeSelection(session: PatternSession, refs: readonly EdgeRe
 
 /** The panel shows garment totals; the model also needs to know exactly which lines were chosen. */
 function contextSelection(session: PatternSession, refs: readonly EdgeRef[]): readonly MeasureRow[] {
+  if (!session.measurements.ok) {
+    const chosen = new Set(findEdges(session, refs));
+    return session.pattern.pieces.flatMap((piece) => piece.edges.filter((edge) => chosen.has(edge))
+      .map((edge) => ({ label: lineLabel(session.pattern, piece, edge), mm: lengthOf(edge) })));
+  }
   const named = findEdges(session, refs).filter(({ role }) => ROLE_INFO[role]);
   return [...describeSelection(session, refs).selected, ...named.map((edge) => ({ label: `선택한 선: ${labelOf(edge)}`, mm: lengthOf(edge) }))];
 }
 
 export function toPatternContext(
-  session: PatternSession, measurements: Measurements, question: SentQuestion, refs: readonly EdgeRef[],
-  history?: readonly ConversationTurn[],
+  session: PatternSession, question: SentQuestion, refs: readonly EdgeRef[], history?: readonly ConversationTurn[],
 ): PatternContext {
   return {
     question: question.text,
@@ -80,7 +82,8 @@ export function toPatternContext(
     size: session.pattern.size,
     pieceNames: session.pattern.pieces.map(({ name }) => name),
     selection: contextSelection(session, refs),
-    measurements,
+    ...(session.measurements.ok
+      ? { measurements: session.measurements.value } : { measurements: null, lines: describeLines(session.pattern) }),
     attachmentIds: question.attachments.map(({ id }) => id),
     ...(history && history.length > 0 ? { history } : {}),
   };
