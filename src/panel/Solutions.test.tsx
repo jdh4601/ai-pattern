@@ -3,9 +3,10 @@ import '@testing-library/jest-dom';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import type { AttachmentEvidence } from '../shared/ai';
 import type { Adjustment, Measurements, SolutionPreview } from '../shared/pattern';
 import type { PanelView, SolutionCard } from '../shared/ui';
-import { renderPanel } from './testFixtures';
+import { drawing, photo, renderPanel } from './testFixtures';
 
 const before: Measurements = {
   frontNeckHalf: 130, backNeckHalf: 110, neckTotal: 480, collarLength: 449, frontNeckDepth: 90,
@@ -56,16 +57,29 @@ const cards = {
 };
 
 const question = { text: '카라가 처져요', attachments: [], selectionLabels: [] };
-const solutions = (list: readonly SolutionCard[], index = 0, summary = '제안 요약입니다.'): PanelView =>
-  ({ step: 'solutions', question, summary, cards: list, index, evidence: [] });
+const solutions = (
+  list: readonly SolutionCard[],
+  index = 0,
+  summary = '제안 요약입니다.',
+  evidence: readonly AttachmentEvidence[] = [],
+  attachments = question.attachments,
+): PanelView => ({
+  step: 'solutions',
+  question: { ...question, attachments },
+  summary,
+  cards: list,
+  index,
+  evidence,
+});
 const all = [cards.raise, cards.narrow, cards.match];
 
 const term = (label: string) => screen.queryByText(label, { selector: 'dt' });
 const row = (label: string) => term(label)?.parentElement as HTMLElement;
 const value = (label: string) => within(row(label)).getByRole('definition').textContent;
 
-test('renders dynamic title, guide, description and pager from the LLM proposal', () => {
-  renderPanel({ view: solutions(all) });
+test('renders dynamic summary, title, guide, description and pager from the LLM proposal', () => {
+  renderPanel({ view: solutions(all, 0, '목둘레가 카라보다 길어 세 가지 보정안을 순서대로 제안합니다.') });
+  expect(screen.getByText('목둘레가 카라보다 길어 세 가지 보정안을 순서대로 제안합니다.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: '앞목 중심 보정 및 카라 연동' })).toBeInTheDocument();
   expect(screen.getByText('현재 목둘레와 카라 차이를 유지하며 앞목을 높입니다')).toBeInTheDocument();
   expect(screen.getByText('앞목점을 올려 처짐을 완화합니다.')).toBeInTheDocument();
@@ -119,11 +133,78 @@ test('the reason is shown when there is one', () => {
   expect(screen.queryByText('사진에서 달림선이 울어 보여요.')).not.toBeInTheDocument();
 });
 
-test('warnings are left to the export window', () => {
-  const noisy = card({ kind: 'match-collar' }, matched, {}, { warnings: ['앞트임 위치를 확인해 주세요.'] });
-  renderPanel({ view: solutions([noisy]) });
-  expect(screen.queryByText('확인할 항목')).not.toBeInTheDocument();
-  expect(screen.queryByText('앞트임 위치를 확인해 주세요.')).not.toBeInTheDocument();
+test('warnings are shown as a checklist before applying and after applying, and omitted when empty', () => {
+  const warnings = ['수정한 선의 시접을 확인해 주세요.', '함께 이동한 노치의 위치를 확인해 주세요.'];
+  const noisy = card({ kind: 'match-collar' }, matched, {}, { warnings });
+  const { update } = renderPanel({ view: solutions([noisy]) });
+  const region = screen.getByRole('region', { name: '확인할 점' });
+  expect(within(region).getByRole('heading', { name: '확인할 점' })).toBeInTheDocument();
+  expect(within(region).getAllByRole('listitem').map((item) => item.textContent)).toEqual(warnings);
+
+  update({ view: { step: 'applied', card: noisy } });
+  const appliedRegion = screen.getByRole('region', { name: '확인할 점' });
+  expect(within(appliedRegion).getAllByRole('listitem').map((item) => item.textContent)).toEqual(warnings);
+
+  update({ view: solutions([cards.match]) });
+  expect(screen.queryByRole('region', { name: '확인할 점' })).not.toBeInTheDocument();
+});
+
+test('solution evidence is rendered via EvidenceDetails with cards and with zero proposals', async () => {
+  const evidence: readonly AttachmentEvidence[] = [
+    { attachmentId: 'photo', note: '카라 이음선 주변에 주름이 보입니다.' },
+    { attachmentId: 'dxf', note: '카라 달림선이 목둘레보다 짧습니다.' },
+  ];
+  const { update } = renderPanel({ view: solutions(all, 0, '제안 요약', evidence, [photo, drawing]) });
+  const trigger = screen.getByText('첨부에서 AI가 읽은 내용');
+  await userEvent.click(trigger);
+  expect(screen.getByText('카라 이음선 주변에 주름이 보입니다.')).toBeVisible();
+  expect(screen.getByText('카라 달림선이 목둘레보다 짧습니다.')).toBeVisible();
+
+  update({ view: solutions([], 0, '적용 가능한 안이 없습니다.', evidence, [photo, drawing]) });
+  expect(screen.getByText('첨부에서 AI가 읽은 내용')).toBeInTheDocument();
+});
+
+test('a single proposal disables both pager buttons', () => {
+  renderPanel({ view: solutions([cards.match]) });
+  expect(screen.getByText('1 / 1')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '이전 해결안' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '다음 해결안' })).toBeDisabled();
+});
+
+test('with zero proposals and empty summary a default fallback notice is shown', () => {
+  renderPanel({ view: solutions([], 0, '') });
+  expect(screen.getByText('이 패턴에 안전하게 적용할 수 있는 해결안이 없습니다.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '돌아가기' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '적용하기' })).not.toBeInTheDocument();
+});
+
+test.each([5, -1])('an out-of-range solution index (%d) falls back without crashing', (index) => {
+  renderPanel({ view: solutions(all, index, '대체 안내 문구입니다.') });
+  expect(screen.getByText('대체 안내 문구입니다.')).toBeInTheDocument();
+});
+
+test('a proposal with an empty description array renders without crashing', () => {
+  const brief = card({ kind: 'match-collar' }, matched, { description: [] });
+  renderPanel({ view: solutions([brief]) });
+  expect(screen.getByRole('heading', { name: brief.title })).toBeInTheDocument();
+});
+
+test('MeasureTable formats negative neck-collar differences for reversed patterns', () => {
+  const reversedBefore: Measurements = { ...before, neckTotal: 440, collarLength: 462 };
+  const reversedAfter: Measurements = { ...reversedBefore, collarLength: 440 };
+  const reversed = card({ kind: 'match-collar' }, reversedAfter, {}, { measurementsBefore: reversedBefore });
+  renderPanel({ view: solutions([reversed]) });
+  expect(value('목둘레와 카라의 차이')).toBe('-2.2 → 0.0');
+});
+
+test('AppliedView falls back to card description when appliedSummary is empty', () => {
+  const fallback = card({ kind: 'match-collar' }, matched, {
+    appliedSummary: '',
+    description: ['첫 번째 대체 설명입니다.', '두 번째 대체 설명입니다.'],
+  });
+  renderPanel({ view: { step: 'applied', card: fallback } });
+  expect(screen.getByText('첫 번째 대체 설명입니다.')).toBeInTheDocument();
+  expect(screen.getByText('두 번째 대체 설명입니다.')).toBeInTheDocument();
 });
 
 test('a solution can be applied or left', async () => {
