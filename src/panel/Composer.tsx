@@ -7,6 +7,7 @@ import type { Draft, PanelProps } from '../shared/ui';
 import { AttachMenu } from './AttachMenu';
 import { AttachmentChips } from './AttachmentChips';
 import styles from './Composer.module.css';
+import { isComposing } from './isComposing';
 
 type ComposerProps = Pick<PanelProps, 'draft' | 'onDraftTextChange' | 'onRemoveSelection' | 'onAttach' | 'onRemoveAttachment' | 'onSend'> & {
   isPending: boolean;
@@ -23,8 +24,7 @@ export function Composer(props: ComposerProps) {
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== 'Enter' || event.shiftKey) return;
-    // 229: the key press only finishes a Hangul syllable in the input method.
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (isComposing(event)) return;
     event.preventDefault();
     if (canSend) onSend();
   }

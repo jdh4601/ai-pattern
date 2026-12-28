@@ -15,14 +15,15 @@ interface ChoiceProps<Role extends string> {
   label: string;
   value: Role | '';
   roles: Record<Role, string>;
+  disabled?: boolean;
   onChange(role: Role): void;
 }
 
-function Choice<Role extends string>({ label, value, roles, onChange }: ChoiceProps<Role>) {
+function Choice<Role extends string>({ label, value, roles, disabled, onChange }: ChoiceProps<Role>) {
   return (
     <label className={styles.choice}>
       <span>{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value as Role)}>
+      <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as Role)}>
         {value === '' && <option value="" disabled>선택해 주세요</option>}
         {Object.entries<string>(roles).map(([role, name]) => <option key={role} value={role}>{name}</option>)}
       </select>
@@ -37,16 +38,26 @@ export function PieceDialog({ pieces, edges, message, onCancel, onConfirm }: Pie
   const [edgeChoices, setEdgeChoices] = useState<Readonly<Record<string, EdgeRole>>>({});
 
   const chosenPieces = pieces.map(({ id, name, role }) => ({ id, name, role: pieceChoices[id] ?? role }));
+  // The lines of a piece with a new role are read again by the app, so their old roles must not be sent back.
+  const changedPieces = new Set(pieces.filter(({ id, role }) => (pieceChoices[id] ?? role) !== role).map(({ id }) => id));
   const chosenEdges = edges.map(({ ref, label, role }) => {
     const key = `${ref.pieceId}/${ref.edgeId}`;
-    return { key, label, role: edgeChoices[key] ?? role };
+    const isLocked = changedPieces.has(ref.pieceId);
+    return { key, label, isLocked, original: role, role: isLocked ? role : edgeChoices[key] ?? role };
   });
   const isComplete = chosenPieces.every(({ role }) => role !== null);
 
+  function choosePiece(pieceId: string, next: PieceRole) {
+    setPieceChoices({ ...pieceChoices, [pieceId]: next });
+    const otherPieces = Object.entries(edgeChoices).filter(([key]) => !key.startsWith(`${pieceId}/`));
+    setEdgeChoices(Object.fromEntries(otherPieces));
+  }
+
   function confirm() {
+    const changedEdges = chosenEdges.filter(({ role, original }) => role !== original);
     onConfirm({
       pieceRoles: Object.fromEntries(chosenPieces.flatMap(({ id, role }) => (role ? [[id, role]] : []))),
-      edgeRoles: Object.fromEntries(chosenEdges.map(({ key, role }) => [key, role])),
+      edgeRoles: Object.fromEntries(changedEdges.map(({ key, role }) => [key, role])),
     });
   }
 
@@ -58,14 +69,17 @@ export function PieceDialog({ pieces, edges, message, onCancel, onConfirm }: Pie
         <legend>조각</legend>
         {chosenPieces.map(({ id, name, role }) => (
           <Choice key={id} label={name} value={role ?? ''} roles={PIECE_ROLES}
-            onChange={(next) => setPieceChoices({ ...pieceChoices, [id]: next })} />
+            onChange={(next) => choosePiece(id, next)} />
         ))}
       </fieldset>
       {chosenEdges.length > 0 && (
         <fieldset className={styles.group}>
           <legend>선</legend>
-          {chosenEdges.map(({ key, label, role }) => (
-            <Choice key={key} label={label} value={role} roles={EDGE_ROLES}
+          {chosenEdges.some(({ isLocked }) => isLocked) && (
+            <p className={styles.note}>역할을 바꾼 조각의 선은 확인을 누르면 다시 읽습니다.</p>
+          )}
+          {chosenEdges.map(({ key, label, role, isLocked }) => (
+            <Choice key={key} label={label} value={role} roles={EDGE_ROLES} disabled={isLocked}
               onChange={(next) => setEdgeChoices({ ...edgeChoices, [key]: next })} />
           ))}
         </fieldset>

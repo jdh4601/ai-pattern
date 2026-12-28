@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import type { ApiKeyDialogProps, ExportDialogProps, PieceDialogProps } from '../shared/ui';
@@ -164,4 +164,70 @@ test('the typed key is dropped after a successful save and kept after a failed o
   rerender(<ApiKeyDialog {...keyProps} isSaving />);
   rerender(<ApiKeyDialog {...keyProps} hasKey />);
   expect(keyInput()).toHaveValue('');
+});
+
+const swappable: Partial<PieceDialogProps> = {
+  pieces: [{ id: 'a', name: 'P1', role: 'front' }, { id: 'b', name: 'P2', role: 'back' }],
+  edges: [
+    { ref: { pieceId: 'a', edgeId: 'e1' }, label: 'P1 선 1', role: 'front-neck' },
+    { ref: { pieceId: 'b', edgeId: 'e1' }, label: 'P2 선 1', role: 'other' },
+  ],
+};
+const choose = (name: string, option: string) => userEvent.selectOptions(screen.getByRole('combobox', { name }), option);
+const confirmPieces = () => userEvent.click(screen.getByRole('button', { name: '확인' }));
+
+test('swapping piece roles sends no line roles, so the lines can be read again', async () => {
+  const { props } = pieceDialog(swappable);
+  await choose('P1', '뒤판');
+  await choose('P2', '앞판');
+  await confirmPieces();
+  expect(props.onConfirm).toHaveBeenCalledWith({ pieceRoles: { a: 'back', b: 'front' }, edgeRoles: {} });
+});
+
+test('a line put back to what it was is not sent', async () => {
+  const { props } = pieceDialog(swappable);
+  await choose('P1 선 1', '앞암홀');
+  await choose('P1 선 1', '앞목둘레');
+  await choose('P2 선 1', '뒤어깨선');
+  await confirmPieces();
+  expect(props.onConfirm).toHaveBeenCalledWith({ pieceRoles: { a: 'front', b: 'back' }, edgeRoles: { 'b/e1': 'back-shoulder' } });
+});
+
+test('the lines of a piece with a new role are locked and their earlier choices are dropped', async () => {
+  const { props } = pieceDialog(swappable);
+  const hint = '역할을 바꾼 조각의 선은 확인을 누르면 다시 읽습니다.';
+  await choose('P1 선 1', '앞암홀');
+  expect(screen.queryByText(hint)).not.toBeInTheDocument();
+  await choose('P1', '뒤판');
+  expect(screen.getByRole('combobox', { name: 'P1 선 1' })).toBeDisabled();
+  expect(screen.getByRole('combobox', { name: 'P1 선 1' })).toHaveValue('front-neck');
+  expect(screen.getByRole('combobox', { name: 'P2 선 1' })).toBeEnabled();
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  await choose('P1', '앞판');
+  await confirmPieces();
+  expect(props.onConfirm).toHaveBeenCalledWith({ pieceRoles: { a: 'front', b: 'back' }, edgeRoles: {} });
+});
+
+test('the key window cannot be changed or closed while the key is being saved', async () => {
+  const onClose = jest.fn();
+  render(<ApiKeyDialog {...keyProps} isSaving onClose={onClose} />);
+  expect(screen.getByRole('button', { name: '닫기' })).toBeDisabled();
+  expect(keyInput()).toHaveAttribute('readonly');
+  await userEvent.keyboard('{Escape}');
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test('Escape that only ends a Hangul syllable leaves the window open', () => {
+  const onClose = jest.fn();
+  render(<ApiKeyDialog {...keyProps} onClose={onClose} />);
+  fireEvent.keyDown(keyInput(), { key: 'Escape', isComposing: true });
+  fireEvent.keyDown(keyInput(), { key: 'Escape', keyCode: 229 });
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test('Escape that closes a window is marked as handled for the rest of the app', () => {
+  const onClose = jest.fn();
+  render(<ApiKeyDialog {...keyProps} onClose={onClose} />);
+  expect(fireEvent.keyDown(keyInput(), { key: 'Escape' })).toBe(false);
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
