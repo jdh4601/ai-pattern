@@ -13,6 +13,14 @@ describe('loadPatternRules', () => {
     expect(first).toContain('frontNeckDepth');
   });
 
+  it('sends "less than that" back to undo, because the applied amount is already in the drawing', () => {
+    expect(loadPatternRules()).toMatch(/이미 적용한 수정을 \*\*덜\*\*.*실행 취소/);
+  });
+
+  it('does not claim that a narrower neck keeps the front neck depth', () => {
+    expect(loadPatternRules()).toContain('앞목 깊이도 조금 달라질 수 있다');
+  });
+
   it('throws when the rulebook file is empty or whitespace-only', () => {
     jest.isolateModules(() => {
       const isolatedFs = require('node:fs') as typeof fs;

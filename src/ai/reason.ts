@@ -11,6 +11,14 @@ const NUMERAL = '[영공일이삼사오육칠팔구십백천만반한두세네�
 const MILLI = '밀리(?![는면고지게기며거니다던])';
 const SPELLED_MILLI = new RegExp(String.raw`(?:^|\s)${NUMERAL}\s*${MILLI}`, 'u');
 
+/** A style code such as GMX1016S18 or JK-102, which names a pattern and measures nothing. */
+const STYLE_CODE = /^[a-z]+[-_]?\d[a-z\d_-]*(?![a-z\d_-])/i;
+const ENDS_WITH_UNIT = /\d(?:mm|cm|km|in|inch(?:es)?|ft|pt)$/i;
+const isStyleCode = (word: string): boolean => {
+  const code = STYLE_CODE.exec(word)?.[0];
+  return code !== undefined && !ENDS_WITH_UNIT.test(code);
+};
+
 const hasQuantity = (text: string): boolean => NUMBER_OR_UNIT.test(text) || SPELLED_MILLI.test(text);
 
 export const keepSentences = (text: string, shouldKeep: (sentence: string) => boolean): string =>
@@ -24,7 +32,7 @@ const GENERAL_TITLE = '패턴 상담';
 /** Words that only make sense in front of the quantity that follows them. */
 const LEADS_QUANTITY = new RegExp(`^(?:약|${NUMERAL})$`, 'u');
 const STARTS_WITH_MILLI = new RegExp(`^${MILLI}`, 'u');
-const OUTER_PUNCTUATION = /^[^\p{L}]+|[^\p{L})\]"'’”?!]+$/gu;
+const OUTER_PUNCTUATION = /^[^\p{L}]+|[^\p{L}\p{N})\]"'’”?!]+$/gu;
 
 /** Drops each word that holds a number or unit, together with the spelled-out number before it. */
 export const removeNumbersFromTitle = (title: string): string => {
@@ -32,7 +40,7 @@ export const removeNumbersFromTitle = (title: string): string => {
     ({ words, inQuantity }, word, index, all) => {
       const isLead = LEADS_QUANTITY.test(word);
       const isMilli = STARTS_WITH_MILLI.test(word) && LEADS_QUANTITY.test(all[index - 1] ?? '');
-      if (hasQuantity(word) || isMilli || (inQuantity && isLead)) return { words, inQuantity: true };
+      if ((hasQuantity(word) && !isStyleCode(word)) || isMilli || (inQuantity && isLead)) return { words, inQuantity: true };
       return { words: [word, ...words], inQuantity: false };
     },
     { words: [], inQuantity: false },
