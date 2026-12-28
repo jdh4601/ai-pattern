@@ -13,7 +13,7 @@
 | `src/core/` | DXF와 치수 계산. React, DOM, Node API 금지 | aip-core |
 | `src/canvas/` | 도면과 도구 | aip-canvas |
 | `src/panel/` | 대화 패널과 창 | aip-panel |
-| `src/ai/`, `electron/` | AI 연결(Codex CLI · Claude API)과 메인 프로세스 | 통합 담당 (이전: aip-ai) |
+| `src/ai/`, `electron/` | AI 연결(Codex CLI · Gemini CLI · Claude API)과 메인 프로세스 | 통합 담당 (이전: aip-ai) |
 
 ## 규칙
 
@@ -37,4 +37,18 @@
 | `npm run e2e` | 빌드하고 실제 데스크톱 창에서 전체 흐름을 테스트한다. 가짜 Codex CLI를 사용한다 |
 | `npm run package` | `release/mac-arm64/AI Pattern.app`을 만든다. 이 Mac에서만 쓰는 임시 서명이다 |
 
-API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol`)를 사용한다. 설정에 Claude API 키를 등록하면 Claude API(Opus)를 사용한다.
+API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol`)를 사용한다. Codex를 쓸 수 없으면(미설치, 로그아웃, 한도 초과, 모델 사용 불가) Antigravity CLI(`agy`, Gemini 4 Neon)로 자동 전환한다. 설정에 Claude API 키를 등록하면 Claude API(Opus)를 사용한다.
+
+## 주요 파일
+
+| 하려는 일 | 볼 파일 |
+|---|---|
+| 화면 동작 수정(파일, 질문, 첨부, 내보내기, 설정, 대화 기록) | `src/app/hooks/use*.ts`. 공유 상태와 늦은 응답 처리는 `useScreen.ts` |
+| 저장된 대화의 형식 변경 | `src/app/snapshot.ts`. 버전을 올리고 이전 버전을 변환한다 |
+| 프롬프트와 패턴 규칙 수정 | `src/ai/prompt.ts`, `src/ai/pattern-rules.md` |
+| AI 응답 형식 검사 | `src/ai/contract.ts` |
+| AI가 쓴 수치 검사 | `src/ai/check-numbers.ts`, `evidence.ts`, `quantities.ts`. 앱의 치수, 질문, 첨부에 없는 수치는 화면에 표시하지 않는다 |
+| CLI 실행, 시간 제한, 취소 | `src/ai/cli-process.ts`. Codex는 `cli.ts`, Gemini는 `agy-cli.ts`, 전환 조건은 `fallback.ts` |
+| CLI 오류 문구 | `src/ai/cli-result.ts`와 `agy-cli.ts`의 오류 표 |
+
+Gemini CLI에는 도구를 끄는 옵션이 없다. 따라서 `agy-cli.ts`가 명령 실행, 파일 읽기와 쓰기, 웹 접근을 권한 설정으로 거부하고, 이미지를 첨부했을 때만 임시 이미지 폴더를 읽게 한다. 이 설정을 완화하지 않는다.

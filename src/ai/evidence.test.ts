@@ -76,8 +76,8 @@ describe('hideUnsupportedNumbers', () => {
     });
 
   it('needs the source for a name that contains a number', () => {
-    expect(hideUnsupportedNumbers('AB1016S18 도면입니다.', 'AB1016S18')).toBe('AB1016S18 도면입니다.');
-    expect(hideUnsupportedNumbers('AB1016S18 도면입니다.', '7mm')).toBe('');
+    expect(hideUnsupportedNumbers('AB12S3 도면입니다.', 'AB12S3')).toBe('AB12S3 도면입니다.');
+    expect(hideUnsupportedNumbers('AB12S3 도면입니다.', '7mm')).toBe('');
   });
 
   it('does not take a decimal at the start for a list number', () => {
