@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import type { AiError, AttachmentInfo, SymptomAnalysis, SymptomId } from './ai';
+import type { AiError, AttachmentEvidence, AttachmentInfo, SymptomAnalysis, SymptomId } from './ai';
 import type { ConversationSummary } from './desktop';
 import type { EdgeRef, EdgeRole, PatternEngine, PatternSession, PieceRole, Rect, SnapMode, SolutionPreview } from './pattern';
 
@@ -46,8 +46,12 @@ export interface SolutionCard {
 export type PanelView =
   | { step: 'compose'; selected: readonly MeasureRow[]; related: readonly MeasureRow[] }
   | { step: 'analyzing' | 'proposing'; question: SentQuestion }
-  | { step: 'symptoms'; question: SentQuestion; analysis: SymptomAnalysis }
-  | { step: 'solutions'; question: SentQuestion; summary: string; cards: readonly SolutionCard[]; index: number }
+  /** `failedSymptomId` is the diagnosis whose solutions could not be made, so that the same one can be asked again. */
+  | { step: 'symptoms'; question: SentQuestion; analysis: SymptomAnalysis; failedSymptomId: SymptomId | null }
+  | {
+      step: 'solutions'; question: SentQuestion; summary: string; cards: readonly SolutionCard[]; index: number;
+      evidence: readonly AttachmentEvidence[];
+    }
   | { step: 'applied'; card: SolutionCard };
 
 export interface Draft { text: string; attachments: readonly AttachmentInfo[]; hasSelection: boolean }

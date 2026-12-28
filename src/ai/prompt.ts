@@ -1,6 +1,6 @@
-import type { PatternContext, SolutionRequest } from '../shared/ai';
+import type { ConversationTurn, PatternContext, SolutionRequest } from '../shared/ai';
 import { formatCm, formatNeckCollarDifference } from '../shared/measure';
-import type { Measurements } from '../shared/pattern';
+import type { Adjustment, Measurements } from '../shared/pattern';
 import { loadPatternRules } from './rules';
 
 const COMMON_RULES = `${loadPatternRules()}
@@ -15,7 +15,9 @@ const COMMON_RULES = `${loadPatternRules()}
 - 한국어 존댓말로 패턴사가 바로 이해할 수 있게 구체적이고 다양하게 쓴다. 고정된 틀에 맞춘 반복 문구를 쓰지 말고 이 패턴과 질문에 특화된 문장을 작성한다.
 - 앱이 전달한 현재 DXF 치수(mm/cm), 선택한 선 길이, 사용자 질문과 첨부 자료에 실제로 적힌 수치는 정확히 인용할 수 있다.
 - 아직 계산되지 않은 수정 후 예상 치수(예: "수정하면 목둘레가 OOcm가 됩니다")는 절대 지어내지 않는다. 수정 전·후 표는 앱의 기하 엔진이 직접 계산한다.
-- note에는 자료에 실제로 적혀 있거나 보이는 숫자만 단위를 바꾸지 않고 적힌 그대로 인용한다.
+- 직접 더하거나 빼서 만든 치수와 비율(%)은 쓰지 않는다. 단위만 바꾼 값(mm·cm·inch)은 쓸 수 있다.
+- evidence의 note에는 자료에 실제로 적혀 있거나 보이는 숫자만 단위를 바꾸지 않고 적힌 그대로 인용한다. 다른 문장에서는 요청한 단위와 mm를 함께 쓸 수 있다.
+- 좁은 화면에 표시되므로 핵심부터 짧게 쓴다. 한 문장에는 한 가지 내용만 담고, 같은 치수나 설명을 여러 칸에서 되풀이하지 않는다.
 - 자료에서 확인하지 못한 내용은 확인한 것처럼 쓰지 않는다.`;
 
 export const ANALYSIS_SYSTEM = `${COMMON_RULES}
@@ -31,9 +33,12 @@ export const SOLUTION_SYSTEM = `${COMMON_RULES}
 할 일: 사용자가 선택한 진단 항목에 대해, 현재 자동 수정 엔진이 지원하는 작업 중 이 패턴과 질문 조건에 실제로 적합하고 정합성에 맞는 해결안만 0~3개 추천 순서대로 제안한다.
 - raise-front-neck: 앞중심 목점을 mm만큼 올린다(0 < mm < frontNeckDepth). 앞목둘레와 카라 길이가 함께 줄고, 목둘레-카라 차이·목너비·어깨선·암홀은 유지된다.
 - narrow-neck: 앞뒤 옆목점을 각각 mm만큼 안쪽으로 옮긴다(0 < mm < min(frontNeckWidth, backNeckWidth)). 목둘레가 줄고, 카라 길이·어깨 끝점·암홀은 유지된다. 주의: 카라가 목둘레보다 이미 긴 패턴(차이 음수)에서는 남는 분량이 더 커지므로 차이를 줄인다고 말하거나 우선 권하지 않는다.
-- match-collar: 카라 양 끝을 늘리거나 줄여 목둘레에 맞춘다. 몸판과 카라 폭은 유지된다. 조정량은 앱이 계산한다.
+- match-collar: 카라 길이를 늘리거나 줄여 목둘레에 맞춘다. 좌우가 모두 펼쳐진 카라는 양 끝이, 반쪽만 그린 골선 카라는 열린 끝만 움직인다. 몸판과 카라 폭은 유지된다. 조정량은 앱이 계산한다.
 
 제안 원칙
+- summary는 2문장 이내로, guide·appliedSummary·reason은 각각 한 문장으로, description의 각 줄도 한 문장으로 쓴다.
+- 추천 순서는 배열 순서와 같아야 한다. summary와 reason에서 다른 순서를 말하지 않는다.
+- 같은 종류의 수정은 사용자가 여러 조정량을 비교하거나 정도를 조절하려고 할 때만 조정량을 달리해 되풀이한다.
 - 세 가지를 억지로 다 채우지 않는다. 사용자 조건(예: "몸판 유지")에 어긋나거나 패턴을 악화시키는 안은 제외한다.
 - 물리적 한계를 넘거나 수학적으로 모순되는 요청이라면 proposals를 빈 배열([])로 반환하고, summary에 불가능한 이유와 현실적인 대안을 명확히 설명한다.
 - 각 해결안의 title, guide, description(1~3줄), appliedSummary, reason은 현재 패턴의 부호(카라가 짧은지 긴지)와 사용자 질문 맥락에 맞춰 직접 작성한다.
@@ -52,27 +57,55 @@ const MEASUREMENT_LABELS: Readonly<Record<keyof Measurements, string>> = {
   armholeTotal: '암홀 전체',
 };
 
-const formatMm = (mm: number): string => `${mm.toFixed(1)}mm`;
+const formatMm = (mm: number): string => `${mm.toFixed(1).replace(/^-(0\.0)$/, '$1')}mm`;
+const formatBoth = (mm: number): string => `${formatMm(mm)} (${formatCm(mm)}cm)`;
 
 export const describeMeasurements = (measurements: Measurements): Record<string, string> => ({
   ...Object.fromEntries(
     (Object.keys(MEASUREMENT_LABELS) as (keyof Measurements)[])
-      .map((key) => [MEASUREMENT_LABELS[key], `${formatMm(measurements[key])} (${formatCm(measurements[key])}cm)`]),
+      .map((key) => [MEASUREMENT_LABELS[key], formatBoth(measurements[key])]),
   ),
   '목둘레에서 카라 길이를 뺀 차이': `${formatMm(measurements.neckTotal - measurements.collarLength)} (${formatNeckCollarDifference(measurements)}cm)`,
+  '카라 길이 맞춤에서 카라 한쪽 끝이 움직이는 양': formatBoth(Math.abs(measurements.neckTotal - measurements.collarLength) / 2),
 });
 
-/** Builds the verified numeric source string (measured DXF values + selection + question) for output checking. */
-export const knownNumbersSource = (context: PatternContext): string => {
-  const parts: string[] = [
-    context.question,
-    ...context.selection.map(({ mm }) => `${formatMm(mm)} ${formatCm(mm)}`),
-    ...Object.values(describeMeasurements(context.measurements)),
-  ];
-  if (context.history) {
-    for (const turn of context.history) parts.push(turn.question);
-  }
-  return parts.join('\n');
+const ADJUSTMENT_LABELS: Readonly<Record<Adjustment['kind'], string>> = {
+  'raise-front-neck': '앞목 올리기',
+  'narrow-neck': '목너비 줄이기',
+  'match-collar': '카라 길이 맞춤',
+};
+
+const describeAdjustment = (adjustment: Adjustment): string =>
+  `${ADJUSTMENT_LABELS[adjustment.kind]}(${adjustment.kind})${'mm' in adjustment ? ` ${formatMm(adjustment.mm)}` : ''}`;
+
+/** Oldest first. The current measurements already include what was applied. */
+const describeTurn = (turn: ConversationTurn): Record<string, string> => ({
+  질문: turn.question,
+  '진단 제목': turn.heading,
+  '진단 요약': turn.intro,
+  '도면에 적용한 수정안': turn.appliedTitle ?? '없음',
+  ...(turn.appliedAdjustment ? { '적용한 조정': describeAdjustment(turn.appliedAdjustment) } : {}),
+});
+
+/** Numbers in these texts name something. They are not lengths. */
+export const namesOf = ({ styleName, size, pieceNames, selection }: PatternContext): string =>
+  [styleName, size, ...pieceNames, ...selection.map(({ label }) => label)].join('\n');
+
+/** Every number that the app measured or the user wrote, for checking the reply. Attachments are added later. */
+export const knownNumbersSource = (context: PatternContext): string => [
+  context.question,
+  ...context.selection.map(({ mm }) => formatMm(mm)),
+  ...Object.values(describeMeasurements(context.measurements)),
+  ...(context.history ?? []).flatMap((turn) => Object.values(describeTurn(turn))),
+].join('\n');
+
+/** The analysis was already checked when it was made. */
+export const knownNumbersForSolution = (request: SolutionRequest): string => {
+  const { heading, intro, symptoms } = request.analysis;
+  return [
+    knownNumbersSource(request), heading, intro,
+    ...symptoms.flatMap(({ title, summary, checkPoint }) => [title, summary, checkPoint]),
+  ].join('\n');
 };
 
 const describePattern = (context: PatternContext): string => JSON.stringify({
@@ -85,7 +118,7 @@ const describePattern = (context: PatternContext): string => JSON.stringify({
 
 export const describeQuestion = (context: PatternContext): string => {
   const historyBlock = context.history && context.history.length > 0
-    ? `\n\n이전 대화 기록\n${JSON.stringify(context.history, null, 1)}`
+    ? `\n\n이전 대화 기록(오래된 순서. 현재 치수에는 적용한 수정이 이미 반영되어 있다)\n${JSON.stringify(context.history.map(describeTurn), null, 1)}`
     : '';
   return `패턴 정보\n${describePattern(context)}${historyBlock}\n\n사용자의 질문\n${context.question}`;
 };

@@ -1,6 +1,7 @@
 import type { SolutionCard } from '../shared/ui';
 import { MeasureTable } from './MeasureTable';
 import styles from './Solution.module.css';
+import { WarningList } from './SolutionView';
 
 /** Undo and export live in the macOS menu. */
 export function AppliedView({ card }: { card: SolutionCard }) {
@@ -14,6 +15,7 @@ export function AppliedView({ card }: { card: SolutionCard }) {
       </div>
       <h4 className={styles.sectionTitle}>적용된 치수 (cm)</h4>
       <MeasureTable preview={card.preview} showsBefore={false} />
+      <WarningList warnings={card.preview.warnings} />
     </div>
   );
 }

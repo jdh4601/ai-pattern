@@ -148,7 +148,9 @@ export function garmentOf(pattern: Pattern, doc: DxfDocument): Result<Garment, P
   const collarFold = attach && collarBlock && fixedEnd(collar, attach, paths(collarBlock, 6, factor));
   const unidentified = err({ code: 'edges-unidentified',
     message: '골선을 확인하고 목선, 어깨선, 암홀, 카라 달림선을 지정해 주세요.' } as const);
-  if (!front || !back || !attach || !frontBlock || !backBlock || collarFold === undefined) return unidentified;
+  if (!front || !back || !attach || norm(span(attach)) < 0.01 || !frontBlock || !backBlock || collarFold === undefined) {
+    return unidentified;
+  }
   for (const [part, block] of [[front, frontBlock], [back, backBlock]] as const) {
     const folds = paths(block, 6, factor);
     if (!verifiedFold(part, folds)) {

@@ -8,18 +8,12 @@ import type { PatternSession, SnapMode } from '../shared/pattern';
 import { err } from '../shared/result';
 import type { Tool } from '../shared/ui';
 import { Dialogs } from './Dialogs';
-import type { Step } from './state';
 import { useWorkspace } from './useWorkspace';
-import { toPanelView } from './view';
+import { statusMessage, toPanelView } from './view';
 
 import styles from './App.module.css';
 
 const DEFAULT_PANEL_WIDTH = 440;
-const STATUS_MESSAGES: Readonly<Partial<Record<Step['name'], string>>> = {
-  symptoms: '오른쪽에서 가장 가까운 증상을 고르세요',
-  solutions: '주황색 선이 바뀐 모양입니다',
-  applied: '변경한 패턴이 적용되었습니다',
-};
 const EMPTY_SESSION: PatternSession = {
   source: '',
   options: {},
@@ -36,9 +30,6 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   const { document, step, draft, selection } = state;
   const shownCard = step.name === 'solutions' ? step.cards[step.index] : undefined;
   const session = document?.session ?? EMPTY_SESSION;
-  const statusMessage = document
-    ? (STATUS_MESSAGES[step.name] ?? null)
-    : '파일 > DXF 가져오기(⌘O)로 패턴을 열 수 있습니다';
 
   return (
     <>
@@ -64,7 +55,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               onSnapModeChange={setSnapMode}
             />
           </div>
-          <StatusBar tool={tool} message={statusMessage} snapMode={snapMode} onSnapModeChange={setSnapMode} />
+          <StatusBar tool={tool} message={statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode} />
         </section>
         {isPanelOpen ? (
           <div className={styles.panel} style={{ width: panelWidth }}>

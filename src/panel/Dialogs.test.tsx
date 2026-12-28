@@ -1,9 +1,11 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
+import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import type { ApiKeyDialogProps, ExportDialogProps, PieceDialogProps } from '../shared/ui';
+import { Dialog } from './Dialog';
 import { ApiKeyDialog, ExportDialog, ExportDoneDialog, PieceDialog } from './index';
 
 function exportDialog(overrides: Partial<ExportDialogProps> = {}) {
@@ -90,30 +92,69 @@ test('the done window names the new file and the kept original', async () => {
 
 function pieceDialog(overrides: Partial<PieceDialogProps> = {}) {
   const props: PieceDialogProps = {
-    pieces: [{ id: 'a', name: 'P1', role: 'front' }, { id: 'b', name: 'P2', role: null }],
+    pieces: [
+      { id: 'a', name: 'P1', role: 'front' },
+      { id: 'b', name: 'P2', role: 'back' },
+      { id: 'c', name: 'P3', role: null },
+    ],
     edges: [], message: '조각을 확인하지 못했습니다.', onCancel: jest.fn(), onConfirm: jest.fn(), ...overrides,
   };
   return { props, ...render(<PieceDialog {...props} />) };
 }
 
-test('pieces can only be confirmed once every one has a role', async () => {
+test('pieces can only be confirmed once front, back and collar are each assigned', async () => {
   const { props } = pieceDialog();
   expect(screen.getByRole('dialog', { name: '조각 지정' })).toHaveTextContent('조각을 확인하지 못했습니다.');
   expect(screen.getByRole('combobox', { name: 'P1' })).toHaveValue('front');
   expect(screen.getByRole('button', { name: '확인' })).toBeDisabled();
-  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'P2' }), '카라');
+  expect(screen.getByRole('alert')).toHaveTextContent('카라');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'P3' }), '카라');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: '확인' }));
-  expect(props.onConfirm).toHaveBeenCalledWith({ pieceRoles: { a: 'front', b: 'collar' }, edgeRoles: {} });
+  expect(props.onConfirm).toHaveBeenCalledWith({ pieceRoles: { a: 'front', b: 'back', c: 'collar' }, edgeRoles: {} });
+});
+
+test('missing front, back or collar disables confirm and names what is missing even when every piece has a role', async () => {
+  pieceDialog({
+    pieces: [
+      { id: 'a', name: 'P1', role: 'front' },
+      { id: 'b', name: 'P2', role: 'back' },
+      { id: 'c', name: 'P3', role: null },
+    ],
+  });
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'P3' }), '기타');
+  expect(screen.getByRole('button', { name: '확인' })).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('카라');
+});
+
+test('duplicate core roles already present in props disable confirm and show an alert', () => {
+  pieceDialog({
+    pieces: [
+      { id: 'f1', name: 'P1', role: 'front' },
+      { id: 'f2', name: 'P2', role: 'front' },
+      { id: 'b', name: 'P3', role: 'back' },
+      { id: 'c', name: 'P4', role: 'collar' },
+    ],
+  });
+  expect(screen.getByRole('button', { name: '확인' })).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('하나씩');
 });
 
 test('lines are keyed by piece and edge', async () => {
   const { props } = pieceDialog({
-    pieces: [{ id: 'a', name: 'P1', role: 'front' }],
+    pieces: [
+      { id: 'a', name: 'P1', role: 'front' },
+      { id: 'b', name: 'P2', role: 'back' },
+      { id: 'c', name: 'P3', role: 'collar' },
+    ],
     edges: [{ ref: { pieceId: 'a', edgeId: 'e1' }, label: 'P1 선 1', role: 'other' }],
   });
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'P1 선 1' }), '앞목둘레');
   await userEvent.click(screen.getByRole('button', { name: '확인' }));
-  expect(props.onConfirm).toHaveBeenCalledWith({ pieceRoles: { a: 'front' }, edgeRoles: { 'a/e1': 'front-neck' } });
+  expect(props.onConfirm).toHaveBeenCalledWith({
+    pieceRoles: { a: 'front', b: 'back', c: 'collar' },
+    edgeRoles: { 'a/e1': 'front-neck' },
+  });
 });
 
 test('Escape cancels the piece window', async () => {
@@ -175,12 +216,22 @@ test('the key is typed hidden and saved without surrounding spaces', async () =>
   expect(onSave).toHaveBeenCalledWith('test-key');
 });
 
-test('without a key the window says the signed-in Codex CLI is used', () => {
+test('without a key the window says Codex CLI is used with automatic Gemini fallback', () => {
   const { rerender } = render(<ApiKeyDialog {...keyProps} />);
   const notice = 'API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2)를 사용합니다.';
   expect(screen.getByRole('dialog')).toHaveTextContent(notice);
+  expect(screen.getByRole('dialog')).toHaveTextContent(/Gemini 4 Neon.*자동 전환/);
   rerender(<ApiKeyDialog {...keyProps} hasKey />);
   expect(screen.getByRole('dialog')).not.toHaveTextContent('CLI');
+  expect(screen.getByRole('dialog')).not.toHaveTextContent('Gemini');
+});
+
+test('a blank whitespace API key cannot be saved', async () => {
+  const onSave = jest.fn();
+  render(<ApiKeyDialog {...keyProps} onSave={onSave} />);
+  await userEvent.type(keyInput(), '   {Enter}');
+  expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
+  expect(onSave).not.toHaveBeenCalled();
 });
 
 test('a stored key is never shown again and can be removed', async () => {
@@ -205,7 +256,11 @@ test('the typed key is dropped after a successful save and kept after a failed o
 });
 
 const swappable: Partial<PieceDialogProps> = {
-  pieces: [{ id: 'a', name: 'P1', role: 'front' }, { id: 'b', name: 'P2', role: 'back' }],
+  pieces: [
+    { id: 'a', name: 'P1', role: 'front' },
+    { id: 'b', name: 'P2', role: 'back' },
+    { id: 'c', name: 'P3', role: 'collar' },
+  ],
   edges: [
     { ref: { pieceId: 'a', edgeId: 'e1' }, label: 'P1 선 1', role: 'front-neck' },
     { ref: { pieceId: 'b', edgeId: 'e1' }, label: 'P2 선 1', role: 'other' },
@@ -219,7 +274,7 @@ test('swapping piece roles sends no line roles, so the lines can be read again',
   await choose('P1', '뒤판');
   await choose('P2', '앞판');
   await confirmPieces();
-  expect(props.onConfirm).toHaveBeenCalledWith({ pieceRoles: { a: 'back', b: 'front' }, edgeRoles: {} });
+  expect(props.onConfirm).toHaveBeenCalledWith({ pieceRoles: { a: 'back', b: 'front', c: 'collar' }, edgeRoles: {} });
 });
 
 test('a line put back to what it was is not sent', async () => {
@@ -228,7 +283,7 @@ test('a line put back to what it was is not sent', async () => {
   await choose('P1 선 1', '앞목둘레');
   await choose('P2 선 1', '뒤어깨선');
   await confirmPieces();
-  expect(props.onConfirm).toHaveBeenCalledWith({ pieceRoles: { a: 'front', b: 'back' }, edgeRoles: { 'b/e1': 'back-shoulder' } });
+  expect(props.onConfirm).toHaveBeenCalledWith({ pieceRoles: { a: 'front', b: 'back', c: 'collar' }, edgeRoles: { 'b/e1': 'back-shoulder' } });
 });
 
 test('the lines of a piece with a new role are locked and their earlier choices are dropped', async () => {
@@ -243,7 +298,7 @@ test('the lines of a piece with a new role are locked and their earlier choices 
   expect(screen.getByText(hint)).toBeInTheDocument();
   await choose('P1', '앞판');
   await confirmPieces();
-  expect(props.onConfirm).toHaveBeenCalledWith({ pieceRoles: { a: 'front', b: 'back' }, edgeRoles: {} });
+  expect(props.onConfirm).toHaveBeenCalledWith({ pieceRoles: { a: 'front', b: 'back', c: 'collar' }, edgeRoles: {} });
 });
 
 test('the key window cannot be changed or closed while the key is being saved', async () => {
@@ -268,4 +323,32 @@ test('Escape that closes a window is marked as handled for the rest of the app',
   render(<ApiKeyDialog {...keyProps} onClose={onClose} />);
   expect(fireEvent.keyDown(keyInput(), { key: 'Escape' })).toBe(false);
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test('Dialog handles Tab without focusable children and reclaims focus when the active button disables', async () => {
+  const { unmount } = render(
+    <Dialog labelledBy="empty-title" onClose={jest.fn()}>
+      <h2 id="empty-title">안내</h2>
+    </Dialog>,
+  );
+  const emptyDialog = screen.getByRole('dialog', { name: '안내' });
+  expect(emptyDialog).toHaveFocus();
+  await userEvent.tab();
+  await userEvent.tab({ shift: true });
+  expect(emptyDialog).toHaveFocus();
+  unmount();
+
+  function DisablingDialog() {
+    const [disabled, setDisabled] = useState(false);
+    return (
+      <Dialog labelledBy="disable-title" onClose={jest.fn()}>
+        <h2 id="disable-title">잠금</h2>
+        <button type="button" disabled={disabled} onClick={() => setDisabled(true)}>실행</button>
+      </Dialog>
+    );
+  }
+  render(<DisablingDialog />);
+  const dialog = screen.getByRole('dialog', { name: '잠금' });
+  await userEvent.click(screen.getByRole('button', { name: '실행' }));
+  expect(dialog).toHaveFocus();
 });

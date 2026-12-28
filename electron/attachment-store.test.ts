@@ -163,4 +163,49 @@ describe('reading for the AI', () => {
     store.remove(sent);
     expect((await store.read(sent)).ok).toBe(true);
   });
+
+  it('does not mark an attachment as sent when reading fails, so removing it still works', async () => {
+    const { pick, store, directory } = await setUp({ 'memo.txt': '메모' });
+    const id = idOf(await pick('memo.txt'));
+    await rm(path.join(directory, 'memo.txt'));
+    expect((await store.read(id)).ok).toBe(false);
+
+    // Restoring the file after removal must not resurrect the entry because remove() deleted it.
+    store.remove(id);
+    await writeFile(path.join(directory, 'memo.txt'), '메모');
+    expect(await store.read(id)).toEqual({
+      ok: false, error: { message: '첨부한 파일을 찾지 못했습니다. 다시 첨부해 주세요.' },
+    });
+  });
+
+  it('normalizes NFD names to NFC, truncates folder listings over 20 files, and handles unreadable folders', async () => {
+    const nfd = '앞목.txt'.normalize('NFD');
+    const files: Record<string, string> = { [nfd]: '메모' };
+    for (let i = 1; i <= 24; i += 1) files[`file-${i}.txt`] = `memo ${i}`;
+    const { pickFolder, dialogs, store } = await setUp(files);
+    dialogs.confirm.mockResolvedValue(true);
+    const picked = await pickFolder();
+    expect(picked.ok).toBe(true);
+    if (picked.ok) {
+      expect(picked.value.some(({ name }) => name === '앞목.txt'.normalize('NFC'))).toBe(true);
+    }
+    expect(dialogs.confirm.mock.calls[0]![0].detail).toContain('외 5개');
+
+    dialogs.openFiles.mockResolvedValue(['/nonexistent-folder-xyz-123']);
+    expect(await store.pick('folder')).toMatchObject({ ok: false, error: { code: 'unreadable' } });
+  });
+
+  it('checks exact 90MB combined total boundary while ignoring unknown ids and DXF bytes', async () => {
+    const { pick, store, dialogs } = await setUp({
+      'a.pdf': Buffer.concat([Buffer.from(PDF), Buffer.alloc(45_000_000 - PDF.length)]),
+      'b.pdf': Buffer.concat([Buffer.from(PDF), Buffer.alloc(45_000_000 - PDF.length)]),
+      'extra.txt': 'x',
+    });
+    dialogs.confirm.mockResolvedValue(true);
+    const a = idOf(await pick('a.pdf'));
+    const b = idOf(await pick('b.pdf'));
+    const extra = idOf(await pick('extra.txt'));
+    expect(store.checkTotal([a, b, 'unknown-id']).ok).toBe(true);
+    expect(store.checkTotal([a, b, extra]).ok).toBe(false);
+  });
 });

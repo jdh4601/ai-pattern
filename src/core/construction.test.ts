@@ -123,3 +123,51 @@ test('a short collar without a marked fold cannot be measured even after assignm
 privateTest('a two-piece sheet cannot supply three distinct garment pieces', () => {
   rejected(unwrap(engine.open(fixture('ORILEGWB'))), 'unsupported-pattern');
 });
+
+test('rejects a synthetic sheet with fewer than three pieces', () => {
+  const sq = poly(1, [[0, 0], [10, 0], [10, 10], [0, 10]]);
+  const two = garment().replace(/0\r\nBLOCK\r\n2\r\nPocket_M[\s\S]*?ENDBLK\r\n/, '')
+    .replace(/0\r\nBLOCK\r\n2\r\nBand CO_M[\s\S]*?ENDBLK\r\n/, '');
+  expect(two).not.toContain('Band CO_M');
+  expect(sq.length).toBeGreaterThan(0);
+  rejected(unwrap(engine.open(two)), 'unsupported-pattern');
+});
+
+test('enforces the 10% front/back shoulder difference boundary', () => {
+  // Original shoulder runs from [20, 112] to [52, 105] => length ≈ 32.7567.
+  // Moving back shoulder end to [55.5, 105] => length ≈ 36.1836 (diff ≈ 9.47% <= 10%: ok).
+  // Moving back shoulder end to [56.2, 105] => length ≈ 36.8706 (diff ≈ 11.16% > 10%: rejected).
+  const withBackShoulderX = (x: string) => {
+    const idx = garment().indexOf('Body BK_M');
+    const head = garment().slice(0, idx);
+    const tail = garment().slice(idx).replaceAll('52.0000\r\n20\r\n105.0000', `${x}\r\n20\r\n105.0000`);
+    return head + tail;
+  };
+  expect(unwrap(engine.open(withBackShoulderX('55.5000'))).measurements.ok).toBe(true);
+  rejected(unwrap(engine.open(withBackShoulderX('56.2000'))), 'edges-unidentified');
+});
+
+test('enforces the [0.35, 0.65] unfolded half-collar ratio boundary', () => {
+  // neckTotal in garment() is ~97.41mm => 0.35*97.41 = 34.09, 0.65*97.41 = 63.32.
+  const withCollarLen = (len: number) => replaceBlock('Band CO', [
+    ...poly(1, [[0, 0], [len, 0], [len, 10], [len / 2, 14], [0, 10]]),
+  ]);
+  expect(unwrap(engine.open(withCollarLen(34))).measurements.ok).toBe(true);  // 0.349 < 0.35
+  rejected(unwrap(engine.open(withCollarLen(35))), 'unsupported-pattern');    // 0.359 in [0.35, 0.65]
+  rejected(unwrap(engine.open(withCollarLen(63))), 'unsupported-pattern');    // 0.647 in [0.35, 0.65]
+  expect(unwrap(engine.open(withCollarLen(64))).measurements.ok).toBe(true);  // 0.657 > 0.65
+});
+
+test('rejects multiple folds, curved folds, or a non-orthogonal collar fold', () => {
+  const twoFolds = garment().replace(
+    'LINE\r\n8\r\n6\r\n10\r\n0.0000\r\n20\r\n0.0000\r\n11\r\n0.0000\r\n21\r\n100.0000',
+    'LINE\r\n8\r\n6\r\n10\r\n0.0000\r\n20\r\n0.0000\r\n11\r\n0.0000\r\n21\r\n100.0000\r\n0\r\nLINE\r\n8\r\n6\r\n10\r\n0.0000\r\n20\r\n0.0000\r\n11\r\n0.0000\r\n21\r\n100.0000',
+  );
+  rejected(unwrap(engine.open(twoFolds)), 'edges-unidentified');
+
+  const slantedCollar = replaceBlock('Band CO', [
+    ...poly(1, [[0, 0], [45, 0], [45, 10], [22, 13], [2, 10]]),
+    ...line(6, [0, 0], [2, 10]),
+  ]);
+  rejected(unwrap(engine.open(slantedCollar)), 'edges-unidentified');
+});

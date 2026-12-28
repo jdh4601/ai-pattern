@@ -1,0 +1,127 @@
+import { z } from 'zod';
+
+import type { Adjustment } from '../shared/pattern';
+
+const edges = z.array(z.object({ pieceId: z.string(), edgeId: z.string() }));
+const evidence = z.array(z.object({ attachmentId: z.string(), note: z.string() }));
+const amount = z.number().positive();
+/** The screen needs something to choose from, and finds the choice by its id. */
+const hasUniqueIds = (items: readonly { id: string }[]): boolean =>
+  items.length > 0 && new Set(items.map(({ id }) => id)).size === items.length;
+const adjustment = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('raise-front-neck'), mm: amount }),
+  z.object({ kind: z.literal('narrow-neck'), mm: amount }),
+  z.object({ kind: z.literal('match-collar') }),
+]);
+const kind = z.enum(['raise-front-neck', 'narrow-neck', 'match-collar']);
+
+/** Drawings and measurements are left out: they are recalculated from the open pattern. */
+const snapshotSchema = z.object({
+  version: z.literal(2),
+  fileName: z.string(),
+  edges,
+  question: z.object({ text: z.string(), selectionLabels: z.array(z.string()), attachmentNames: z.array(z.string()) }),
+  analysis: z.object({
+    conversationTitle: z.string(),
+    heading: z.string(),
+    intro: z.string(),
+    symptoms: z.array(z.object({
+      id: z.string(), title: z.string(), summary: z.string(), checkPoint: z.string(), canModify: z.boolean(),
+    })).refine(hasUniqueIds),
+    evidence,
+  }),
+  /** Not saved by the first builds of version 2. */
+  turns: z.array(z.object({ question: z.string(), heading: z.string(), intro: z.string() })).default([]),
+  summary: z.string(),
+  proposals: z.array(z.object({
+    adjustment,
+    title: z.string(),
+    guide: z.string(),
+    description: z.array(z.string()),
+    appliedSummary: z.string(),
+    reason: z.string(),
+  })),
+  solutionEvidence: evidence.default([]),
+  /** The first builds of version 2 saved only the kind, when each kind could appear once. */
+  chosen: z.union([adjustment, kind.transform((only) => ({ kind: only }))]).nullable(),
+});
+export type Snapshot = z.infer<typeof snapshotSchema>;
+
+/** Version 1 only stored ids and reasons, and the screen added these fixed texts. */
+const SYMPTOMS_V1 = {
+  'seam-wavy': { title: '카라가 붙는 선이 울거나 늘어나요', checkPoint: '달림선의 설계와 봉제 중 늘어남을 확인하세요.' },
+  'collar-tip-drops': { title: '카라 끝만 아래로 떨어져요', checkPoint: '카라 끝의 형태와 보강 상태를 확인하세요.' },
+  'collar-stands-away': { title: '카라 전체가 목에서 떠요', checkPoint: '카라가 붙는 각도와 받침 구조를 확인하세요.' },
+  'collar-sags-over-time': { title: '입다 보면 카라가 처져요', checkPoint: '카라 원단을 늘린 뒤 원래 길이로 돌아오는지 확인하세요.' },
+} as const;
+const SOLUTIONS_V1: Readonly<Record<Adjustment['kind'], { title: string; guide: string; description: string; appliedSummary: string }>> = {
+  'raise-front-neck': {
+    title: '앞목 깊이 올리고 카라 줄이기',
+    guide: '목둘레와 카라 길이의 차이를 유지하는 안입니다.',
+    description: '앞목을 올리고, 줄어든 목둘레만큼 카라도 줄입니다.',
+    appliedSummary: '앞목을 올리고 카라 길이를 함께 줄였습니다.',
+  },
+  'narrow-neck': {
+    title: '목너비 줄이기, 어깨 끝점 유지',
+    guide: '카라 길이는 그대로 두고 목둘레를 줄이는 안입니다.',
+    description: '옆목점을 안쪽으로 옮기고 어깨 끝점과 암홀은 그대로 둡니다.',
+    appliedSummary: '목너비를 줄였습니다. 카라 길이와 어깨 끝점은 그대로입니다.',
+  },
+  'match-collar': {
+    title: '카라를 목둘레 길이에 맞추기',
+    guide: '몸판은 그대로 두고 카라 길이만 맞추는 안입니다.',
+    description: '카라 달림선의 길이를 목둘레와 같게 맞춥니다.',
+    appliedSummary: '카라 길이를 목둘레에 맞췄습니다.',
+  },
+};
+
+const snapshotV1Schema = z.object({
+  version: z.literal(1),
+  fileName: z.string(),
+  edges,
+  question: z.object({ text: z.string(), selectionLabels: z.array(z.string()), attachmentNames: z.array(z.string()).default([]) }),
+  analysis: z.object({
+    conversationTitle: z.string(),
+    symptoms: z.array(z.object({
+      id: z.enum(['seam-wavy', 'collar-tip-drops', 'collar-stands-away', 'collar-sags-over-time']), reason: z.string(),
+    })).refine(hasUniqueIds),
+    evidence,
+  }),
+  proposals: z.array(z.object({ adjustment, reason: z.string() })),
+  /** The first builds saved a position instead of the kind. */
+  chosen: kind.nullable().optional(),
+  index: z.number().int().min(0).optional(),
+});
+
+const fromV1 = (saved: z.infer<typeof snapshotV1Schema>): Snapshot => {
+  const { analysis, proposals, chosen, index = 0, ...rest } = saved;
+  return {
+    ...rest,
+    version: 2,
+    analysis: {
+      conversationTitle: analysis.conversationTitle,
+      heading: analysis.conversationTitle,
+      intro: '이전 버전에서 저장한 진단입니다.',
+      symptoms: analysis.symptoms.map(({ id, reason }) => ({
+        id, ...SYMPTOMS_V1[id], summary: reason || '저장된 설명이 없습니다.', canModify: id === 'seam-wavy',
+      })),
+      evidence: analysis.evidence,
+    },
+    turns: [],
+    summary: proposals.length > 0 ? '이전 버전에서 저장한 해결안입니다.' : '',
+    proposals: proposals.map(({ adjustment: change, reason }) => {
+      const { description, ...copy } = SOLUTIONS_V1[change.kind];
+      return { adjustment: change, ...copy, description: [description], reason };
+    }),
+    solutionEvidence: [],
+    chosen: chosen === undefined ? proposals[index]?.adjustment ?? null : chosen && { kind: chosen },
+  };
+};
+
+/** null when the record is damaged or was written by a newer version. */
+export const readSnapshot = (saved: unknown): Snapshot | null => {
+  const current = snapshotSchema.safeParse(saved);
+  if (current.success) return current.data;
+  const old = snapshotV1Schema.safeParse(saved);
+  return old.success ? fromV1(old.data) : null;
+};

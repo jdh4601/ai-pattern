@@ -17,8 +17,8 @@ export function EvidenceDetails({ evidence, attachments }: EvidenceDetailsProps)
     <details className={styles.evidence}>
       <summary>첨부에서 AI가 읽은 내용</summary>
       <dl>
-        {rows.map(({ id, name, note }) => (
-          <div key={id}>
+        {rows.map(({ id, name, note }, index) => (
+          <div key={`${id}-${index}`}>
             <dt>{name}</dt>
             <dd>{note || '원본에서 확인되지 않은 숫자가 있어 설명을 숨겼습니다.'}</dd>
           </div>

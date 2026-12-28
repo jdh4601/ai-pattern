@@ -84,4 +84,53 @@ describe('createAiService', () => {
     expect(await service.analyze('r1', context)).toEqual(err({ code: 'attachment-unreadable', message: '너무 큽니다.' }));
     expect(analyze).not.toHaveBeenCalled();
   });
+
+  it('aborts the previous request when the same requestId is reused and keeps the newer controller cancellable', async () => {
+    const { signals, analyze } = waiting();
+    const service = serviceWith({ analyze });
+    const first = service.analyze('same', context);
+    await settled();
+    const second = service.analyze('same', context);
+    await settled();
+
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+    expect(await first).toMatchObject({ ok: false, error: { code: 'cancelled' } });
+
+    // Finishing the first request must not delete the second request's controller.
+    service.cancel('same');
+    expect(signals[1]?.aborted).toBe(true);
+    expect(await second).toMatchObject({ ok: false, error: { code: 'cancelled' } });
+  });
+
+  it('deduplicates attachmentIds before size checks and before calling analyze or propose', async () => {
+    const checkAttachments = jest.fn(() => ok(undefined));
+    const analyze = jest.fn(async () => ok(analysisReply));
+    const propose = jest.fn(async () => ok({ summary: '', proposals: [], evidence: [] }));
+    const service = serviceWith({ analyze, propose }, checkAttachments);
+
+    await service.analyze('r1', { ...context, attachmentIds: ['a', 'b', 'a', 'b'] });
+    await service.propose('r2', { ...solutionRequest, attachmentIds: ['x', 'x', 'y'] });
+
+    expect(checkAttachments).toHaveBeenNthCalledWith(1, ['a', 'b']);
+    expect(checkAttachments).toHaveBeenNthCalledWith(2, ['x', 'y']);
+    expect(analyze).toHaveBeenCalledWith(expect.objectContaining({ attachmentIds: ['a', 'b'] }), expect.any(AbortSignal));
+    expect(propose).toHaveBeenCalledWith(expect.objectContaining({ attachmentIds: ['x', 'y'] }), expect.any(AbortSignal));
+  });
+
+  it('propagates choose failure, handles propose errors/cancellation, and cleans up after throws', async () => {
+    const chooseFail = createAiService({
+      choose: async () => err({ code: 'missing-key', message: '키 없음' }),
+      checkAttachments: () => ok(undefined),
+    });
+    expect(await chooseFail.propose('r1', solutionRequest)).toEqual(err({ code: 'missing-key', message: '키 없음' }));
+
+    let given: AbortSignal | undefined;
+    const throwing = serviceWith({
+      analyze: async (_context, signal) => { given = signal; throw new Error('boom'); },
+    });
+    await expect(throwing.analyze('r2', context)).rejects.toThrow('boom');
+    throwing.cancelAll();
+    expect(given?.aborted).toBe(false); // The failed request is no longer listed as running.
+  });
 });

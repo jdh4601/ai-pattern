@@ -4,21 +4,28 @@ import { join, resolve } from 'node:path';
 
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 
-export interface RunningApp { app: ElectronApplication; page: Page; folder: string; logPath: string }
+export interface RunningApp { app: ElectronApplication; page: Page; folder: string; logPath: string; agyLogPath: string }
 
-/** Starts the built app with an empty profile and the fake Codex CLI. */
+/** Starts the built app with an empty profile and fake CLIs, so that no test uses an account. */
 export async function startApp(): Promise<RunningApp> {
   const folder = await mkdtemp(join(tmpdir(), 'ai-pattern-e2e-'));
   const logPath = join(folder, 'codex.jsonl');
+  const agyLogPath = join(folder, 'agy.jsonl');
   const { ANTHROPIC_API_KEY: _key, OPENAI_API_KEY: _openai, ...env } = process.env as Record<string, string>;
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${join(folder, 'profile')}`],
-    env: { ...env, AI_PATTERN_CODEX_PATH: resolve('e2e/support/fake-codex.mjs'), FAKE_CODEX_LOG: logPath },
+    env: {
+      ...env,
+      AI_PATTERN_CODEX_PATH: resolve('e2e/support/fake-codex.mjs'),
+      FAKE_CODEX_LOG: logPath,
+      AI_PATTERN_AGY_PATH: resolve('e2e/support/fake-agy.mjs'),
+      FAKE_AGY_LOG: agyLogPath,
+    },
   });
   const page = await app.firstWindow();
   // Menu commands reach the page only after it has rendered.
   await page.getByRole('img', { name: '패턴 도면' }).waitFor();
-  return { app, page, folder, logPath };
+  return { app, page, folder, logPath, agyLogPath };
 }
 
 /** The native dialogs cannot be clicked from a test, so their answers are replaced. */

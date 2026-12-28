@@ -139,3 +139,82 @@ test('a drag keeps the pointer, so a release outside the window is still receive
   fireEvent.pointerDown(separator(), { button: 0, clientX: 1000, pointerId: 7 });
   expect(capture).toHaveBeenCalledTimes(1);
 });
+
+test('shrinking the window below the current panel width clamps and reports the new width', () => {
+  const { props } = renderPanel();
+  fireEvent.pointerDown(separator(), { button: 0, clientX: 1000 });
+  fireEvent.pointerMove(window, { clientX: 800 });
+  fireEvent.pointerUp(window);
+  expect(props.onWidthChange).toHaveBeenLastCalledWith(640);
+
+  setWindowWidth(1100);
+  fireEvent(window, new Event('resize'));
+  expect(props.onWidthChange).toHaveBeenLastCalledWith(404);
+  expect(separator()).toHaveAttribute('aria-valuenow', '404');
+  expect(separator()).toHaveAttribute('aria-valuemax', '404');
+});
+
+test('shrinking the window does not report a width change when the panel still fits', () => {
+  const { props } = renderPanel();
+  fireEvent.pointerDown(separator(), { button: 0, clientX: 1000 });
+  fireEvent.pointerMove(window, { clientX: 1060 });
+  fireEvent.pointerUp(window);
+  expect(props.onWidthChange).toHaveBeenLastCalledWith(380);
+  const callsBeforeResize = (props.onWidthChange as jest.Mock).mock.calls.length;
+
+  setWindowWidth(1100);
+  fireEvent(window, new Event('resize'));
+  expect(props.onWidthChange).toHaveBeenCalledTimes(callsBeforeResize);
+});
+
+test('ResizeHandle ignores right-clicks, stops on pointercancel and clamps to MIN_WIDTH in very narrow windows', () => {
+  setWindowWidth(500);
+  const { props } = renderPanel();
+  expect(separator()).toHaveAttribute('aria-valuemax', '360');
+
+  fireEvent.pointerDown(separator(), { button: 2, clientX: 1000 });
+  fireEvent.pointerMove(window, { clientX: 800 });
+  expect(props.onWidthChange).not.toHaveBeenCalled();
+
+  setWindowWidth(1416);
+  fireEvent(window, new Event('resize'));
+  fireEvent.pointerDown(separator(), { button: 0, clientX: 1000 });
+  fireEvent.pointerCancel(window);
+  fireEvent.pointerMove(window, { clientX: 900 });
+  expect(props.onWidthChange).not.toHaveBeenCalled();
+});
+
+test('the history popover closes automatically when a request starts and stays closed afterward', async () => {
+  const question = { text: '카라가 처져요', attachments: [], selectionLabels: [] };
+  const history = [
+    { id: 'c1', title: '어깨 당김', updatedAt: '2026-12-27T03:00:00.000Z' },
+    { id: 'c2', title: '목둘레 조정', updatedAt: '2026-12-26T03:00:00.000Z' },
+  ];
+  const { update } = renderPanel({ history });
+  const historyButton = screen.getByRole('button', { name: '대화 기록' });
+  await userEvent.click(historyButton);
+  expect(screen.getByRole('group', { name: '대화 기록' })).toBeInTheDocument();
+
+  update({ view: { step: 'analyzing', question } });
+  expect(screen.queryByRole('group', { name: '대화 기록' })).not.toBeInTheDocument();
+  expect(historyButton).toBeDisabled();
+  expect(historyButton).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: '새 대화' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '창 접기' })).toBeEnabled();
+
+  update({ view: { step: 'compose', selected: [], related: [] } });
+  expect(screen.queryByRole('group', { name: '대화 기록' })).not.toBeInTheDocument();
+});
+
+test('history closes on an outside click and displays multiple saved conversations with dates', async () => {
+  const history = [
+    { id: 'c1', title: '어깨 당김', updatedAt: '2026-12-27T03:00:00.000Z' },
+    { id: 'c2', title: '목둘레 조정', updatedAt: '2026-12-26T03:00:00.000Z' },
+  ];
+  renderPanel({ history });
+  await userEvent.click(screen.getByRole('button', { name: '대화 기록' }));
+  expect(screen.getByRole('button', { name: /어깨 당김.*12월 27일/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /목둘레 조정.*12월 26일/ })).toBeInTheDocument();
+  await userEvent.click(document.body);
+  expect(screen.queryByRole('group', { name: '대화 기록' })).not.toBeInTheDocument();
+});

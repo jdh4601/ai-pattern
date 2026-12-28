@@ -1,0 +1,72 @@
+import { analysisReply, context, solutionRequest } from './testing';
+import { ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersForSolution, knownNumbersSource, namesOf } from './prompt';
+import { loadPatternRules } from './rules';
+
+const turn = { question: '목너비를 줄여 주세요', heading: '목너비 진단', intro: '목너비가 넓습니다.' };
+
+describe('describeQuestion', () => {
+  it('leaves out the history of a first question', () => {
+    expect(describeQuestion(context)).not.toContain('이전 대화 기록');
+    expect(describeQuestion({ ...context, history: [] })).not.toContain('이전 대화 기록');
+  });
+
+  it('tells what was applied earlier in words and with its amount', () => {
+    const history = [turn, { ...turn, appliedTitle: '목너비 줄이기 안', appliedAdjustment: { kind: 'narrow-neck', mm: 6 } as const }];
+    const text = describeQuestion({ ...context, history });
+    expect(text).toContain('"도면에 적용한 수정안": "없음"');
+    expect(text).toContain('"도면에 적용한 수정안": "목너비 줄이기 안"');
+    expect(text).toContain('목너비 줄이기(narrow-neck) 6.0mm');
+    expect(text).toContain('이미 반영되어 있다');
+  });
+
+  it('describes an earlier match of the collar without an amount', () => {
+    const history = [{ ...turn, appliedTitle: '카라 맞춤', appliedAdjustment: { kind: 'match-collar' } as const }];
+    expect(describeQuestion({ ...context, history })).toContain('카라 길이 맞춤(match-collar)"');
+  });
+});
+
+it('never shows a negative zero', () => {
+  const measurements = { ...context.measurements, neckTotal: 440, collarLength: 440.01 };
+  expect(describeQuestion({ ...context, measurements })).not.toContain('-0.0');
+});
+
+it('tells how far matching moves each end of the collar, because the reply may quote that amount', () => {
+  const text = describeQuestion({ ...context, measurements: { ...context.measurements, neckTotal: 462, collarLength: 440 } });
+  expect(text).toContain('"카라 길이 맞춤에서 카라 한쪽 끝이 움직이는 양": "11.0mm (1.1cm)"');
+});
+
+describe('describeSolutionRequest', () => {
+  it('names the chosen diagnosis', () => {
+    const [first] = analysisReply.symptoms;
+    expect(describeSolutionRequest({ ...solutionRequest, symptomId: first!.id })).toContain(`${first!.title} (${first!.id})`);
+  });
+
+  it('falls back to the id when the diagnosis is no longer listed', () => {
+    expect(describeSolutionRequest({ ...solutionRequest, symptomId: 'gone' })).toContain('사용자가 선택한 진단 항목: gone');
+  });
+});
+
+describe('known numbers', () => {
+  it('hold everything that the prompt states about the pattern', () => {
+    const named = { ...context, size: '105', pieceNames: ['FRONT-7'] };
+    for (const expected of [context.question, '123.4mm', '462.0mm']) expect(knownNumbersSource(named)).toContain(expected);
+    for (const expected of [context.styleName, '105', 'FRONT-7']) expect(namesOf(named)).toContain(expected);
+    expect(knownNumbersSource(named)).not.toContain('105');
+  });
+
+  it('hold the earlier turns with the applied amount', () => {
+    const history = [{ ...turn, intro: '10.4cm입니다.', appliedAdjustment: { kind: 'raise-front-neck', mm: 7 } as const }];
+    const known = knownNumbersSource({ ...context, history });
+    expect(known).toContain('10.4cm');
+    expect(known).toContain('7.0mm');
+  });
+
+  it('include the checked analysis for the solutions', () => {
+    const analysis = { ...analysisReply, intro: '사진의 9mm를 확인했습니다.' };
+    expect(knownNumbersForSolution({ ...solutionRequest, analysis })).toContain('9mm');
+  });
+});
+
+it('gives both tasks the same rules', () => {
+  for (const system of [ANALYSIS_SYSTEM, SOLUTION_SYSTEM]) expect(system.startsWith(loadPatternRules())).toBe(true);
+});

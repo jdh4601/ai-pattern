@@ -28,7 +28,10 @@ const opened: AppAction = { type: 'opened', documentId: 'd1', fileName: 'polo.dx
 const composed = run([opened, { type: 'select', selection: { area, edges } }, { type: 'draft-text', text: '카라가 처져요' }]);
 const sent: AppAction = { type: 'send', requestId: 'r1', conversationId: 'c1', selectionLabels: ['앞목둘레'] };
 const symptoms = run([sent, { type: 'analyzed', requestId: 'r1', analysis }], composed);
-const solutions = run([{ type: 'propose', requestId: 'r2' }, { type: 'proposed', requestId: 'r2', summary: '요약', cards }], symptoms);
+const solutions = run([
+  { type: 'propose', requestId: 'r2', symptomId: 'neck-tension' },
+  { type: 'proposed', requestId: 'r2', summary: '요약', cards, evidence: [] },
+], symptoms);
 
 describe('asking', () => {
   test('sending clears the input and selection immediately and keeps them empty on success', () => {
@@ -75,6 +78,36 @@ describe('asking', () => {
     const failed = reduce(asked, { type: 'ai-failed', requestId: 'r3', error: { code: 'rate-limited', message: '' } });
     expect(failed.step).toEqual(solutions.step);
   });
+});
+
+describe('a failed proposal', () => {
+  const proposing = reduce(symptoms, { type: 'propose', requestId: 'r2', symptomId: 'collar-gap' });
+  const fail = (code: 'rate-limited' | 'cancelled') =>
+    reduce(proposing, { type: 'ai-failed', requestId: 'r2', error: { code, message: '' } });
+
+  test('remembers which diagnosis was chosen, so that the same one is asked again', () => {
+    expect(fail('rate-limited')).toMatchObject({ step: { name: 'symptoms' }, failedSymptomId: 'collar-gap' });
+  });
+
+  test('is forgotten when it was cancelled, asked again or left behind', () => {
+    expect(fail('cancelled').failedSymptomId).toBeNull();
+    const failed = fail('rate-limited');
+    expect(reduce(failed, { type: 'propose', requestId: 'r3', symptomId: 'collar-gap' }).failedSymptomId).toBeNull();
+    expect(reduce(failed, { type: 'new-conversation' }).failedSymptomId).toBeNull();
+    expect(run([{ type: 'draft-text', text: '다른 질문' }, sent], failed).failedSymptomId).toBeNull();
+  });
+});
+
+test('the applied amount is kept with the turn for follow-up questions, and undo removes it', () => {
+  const adjustment = { kind: 'raise-front-neck', mm: 7 } as const;
+  const card = { ...cards[0]!, preview: { ...cards[0]!.preview, adjustment } };
+  const applied = run([
+    { type: 'propose', requestId: 'r2', symptomId: 'neck-tension' },
+    { type: 'proposed', requestId: 'r2', summary: '', cards: [card], evidence: [] },
+    { type: 'apply' },
+  ], symptoms);
+  expect(applied.turns).toMatchObject([{ appliedTitle: 'one 제목', appliedAdjustment: adjustment }]);
+  expect(reduce(applied, { type: 'undo' }).turns[0]).not.toHaveProperty('appliedAdjustment');
 });
 
 describe('solutions', () => {
@@ -133,4 +166,130 @@ test('opening the first file preserves any draft text and attachments already en
 test('opening another file starts over', () => {
   const next = reduce(solutions, { ...opened, documentId: 'd2' });
   expect(next).toMatchObject({ document: { id: 'd2' }, step: { name: 'compose' }, past: [], future: [] });
+});
+
+describe('undo/redo and multi-turn invariants', () => {
+  const chainSolutions = (state: AppState, stepName: string, n: number) => {
+    const baseSession = state.document!.session;
+    const nextCards = [0, 1].map((idx) => ({
+      preview: {
+        before: baseSession,
+        after: session(`${baseSession.source}->${stepName}-${idx}`),
+        adjustment: { kind: 'raise-front-neck' as const, mm: n + idx },
+      } as SolutionPreview,
+      title: `${stepName} ${idx}`,
+      guide: '안내',
+      description: ['설명'],
+      appliedSummary: '적용됨',
+      reason: null,
+    }));
+    const reqA = `ra-${n}`;
+    const reqP = `rp-${n}`;
+    return run([
+      { type: 'draft-text', text: `질문 ${n}` },
+      { type: 'send', requestId: reqA, conversationId: `c-${n}`, selectionLabels: [] },
+      { type: 'analyzed', requestId: reqA, analysis: { ...analysis, conversationTitle: `대화 ${n}`, heading: `진단 ${n}` } },
+      { type: 'propose', requestId: reqP, symptomId: 'neck-tension' },
+      { type: 'proposed', requestId: reqP, summary: `요약 ${n}`, cards: nextCards, evidence: [] },
+    ], state);
+  };
+
+  test.each([1, 2, 3])('k=%i applies followed by k undos and k redos preserves exact session, step, title, and turns', (k) => {
+    const snapshots: AppState[] = [];
+    let cur = run([opened]);
+    for (let i = 1; i <= k; i += 1) {
+      cur = chainSolutions(cur, `s${i}`, i);
+      cur = reduce(cur, { type: 'solution-index', index: i % 2 });
+      snapshots.push(cur);
+      cur = reduce(cur, { type: 'apply' });
+    }
+    const finalState = cur;
+
+    // Undo k times back to original session
+    for (let i = k - 1; i >= 0; i -= 1) {
+      cur = reduce(cur, { type: 'undo' });
+      expect(cur.document?.session).toBe(snapshots[i]!.document?.session);
+      expect(cur.step).toEqual(snapshots[i]!.step);
+      expect(cur.title).toBe(snapshots[i]!.title);
+      expect(cur.turns).toEqual(snapshots[i]!.turns);
+    }
+    expect(cur.document?.session).toBe(original);
+    expect(cur.past).toHaveLength(0);
+    expect(cur.future).toHaveLength(k);
+    // Extra undo is a no-op
+    expect(reduce(cur, { type: 'undo' })).toBe(cur);
+
+    // Redo k times back to final state
+    for (let i = 0; i < k; i += 1) {
+      cur = reduce(cur, { type: 'redo' });
+    }
+    expect(cur.document?.session).toBe(finalState.document?.session);
+    expect(cur.step).toEqual(finalState.step);
+    expect(cur.title).toBe(finalState.title);
+    expect(cur.turns).toEqual(finalState.turns);
+    expect(cur.future).toHaveLength(0);
+    expect(cur.past).toHaveLength(k);
+    // Extra redo is a no-op
+    expect(reduce(cur, { type: 'redo' })).toBe(cur);
+  });
+
+  test('slices conversation turns to the most recent 6 and guards invalid transitions', () => {
+    let cur = run([opened]);
+    for (let i = 1; i <= 8; i += 1) {
+      cur = run([
+        { type: 'draft-text', text: `질문 ${i}` },
+        { type: 'send', requestId: `r-${i}`, conversationId: 'c1', selectionLabels: [] },
+        { type: 'analyzed', requestId: `r-${i}`, analysis: { ...analysis, heading: `진단 ${i}` } },
+      ], cur);
+    }
+    expect(cur.turns.map((t) => t.question)).toEqual(['질문 3', '질문 4', '질문 5', '질문 6', '질문 7', '질문 8']);
+
+    // Guarded no-op transitions
+    const emptyDoc = initialState;
+    expect(reduce(emptyDoc, { type: 'reidentified', session: original })).toBe(emptyDoc);
+    expect(reduce(emptyDoc, { type: 'propose', requestId: 'x', symptomId: 'neck-tension' })).toBe(emptyDoc);
+    expect(reduce(emptyDoc, { type: 'solution-index', index: 1 })).toBe(emptyDoc);
+    expect(reduce(emptyDoc, { type: 'back' })).toBe(emptyDoc);
+    expect(reduce(emptyDoc, { type: 'apply' })).toBe(emptyDoc);
+
+    // Zero-card solutions step clamps index to 0 and ignores apply
+    const zeroCards = run([
+      { type: 'propose', requestId: 'z1', symptomId: 'neck-tension' },
+      { type: 'proposed', requestId: 'z1', summary: '불가', cards: [], evidence: [] },
+    ], symptoms);
+    expect(reduce(zeroCards, { type: 'solution-index', index: 5 }).step).toMatchObject({ index: 0 });
+    expect(reduce(zeroCards, { type: 'apply' })).toBe(zeroCards);
+    expect(reduce(zeroCards, { type: 'back' }).step.name).toBe('symptoms');
+
+    // Pending step blocks new-conversation and restored
+    const pending = run([sent], composed);
+    expect(reduce(pending, { type: 'new-conversation' })).toBe(pending);
+    expect(reduce(pending, { type: 'restored', conversationId: 'c2', title: 't', step: { name: 'compose' }, turns: [] })).toBe(pending);
+    // Proposed arriving during analyzing (previous !== symptoms) is ignored
+    expect(reduce(pending, { type: 'proposed', requestId: 'r1', summary: 's', cards, evidence: [] })).toBe(pending);
+
+    // Failed analyze does not overwrite a newer draft text, newer attachment, or newer selection made while waiting
+    const withNewDraft = reduce(pending, { type: 'draft-text', text: '새 입력' });
+    const failed = reduce(withNewDraft, { type: 'ai-failed', requestId: 'r1', error: { code: 'rate-limited', message: '한도' } });
+    expect(failed.draft.text).toBe('새 입력');
+
+    const withNewAttachment = reduce(pending, {
+      type: 'attached',
+      attachments: [{ id: 'new-a', name: 'new.png', kind: 'image', bytes: 5 }],
+    });
+    const failedAttach = reduce(withNewAttachment, { type: 'ai-failed', requestId: 'r1', error: { code: 'rate-limited', message: '한도' } });
+    expect(failedAttach.draft).toEqual({
+      text: '',
+      attachments: [{ id: 'new-a', name: 'new.png', kind: 'image', bytes: 5 }],
+    });
+
+    const newEdges = [{ pieceId: 'back', edgeId: 'shoulder' }];
+    const withNewSelection = reduce(pending, { type: 'select', selection: { area: null, edges: newEdges } });
+    const failedSel = reduce(withNewSelection, { type: 'ai-failed', requestId: 'r1', error: { code: 'rate-limited', message: '한도' } });
+    expect(failedSel.selection.edges).toEqual(newEdges);
+
+    // Apply ignores a card whose preview.before no longer matches the current document session
+    const reidentified = reduce(solutions, { type: 'reidentified', session: session('replaced') });
+    expect(reduce(reidentified, { type: 'apply' })).toBe(reidentified);
+  });
 });

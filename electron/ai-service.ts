@@ -34,16 +34,18 @@ export const createAiService = ({ choose, checkAttachments }: AiServiceOptions):
 
   const run = async <T>(
     requestId: string, attachmentIds: readonly string[],
-    ask: (advisor: PatternAdvisor, signal: AbortSignal) => Promise<Result<T, AiError>>,
+    ask: (advisor: PatternAdvisor, signal: AbortSignal, uniqueAttachmentIds: readonly string[]) => Promise<Result<T, AiError>>,
   ): Promise<Result<T, AiError>> => {
-    const total = checkAttachments(attachmentIds);
+    const uniqueIds = [...new Set(attachmentIds)];
+    const total = checkAttachments(uniqueIds);
     if (!total.ok) return err(aiError('attachment-unreadable', total.error.message));
     const controller = new AbortController();
+    running.get(requestId)?.abort();
     running.set(requestId, controller);
     try {
       const advisor = await choose();
       if (controller.signal.aborted) return err(aiError('cancelled'));
-      return advisor.ok ? await ask(advisor.value, controller.signal) : advisor;
+      return advisor.ok ? await ask(advisor.value, controller.signal, uniqueIds) : advisor;
     } finally {
       if (running.get(requestId) === controller) running.delete(requestId);
     }
@@ -51,9 +53,11 @@ export const createAiService = ({ choose, checkAttachments }: AiServiceOptions):
 
   return {
     analyze: (requestId, context) =>
-      run(requestId, context.attachmentIds, (advisor, signal) => advisor.analyze(context, signal)),
+      run(requestId, context.attachmentIds, (advisor, signal, attachmentIds) =>
+        advisor.analyze({ ...context, attachmentIds }, signal)),
     propose: (requestId, request) =>
-      run(requestId, request.attachmentIds, (advisor, signal) => advisor.propose(request, signal)),
+      run(requestId, request.attachmentIds, (advisor, signal, attachmentIds) =>
+        advisor.propose({ ...request, attachmentIds }, signal)),
     cancel: (requestId) => running.get(requestId)?.abort(),
     cancelAll: () => running.forEach((controller) => controller.abort()),
   };

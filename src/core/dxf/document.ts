@@ -131,6 +131,12 @@ export function parseDxf(text: string): Result<DxfDocument, PatternError> {
 
 export const serializeDxf = (doc: DxfDocument) => doc.lines.join('');
 
+const MAX_MANTISSA = 1e6;
+const withOwnExponent = (value: number, letter: string): string => {
+  const [mantissa, power = ''] = value.toExponential(9).split('e');
+  return `${mantissa}${letter}${power.replace(/^([+-])(\d)$/, '$10$2')}`;
+};
+
 function replaceNumber(line: string, value: number, precision: number) {
   return line.replace(/\S+/, token => {
     if (Math.abs(Number(token) - value) < 1e-9) return token;
@@ -138,9 +144,12 @@ function replaceNumber(line: string, value: number, precision: number) {
     const power = Number(exponent.slice(1));
     const decimals = base!.split('.')[1]?.length ?? 0;
     const n = value / 10 ** power;
+    // CAD writes values near zero as 1.2E-22. Such an exponent does not fit the coordinate after a move.
+    if (exponent !== '' && Math.abs(n) >= MAX_MANTISSA) return withOwnExponent(value, exponent[0]!);
     const digits = Math.max(decimals, precision, precision + power);
-    const result = n.toFixed(Math.min(100, digits));
-    const sign = base!.startsWith('+') && n >= 0 ? '+' : '';
+    const formatted = n.toFixed(Math.min(100, digits));
+    const result = /^-0(?:\.0+)?$/.test(formatted) ? formatted.slice(1) : formatted;
+    const sign = base!.startsWith('+') && !result.startsWith('-') ? '+' : '';
     return sign + result + exponent;
   });
 }

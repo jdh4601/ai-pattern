@@ -1,0 +1,89 @@
+import type { AiError, SymptomId } from '../../shared/ai';
+import type { DesktopApi } from '../../shared/desktop';
+import type { PatternEngine } from '../../shared/pattern';
+import { err, type Result } from '../../shared/result';
+import { describeSelection, toPatternContext } from '../selection';
+import { toSolutionCards } from '../solutions';
+import { isPending } from '../state';
+import { checkMeasurements } from './useFiles';
+import type { Screen } from './useScreen';
+
+const CONNECTION_FAILED: AiError = { code: 'connection-failed', message: '연결 실패. 잠시 후 다시 보내 주세요.' };
+const NO_SOLUTION: AiError = { code: 'invalid-response', message: '이 패턴에 적용할 수 있는 해결안을 만들지 못했습니다. 질문을 바꿔 다시 보내 주세요.' };
+
+/** A rejected bridge call must never leave the screen waiting. */
+async function callAi<T>(call: () => Promise<Result<T, AiError>>): Promise<Result<T, AiError>> {
+  try {
+    return await call();
+  } catch (error) {
+    console.error('AI request failed before reaching the main process', error);
+    return err(CONNECTION_FAILED);
+  }
+}
+
+export async function stopRequest(desktop: DesktopApi, requestId: string): Promise<void> {
+  try {
+    await desktop.cancelAi(requestId);
+  } catch (error) {
+    // The screen already moved on, and a late answer is ignored by its id.
+    console.error('The AI request could not be cancelled', error);
+  }
+}
+
+export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen: Screen) {
+  const { dispatch, latestState, showNotice } = screen;
+
+  const send = async () => {
+    const { document, draft, step, selection: { edges }, turns } = latestState();
+    if (!draft.text.trim() || isPending(step)) return;
+    if (!document) { showNotice('먼저 DXF 패턴을 열어 주세요.'); return; }
+    const { session } = document;
+    if (!session.measurements.ok) { checkMeasurements(screen, session); return; }
+    const requestId = crypto.randomUUID();
+    const { labels } = describeSelection(session, edges);
+    showNotice(null);
+    dispatch({ type: 'send', requestId, conversationId: crypto.randomUUID(), selectionLabels: labels });
+    const question = { text: draft.text.trim(), attachments: draft.attachments, selectionLabels: labels };
+    const context = toPatternContext(session, session.measurements.value, question, edges, turns);
+    const result = await callAi(() => desktop.analyze(requestId, context));
+    dispatch(result.ok ? { type: 'analyzed', requestId, analysis: result.value } : { type: 'ai-failed', requestId, error: result.error });
+  };
+
+  const chooseSymptom = async (symptomId: SymptomId) => {
+    const { document, step, turns } = latestState();
+    if (!document?.session.measurements.ok || step.name !== 'symptoms') return;
+    const { question, analysis } = step;
+    if (!analysis.symptoms.find(({ id }) => id === symptomId)?.canModify) return;
+    if (question.lostAttachments.length > 0) {
+      showNotice(`이 대화에 첨부했던 파일(${question.lostAttachments.join(', ')})을 다시 넣고 질문을 다시 보내 주세요.`);
+      return;
+    }
+    const { session } = document;
+    const requestId = crypto.randomUUID();
+    // The last turn is the question itself.
+    const context = toPatternContext(session, document.session.measurements.value, question, question.edges, turns.slice(0, -1));
+    showNotice(null);
+    dispatch({ type: 'propose', requestId, symptomId });
+    const result = await callAi(() => desktop.propose(requestId, { ...context, symptomId, analysis }));
+    if (!result.ok) { dispatch({ type: 'ai-failed', requestId, error: result.error }); return; }
+    const now = latestState().step;
+    if (now.name !== 'proposing' || now.requestId !== requestId) return;
+    const { summary, evidence, proposals } = result.value;
+    const { cards, rejected } = toSolutionCards(engine, session, result.value);
+    if (proposals.length > 0 && cards.length === 0) {
+      dispatch({ type: 'ai-failed', requestId, error: NO_SOLUTION });
+      return;
+    }
+    dispatch({ type: 'proposed', requestId, summary, cards, evidence });
+    if (rejected > 0) showNotice(`도형이 성립하지 않는 해결안 ${rejected}개를 제외했습니다.`);
+  };
+
+  const cancel = async () => {
+    const { step } = latestState();
+    if (!isPending(step)) return;
+    dispatch({ type: 'ai-failed', requestId: step.requestId, error: { code: 'cancelled', message: '' } });
+    await stopRequest(desktop, step.requestId);
+  };
+
+  return { send, chooseSymptom, cancel };
+}

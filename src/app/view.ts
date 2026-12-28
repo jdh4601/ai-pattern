@@ -2,7 +2,7 @@ import type { PanelView } from '../shared/ui';
 import { describeSelection } from './selection';
 import type { AppState } from './state';
 
-export function toPanelView({ document, step, selection }: AppState): PanelView {
+export function toPanelView({ document, step, selection, failedSymptomId }: AppState): PanelView {
   switch (step.name) {
     case 'compose': {
       const { selected, related } = document
@@ -11,12 +11,29 @@ export function toPanelView({ document, step, selection }: AppState): PanelView 
     }
     case 'analyzing':
     case 'proposing': return { step: step.name, question: step.question };
-    case 'symptoms': return { step: 'symptoms', question: step.question, analysis: step.analysis };
-    case 'solutions': return { step: 'solutions', question: step.question, summary: step.summary, cards: step.cards, index: step.index };
+    case 'symptoms': return { step: 'symptoms', question: step.question, analysis: step.analysis, failedSymptomId };
+    case 'solutions': {
+      const { question, summary, cards, index, evidence } = step;
+      return { step: 'solutions', question, summary, cards, index, evidence };
+    }
     case 'applied': {
       const card = step.from.cards[step.from.index];
       if (!card) throw new Error('An applied step always refers to one of its own cards');
       return { step: 'applied', card };
     }
+  }
+}
+
+/** null leaves the hint of the current tool in place. */
+export function statusMessage({ document, step }: AppState): string | null {
+  if (!document) return '파일 > DXF 가져오기(⌘O)로 패턴을 열 수 있습니다';
+  switch (step.name) {
+    case 'symptoms':
+      return step.analysis.symptoms.some(({ canModify }) => canModify)
+        ? '오른쪽에서 도면에 반영할 진단을 고르세요' : '오른쪽에서 진단과 확인할 점을 살펴보세요';
+    case 'solutions':
+      return step.cards.length > 0 ? '주황색 선이 바뀐 모양입니다' : '오른쪽에서 수정안이 없는 이유를 확인하세요';
+    case 'applied': return '변경한 패턴이 적용되었습니다';
+    default: return null;
   }
 }

@@ -42,7 +42,7 @@ function symptomsView(options: Options = {}): PanelView {
     symptoms: options.symptoms ?? defaultSymptoms,
     evidence: options.evidence ?? [],
   };
-  return { step: 'symptoms', question: { ...question, attachments: options.attachments ?? question.attachments }, analysis };
+  return { step: 'symptoms', question: { ...question, attachments: options.attachments ?? question.attachments }, analysis, failedSymptomId: null };
 }
 
 const list = () => screen.getByRole('list', { name: '진단 항목' });
@@ -75,17 +75,81 @@ test('modifiable diagnosis cards have an arrow and call onChooseSymptom with the
   expect(props.onChooseSymptom).toHaveBeenCalledWith('neck-collar-mismatch');
 });
 
-test('non-modifiable diagnosis cards expand in place with checkPoint and unsupported-edit notice', async () => {
+test('non-modifiable diagnosis cards indicate auto-edit is unsupported even before expanding', async () => {
   const { props } = renderPanel({ view: symptomsView() });
+  const modifiable = screen.getByRole('button', { name: /목둘레와 카라 달림선 길이 불일치/ });
   const card = screen.getByRole('button', { name: /어깨선 길이 과다/ });
+  expect(modifiable).toHaveTextContent('확인할 점: 목둘레 전체와 카라 달림선 길이를 비교해 보세요.');
+  expect(modifiable).not.toHaveTextContent('자동 수정 미지원');
+  expect(card).toHaveTextContent('자동 수정 미지원');
   expect(card).toHaveAttribute('aria-expanded', 'false');
+  expect(card).not.toHaveAttribute('aria-controls');
+  expect(screen.queryByText('목점을 유지한 채 어깨 끝점 위치를 점검해 보세요.')).not.toBeInTheDocument();
+
   await userEvent.click(card);
   expect(card).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByText('목점을 유지한 채 어깨 끝점 위치를 점검해 보세요.')).toBeInTheDocument();
+  const controlsId = card.getAttribute('aria-controls');
+  expect(controlsId).toBeTruthy();
+  expect(document.getElementById(controlsId!)).toHaveTextContent('목점을 유지한 채 어깨 끝점 위치를 점검해 보세요.');
   expect(screen.getByText('현재 버전에서는 이 항목의 도면 자동 수정을 지원하지 않습니다.')).toBeInTheDocument();
   expect(props.onChooseSymptom).not.toHaveBeenCalled();
   await userEvent.click(card);
   expect(card).toHaveAttribute('aria-expanded', 'false');
+  expect(card).not.toHaveAttribute('aria-controls');
+});
+
+test('when every diagnosis is non-modifiable there are no action arrows and cards expand independently', async () => {
+  const readonlyItems: readonly DiagnosedSymptom[] = [
+    { id: 'armhole-depth', title: '암홀 깊이 부족', summary: '암홀이 얕습니다.', checkPoint: '암홀 깊이 점검', canModify: false },
+    { id: 'sleeve-cap', title: '소매산 여유 과다', summary: '이세가 큽니다.', checkPoint: '소매산 높이 점검', canModify: false },
+  ];
+  const { props } = renderPanel({ view: symptomsView({ symptoms: readonlyItems }) });
+  expect(screen.queryByText('›', { selector: 'li span' })).not.toBeInTheDocument();
+  const first = screen.getByRole('button', { name: /암홀 깊이 부족/ });
+  const second = screen.getByRole('button', { name: /소매산 여유 과다/ });
+  await userEvent.click(first);
+  expect(first).toHaveAttribute('aria-expanded', 'true');
+  expect(second).toHaveAttribute('aria-expanded', 'false');
+  await userEvent.click(second);
+  expect(first).toHaveAttribute('aria-expanded', 'true');
+  expect(second).toHaveAttribute('aria-expanded', 'true');
+  expect(props.onChooseSymptom).not.toHaveBeenCalled();
+});
+
+test('renders up to five dynamic diagnoses in order and dispatches each modifiable id', async () => {
+  const five: readonly DiagnosedSymptom[] = [
+    { id: 'd1', title: '진단 1', summary: '요약 1', checkPoint: '점검 1', canModify: true },
+    { id: 'd2', title: '진단 2', summary: '요약 2', checkPoint: '점검 2', canModify: false },
+    { id: 'd3', title: '진단 3', summary: '요약 3', checkPoint: '점검 3', canModify: true },
+    { id: 'd4', title: '진단 4', summary: '요약 4', checkPoint: '점검 4', canModify: false },
+    { id: 'd5', title: '진단 5', summary: '요약 5', checkPoint: '점검 5', canModify: true },
+  ];
+  const { props } = renderPanel({ view: symptomsView({ symptoms: five }) });
+  const items = within(list()).getAllByRole('listitem');
+  expect(items.map((item) => item.querySelector('strong')?.textContent)).toEqual(['진단 1', '진단 2', '진단 3', '진단 4', '진단 5']);
+  await userEvent.click(screen.getByRole('button', { name: /진단 5/ }));
+  expect(props.onChooseSymptom).toHaveBeenCalledWith('d5');
+});
+
+test('QuestionBubble omits attachment list and selection badge when neither is present', () => {
+  renderPanel({
+    view: {
+      step: 'symptoms',
+      question: { text: '단순 질문입니다.', attachments: [], selectionLabels: [] },
+      analysis: {
+        conversationTitle: '상담',
+        heading: '진단',
+        intro: '안내',
+        symptoms: defaultSymptoms,
+        evidence: [],
+      },
+      failedSymptomId: null,
+    },
+  });
+  const bubble = screen.getByRole('article', { name: '내 질문' });
+  expect(bubble).toHaveTextContent('단순 질문입니다.');
+  expect(within(bubble).queryByRole('list')).not.toBeInTheDocument();
+  expect(bubble).not.toHaveTextContent('선택 영역');
 });
 
 const summary = () => screen.queryByText('첨부에서 AI가 읽은 내용');

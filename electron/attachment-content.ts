@@ -28,11 +28,12 @@ export const kindOf = (fileName: string): AttachmentKind | null => {
  * https://platform.claude.com/docs/en/build-with-claude/vision#request-limits
  */
 export const REQUEST_LIMIT = 90_000_000;
+export const DXF_LIMIT = 50_000_000;
 const LIMITS: Readonly<Record<AttachmentKind, { bytes: number; message: string }>> = {
   image: { bytes: 7_500_000, message: '이미지는 7.5MB까지 보낼 수 있습니다.' },
   pdf: { bytes: REQUEST_LIMIT, message: 'PDF는 90MB까지 보낼 수 있습니다.' },
   text: { bytes: 2_000_000, message: '텍스트 파일은 2MB까지 보낼 수 있습니다.' },
-  dxf: { bytes: 50_000_000, message: 'DXF는 50MB까지 첨부할 수 있습니다.' },
+  dxf: { bytes: DXF_LIMIT, message: 'DXF는 50MB까지 첨부할 수 있습니다.' },
 };
 const MAX_IMAGE_EDGE = 8000;
 

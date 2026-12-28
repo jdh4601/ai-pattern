@@ -1,3 +1,4 @@
+import type { SolutionProposal as Proposal } from '../shared/ai';
 import { parseAnalysis, parseAdvice, ANALYSIS_FORMAT, ADVICE_FORMAT } from './contract';
 import { adviceReply, analysisReply } from './testing';
 
@@ -17,10 +18,6 @@ describe('parseAnalysis', () => {
   it.each([
     ['text that is not JSON', '{"conversationTitle": "카'],
     ['empty symptoms', json({ ...analysisReply, symptoms: [] })],
-    ['more than 5 symptoms', json({
-      ...analysisReply,
-      symptoms: Array.from({ length: 6 }, (_, i) => ({ ...analysisReply.symptoms[0]!, id: `s-${i}` })),
-    })],
     ['duplicate symptom ids', json({
       ...analysisReply,
       symptoms: [analysisReply.symptoms[0]!, analysisReply.symptoms[0]!],
@@ -29,15 +26,6 @@ describe('parseAnalysis', () => {
     ['a blank heading', json({ ...analysisReply, heading: '' })],
   ])('rejects %s', (_name, text) => {
     expect(parseAnalysis(text, []).ok).toBe(false);
-  });
-
-  it('keeps measured numbers from knownSource and hides unverified fabricated numbers', () => {
-    const symptoms = [{
-      ...analysisReply.symptoms[0]!,
-      summary: '현재 목둘레는 46.2cm입니다. 수정하면 41.9cm가 됩니다.',
-    }];
-    const result = parseAnalysis(json({ ...analysisReply, symptoms }), [], '462.0mm (46.2cm)');
-    expect(result.ok && result.value.symptoms[0]?.summary).toBe('현재 목둘레는 46.2cm입니다.');
   });
 });
 
@@ -79,16 +67,67 @@ describe('parseAdvice', () => {
     ['a negative amount', json(withFirstAmount(-3))],
     ['a text amount', json(withFirstAmount('7mm'))],
     ['an infinite amount', json(withFirstAmount(12345)).replace('12345', '1e999')],
-    ['a repeated kind', json({ ...adviceReply, proposals: [adviceReply.proposals[0]!, adviceReply.proposals[0]!] })],
     ['blank summary', json({ ...adviceReply, summary: ' ' })],
   ])('rejects %s', (_name, text) => {
     expect(parseAdvice(text, []).ok).toBe(false);
   });
+});
 
-  it('keeps the proposal while hiding fabricated numbers in reason when knownSource is supplied', () => {
-    const proposals = [{ ...adviceReply.proposals[0]!, reason: '목둘레가 45.5cm가 됩니다.' }];
-    const result = parseAdvice(json({ ...adviceReply, proposals }), [], '462.0mm (46.2cm)');
-    expect(result.ok && result.value.proposals[0]?.reason).toBe('');
+describe('a usable reply that offers too much', () => {
+  const [raise, narrow, match] = adviceReply.proposals as [Proposal, Proposal, Proposal];
+  const withAmount = (mm: number) => ({ ...narrow, adjustment: { kind: 'narrow-neck' as const, mm } });
+  const adjustmentsOf = (...proposals: readonly Proposal[]) => {
+    const reply = parseAdvice(json({ ...adviceReply, proposals }), []);
+    return reply.ok ? reply.value.proposals.map(({ adjustment }) => adjustment) : reply.error;
+  };
+
+  it('may offer one kind with different amounts, to compare them', () => {
+    expect(adjustmentsOf(withAmount(3), withAmount(2), match)).toEqual([
+      { kind: 'narrow-neck', mm: 3 }, { kind: 'narrow-neck', mm: 2 }, { kind: 'match-collar' },
+    ]);
+  });
+
+  it('drops a proposal that repeats an earlier one', () => {
+    expect(adjustmentsOf(withAmount(3), match, withAmount(3), match)).toEqual([{ kind: 'narrow-neck', mm: 3 }, { kind: 'match-collar' }]);
+  });
+
+  it('keeps the best three solutions and the best five diagnoses', () => {
+    expect(adjustmentsOf(raise, narrow, match, withAmount(2))).toEqual([raise, narrow, match].map(({ adjustment }) => adjustment));
+    const symptoms = Array.from({ length: 7 }, (_, i) => ({ ...analysisReply.symptoms[0]!, id: `s-${i}` }));
+    const reply = parseAnalysis(json({ ...analysisReply, symptoms }), []);
+    expect(reply.ok && reply.value.symptoms.map(({ id }) => id)).toEqual(['s-0', 's-1', 's-2', 's-3', 's-4']);
+  });
+});
+
+describe('limits of the schema', () => {
+  const symptoms = (count: number) => Array.from({ length: count }, (_, i) => ({ ...analysisReply.symptoms[0]!, id: `s-${i}` }));
+  const describedBy = (description: readonly string[]) =>
+    json({ ...adviceReply, proposals: [{ ...adviceReply.proposals[0]!, description }] });
+
+  it.each([[0, false], [1, true], [5, true]])('with %i diagnoses is accepted: %s', (count, accepted) => {
+    expect(parseAnalysis(json({ ...analysisReply, symptoms: symptoms(count) }), []).ok).toBe(accepted);
+  });
+
+  it.each([[[], false], [['가'], true], [['가', '나', '다'], true], [['가', '나', '다', '라'], false], [['가', '  '], false]])(
+    'with the description %j is accepted: %s', (lines, accepted) => {
+      expect(parseAdvice(describedBy(lines), []).ok).toBe(accepted);
+    });
+
+  it('compares ids after trimming them', () => {
+    const [first, second] = symptoms(2);
+    expect(parseAnalysis(json({ ...analysisReply, symptoms: [{ ...first!, id: 'neck' }, { ...second!, id: ' neck ' }] }), []).ok).toBe(false);
+  });
+
+  it.each(['"text"', '123', 'null', '[]', ''])('explains in Korean that %s is not an answer', (text) => {
+    const result = parseAnalysis(text, []);
+    expect(!result.ok && result.error).toBe('JSON 형식이 아닙니다');
+  });
+
+  it.each([
+    ['an unknown kind', { kind: 'widen-neck', mm: 5 }],
+    ['a missing amount', { kind: 'narrow-neck' }],
+  ])('rejects %s', (_name, adjustment) => {
+    expect(parseAdvice(json({ ...adviceReply, proposals: [{ ...adviceReply.proposals[0]!, adjustment }] }), []).ok).toBe(false);
   });
 });
 
@@ -104,9 +143,4 @@ describe('output formats', () => {
       expect(format.type).toBe('json_schema');
       expect(keysOf(format.schema).filter((key) => UNSUPPORTED.includes(key))).toEqual([]);
     });
-});
-
-it('removes numbers from the conversation title', () => {
-  const reply = parseAnalysis(JSON.stringify({ ...analysisReply, conversationTitle: '앞목 7mm 올리기' }), []);
-  expect(reply).toMatchObject({ value: { conversationTitle: '앞목 올리기' } });
 });

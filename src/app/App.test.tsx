@@ -1,11 +1,14 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
+import { patternEngine } from '../core';
 import { garment } from '../core/sample';
 import type { DesktopApi, MenuCommand } from '../shared/desktop';
-import { ok } from '../shared/result';
+import { err, ok } from '../shared/result';
 import { App } from './App';
+
+const actualOpen = patternEngine.open;
 
 function createDesktop() {
   let onMenu: (command: MenuCommand) => void = () => undefined;
@@ -46,4 +49,106 @@ test('starts on an empty grid without a floating open button and opens DXF via t
 
   await triggerMenu('open');
   expect(await screen.findByText('Demo')).toBeInTheDocument();
+});
+
+test('a file that asks for its units and then for a size opens with both choices', async () => {
+  // jsdom has no modal dialogs.
+  HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
+  const { desktop, triggerMenu } = createDesktop();
+  const text = garment();
+  const open = jest.spyOn(patternEngine, 'open').mockImplementation((_source, options) => {
+    if (!options?.units) return err({ code: 'unknown-units', message: '단위를 알려 주세요.' });
+    if (!options.size) return err({ code: 'size-required', message: '사이즈를 골라 주세요.', sizes: ['S', 'M'] });
+    return actualOpen(text);
+  });
+  render(<App desktop={desktop} />);
+  await triggerMenu('open');
+  fireEvent.change(screen.getByRole('combobox', { name: '길이 단위' }), { target: { value: 'inch' } });
+  fireEvent.click(screen.getByRole('button', { name: '열기' }));
+  expect(screen.getByRole('combobox', { name: '사이즈' })).toHaveValue('S');
+  fireEvent.click(screen.getByRole('button', { name: '열기' }));
+  expect(open).toHaveBeenLastCalledWith(text, { units: 'inch', size: 'S' });
+  expect(await screen.findByText('Demo')).toBeInTheDocument();
+  open.mockRestore();
+});
+
+test('renders settings, pieces/edges, export (ASTM header vs style name), and exported dialogs', async () => {
+  const { desktop, triggerMenu } = createDesktop();
+  const astmText = garment().replace('Style Name: Demo', 'Style Name: ASTM_Style\r\n0\r\nTEXT\r\n1\r\nASTM/D6673');
+  desktop.openDxf.mockResolvedValueOnce(ok({ documentId: 'd-astm', fileName: 'astm.dxf', text: astmText }));
+  desktop.analyze.mockResolvedValueOnce(ok({
+    conversationTitle: '진단',
+    heading: '목둘레 진단',
+    intro: '목둘레 확인',
+    symptoms: [{ id: 's1', title: '목둘레 당김', summary: '당김', checkPoint: '확인', canModify: true }],
+    evidence: [],
+  }));
+  desktop.propose.mockResolvedValueOnce(ok({
+    summary: '요약',
+    evidence: [],
+    proposals: [{
+      adjustment: { kind: 'match-collar' },
+      title: '카라 맞춤',
+      guide: '카라만 조정',
+      description: ['카라 길이를 맞춥니다.'],
+      appliedSummary: '적용했습니다.',
+      reason: '',
+    }],
+  }));
+
+  render(<App desktop={desktop} />);
+
+  // Settings dialog save + close
+  await triggerMenu('settings');
+  const keyInput = await screen.findByLabelText('API 키');
+  fireEvent.change(keyInput, { target: { value: 'sk-ant-api03-12345678901234567890' } });
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await act(async () => undefined);
+  expect(desktop.setApiKey).toHaveBeenCalledWith('sk-ant-api03-12345678901234567890');
+
+  // Open ASTM/D6673 file, ask, choose symptom, apply, export -> ExportDialog (format ASTM) -> ExportDoneDialog
+  await triggerMenu('open');
+  expect(await screen.findByText('ASTM_Style')).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox', { name: '질문' }), { target: { value: '카라가 울어요' } });
+  fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+  fireEvent.click(await screen.findByRole('button', { name: /목둘레 당김/ }));
+  fireEvent.click(await screen.findByRole('button', { name: '적용하기' }));
+  await triggerMenu('export');
+  const exportDlg = await screen.findByRole('dialog', { name: '새 버전을 DXF로 내보내기' });
+  expect(exportDlg).toHaveTextContent('형식ASTM');
+  fireEvent.click(screen.getByRole('button', { name: '내보내기' }));
+  expect(await screen.findByRole('dialog', { name: 'DXF로 내보냈습니다' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '완료' }));
+
+  // Open file with missing folds (edges-unidentified) -> PieceDialog renders edge selectors
+  desktop.openDxf.mockResolvedValueOnce(ok({ documentId: 'd-nofold', fileName: 'nofold.dxf', text: garment(false) }));
+  await triggerMenu('open');
+  const pieceDlg = await screen.findByRole('dialog', { name: '조각 지정' });
+  expect(pieceDlg).toHaveTextContent('1번 선');
+  fireEvent.click(screen.getByRole('button', { name: '취소' }));
+});
+
+test('treats a file named ASTM without an ASTM/D header as plain DXF format in ExportDialog', async () => {
+  const { desktop, triggerMenu } = createDesktop();
+  const nonAstm = garment().replace('Style Name: Demo', 'Style Name: ASTM_SHIRT');
+  desktop.openDxf.mockResolvedValueOnce(ok({ documentId: 'd-plain', fileName: 'plain.dxf', text: nonAstm }));
+  desktop.analyze.mockResolvedValueOnce(ok({
+    conversationTitle: '진단', heading: '진단', intro: '요약',
+    symptoms: [{ id: 's1', title: '당김', summary: '당김', checkPoint: '확인', canModify: true }], evidence: [],
+  }));
+  desktop.propose.mockResolvedValueOnce(ok({
+    summary: '요약', evidence: [],
+    proposals: [{
+      adjustment: { kind: 'match-collar' }, title: '맞춤', guide: '안내',
+      description: ['설명'], appliedSummary: '완료', reason: '',
+    }],
+  }));
+  render(<App desktop={desktop} />);
+  await triggerMenu('open');
+  fireEvent.change(screen.getByRole('textbox', { name: '질문' }), { target: { value: '질문' } });
+  fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+  fireEvent.click(await screen.findByRole('button', { name: /당김/ }));
+  fireEvent.click(await screen.findByRole('button', { name: '적용하기' }));
+  await triggerMenu('export');
+  expect(await screen.findByRole('dialog', { name: '새 버전을 DXF로 내보내기' })).toHaveTextContent('원본과 같은 DXF');
 });

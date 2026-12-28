@@ -90,3 +90,50 @@ test.each(['LOGO_DECO', 'DISCO', 'VELCRO'])('does not misidentify %s as collar w
     [part, null],
   ]);
 });
+
+test('matches Korean, bodice, alphanumeric, self-fabric, and lowercase names while excluding secondary parts', () => {
+  const cases: readonly [string, string, string][] = [
+    ['앞몸판', '뒤몸판', '에리'],
+    ['FRONT_BODICE', 'BACK-BODY', '3CCO'],
+    ['1AFR', '2BBK', 'collar_self_2'],
+    ['body_fr', 'body_bk', 'body_co'],
+  ];
+  for (const [fr, bk, co] of cases) {
+    const doc = unwrap(parseDxf(dxf([fr, bk, co].flatMap((n) => block(n, 'M', shape)))));
+    expect(unwrap(readPattern(doc)).pieces.map((p) => p.role)).toEqual(['front', 'back', 'collar']);
+  }
+
+  const secondary = [
+    'FRONT_PLACKET', 'BACK_YOKE', 'COLLAR_FACING', 'FRONT_CUFF', 'BACK_TAB', 'FRONT_HOOD', 'COLLAR_STAND',
+  ];
+  const doc = unwrap(parseDxf(dxf(secondary.flatMap((n) => block(n, 'M', shape)))));
+  expect(unwrap(readPattern(doc)).pieces.map((p) => p.role)).toEqual(secondary.map(() => null));
+});
+
+test('marks duplicate back or collar candidates as null for user confirmation', () => {
+  for (const pair of [['A BK', 'B BK'], ['A CO', 'B CO']] as const) {
+    const doc = unwrap(parseDxf(dxf(pair.flatMap((n) => block(n, 'M', shape)))));
+    expect(unwrap(readPattern(doc)).pieces.map((p) => p.role)).toEqual([null, null]);
+  }
+});
+
+test('accepts MM and INCH unit labels in addition to METRIC and ENGLISH', () => {
+  expect(unwrap(readPattern(unwrap(parseDxf(dxf(block('P', 'M', shape), 'M', 'MM'))))).units).toBe('mm');
+  expect(unwrap(readPattern(unwrap(parseDxf(dxf(block('P', 'M', shape), 'M', 'INCH'))))).units).toBe('inch');
+});
+
+test('rejects duplicate block ids for core pieces, skips them for accessories, and rejects when no piece has a valid outline', () => {
+  const dupCore = dxf([...block('Body FR', 'M', shape), ...block('Body FR', 'M', shape)]);
+  expect(readPattern(unwrap(parseDxf(dupCore)), { pieceRoles: { 'Body FR_M': 'front' } }))
+    .toMatchObject({ ok: false, error: { code: 'invalid-geometry' } });
+
+  const dupOther = dxf([
+    ...block('Body FR', 'M', shape), ...block('Body BK', 'M', shape), ...block('Band CO', 'M', shape),
+    ...block('Pocket', 'M', shape), ...block('Pocket', 'M', shape),
+  ]);
+  const pattern = unwrap(readPattern(unwrap(parseDxf(dupOther))));
+  expect(pattern.pieces.map((p) => p.name)).toEqual(['Body FR', 'Body BK', 'Band CO']);
+
+  const allBroken = dxf(block('Only', 'M', poly(1, [[0, 0], [5, 0]], false)));
+  expect(readPattern(unwrap(parseDxf(allBroken)))).toMatchObject({ ok: false, error: { code: 'invalid-geometry' } });
+});

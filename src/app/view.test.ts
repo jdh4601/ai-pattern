@@ -1,0 +1,52 @@
+import type { SymptomAnalysis } from '../shared/ai';
+import type { SolutionCard } from '../shared/ui';
+import { initialState, type AppState } from './state';
+import { statusMessage, toPanelView } from './view';
+
+const question = { text: '질문', attachments: [], selectionLabels: [], edges: [], lostAttachments: [] };
+const analysisWith = (canModify: boolean) =>
+  ({ symptoms: [{ id: 'a', canModify: false }, { id: 'b', canModify }] }) as unknown as SymptomAnalysis;
+const analysis = analysisWith(true);
+const card = { title: '안' } as SolutionCard;
+const solutions = { name: 'solutions' as const, question, analysis, summary: '요약', cards: [card], index: 0, evidence: [{ attachmentId: 'a', note: '근거' }] };
+const document = { id: 'd', fileName: 'a.dxf' } as unknown as AppState['document'];
+const at = (step: AppState['step'], rest: Partial<AppState> = {}): AppState => ({ ...initialState, document, step, ...rest });
+
+describe('toPanelView', () => {
+  test('without a pattern there are no measurements', () => {
+    expect(toPanelView(initialState)).toEqual({ step: 'compose', selected: [], related: [] });
+  });
+
+  test('symptoms carry the diagnosis that failed', () => {
+    expect(toPanelView(at({ name: 'symptoms', question, analysis }, { failedSymptomId: 'b' }))).toMatchObject({ step: 'symptoms', failedSymptomId: 'b' });
+  });
+
+  test('solutions carry the evidence, also when there is no card', () => {
+    expect(toPanelView(at({ ...solutions, cards: [] }))).toMatchObject({ step: 'solutions', cards: [], evidence: solutions.evidence });
+  });
+
+  test('an applied step shows its own card and never a missing one', () => {
+    expect(toPanelView(at({ name: 'applied', from: solutions }))).toEqual({ step: 'applied', card });
+    expect(() => toPanelView(at({ name: 'applied', from: { ...solutions, index: 3 } }))).toThrow('own cards');
+  });
+});
+
+describe('statusMessage', () => {
+  test('explains how to begin', () => {
+    expect(statusMessage(initialState)).toContain('DXF 가져오기');
+  });
+
+  test('asks for a choice only when there is something to choose', () => {
+    expect(statusMessage(at({ name: 'symptoms', question, analysis }))).toContain('고르세요');
+    expect(statusMessage(at({ name: 'symptoms', question, analysis: analysisWith(false) }))).not.toContain('고르세요');
+  });
+
+  test('describes the drawing only when a solution is drawn', () => {
+    expect(statusMessage(at(solutions))).toContain('바뀐 모양');
+    expect(statusMessage(at({ ...solutions, cards: [] }))).not.toContain('바뀐 모양');
+  });
+
+  test('leaves the hint of the tool while composing', () => {
+    expect(statusMessage(at({ name: 'compose' }))).toBeNull();
+  });
+});
