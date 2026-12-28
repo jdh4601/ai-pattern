@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { PatternEngine, PatternSession, Point, SnapMode } from '../shared/pattern';
 import type { PatternSelection } from '../shared/ui';
 import { snapModeForKey } from './measure-tools';
@@ -31,12 +31,24 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
 }
 
+function isButtonElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.tagName === 'BUTTON' || target.getAttribute('role') === 'button';
+}
+
 function isComposingEvent(e: KeyboardEvent): boolean {
   return e.isComposing || e.keyCode === 229;
 }
 
 function hasOpenDialog(): boolean {
   return document.querySelector('[role="dialog"]') !== null;
+}
+
+function isInsideMenuOrDialog(target: EventTarget | null): boolean {
+  if (target instanceof Element && target.closest('[role="dialog"], [role="menu"]')) {
+    return true;
+  }
+  return document.querySelector('[role="dialog"], [role="menu"]') !== null;
 }
 
 function isBlockedEscapeContext(e: KeyboardEvent): boolean {
@@ -48,10 +60,21 @@ function isBlockedEscapeContext(e: KeyboardEvent): boolean {
   ) {
     return true;
   }
-  if (e.target instanceof Element && e.target.closest('[role="dialog"], [role="menu"]')) {
+  return isInsideMenuOrDialog(e.target);
+}
+
+function isBlockedSpaceContext(e: KeyboardEvent, pointerOverCanvas: boolean): boolean {
+  if (
+    e.defaultPrevented ||
+    isComposingEvent(e) ||
+    isEditableTarget(e.target) ||
+    isEditableTarget(document.activeElement) ||
+    isInsideMenuOrDialog(e.target)
+  ) {
     return true;
   }
-  return document.querySelector('[role="dialog"], [role="menu"]') !== null;
+  const focusedButton = isButtonElement(e.target) || isButtonElement(document.activeElement);
+  return focusedButton && !pointerOverCanvas;
 }
 
 export function useContainerSize(ref: RefObject<HTMLDivElement | null>) {
@@ -77,13 +100,22 @@ export function useContainerSize(ref: RefObject<HTMLDivElement | null>) {
 }
 
 export function useCanvasKeys(
+  pointerOverCanvasRef: RefObject<boolean>,
   onReleaseSpace: () => void,
   onEscape: () => void,
   onSnapModeChange: (mode: SnapMode) => void,
 ): boolean {
   const [pressed, setPressed] = useState(false);
+  const spaceActiveRef = useRef(false);
 
   useEffect(() => {
+    const resetSpace = () => {
+      if (!spaceActiveRef.current) return;
+      spaceActiveRef.current = false;
+      setPressed(false);
+      onReleaseSpace();
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       const snap = snapModeForKey(e.key);
       if (snap) {
@@ -97,31 +129,38 @@ export function useCanvasKeys(
         onEscape();
         return;
       }
-      if (
-        e.code === 'Space' &&
-        !e.repeat &&
-        !e.defaultPrevented &&
-        !isComposingEvent(e) &&
-        !isEditableTarget(e.target) &&
-        !isEditableTarget(document.activeElement) &&
-        !hasOpenDialog()
-      ) {
-        setPressed(true);
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
-        setPressed(false);
-        onReleaseSpace();
+        if (isBlockedSpaceContext(e, pointerOverCanvasRef.current)) return;
+        e.preventDefault();
+        if (!spaceActiveRef.current) {
+          spaceActiveRef.current = true;
+          setPressed(true);
+        }
       }
     };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      if (spaceActiveRef.current) {
+        e.preventDefault();
+        resetSpace();
+      }
+    };
+
+    const onBlur = () => {
+      pointerOverCanvasRef.current = false;
+      resetSpace();
+    };
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
     };
-  }, [onReleaseSpace, onEscape, onSnapModeChange]);
+  }, [pointerOverCanvasRef, onReleaseSpace, onEscape, onSnapModeChange]);
 
   return pressed;
 }

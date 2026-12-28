@@ -113,6 +113,18 @@ describe('viewport math', () => {
     expect(trackpadVertical.offsetX).toBeCloseTo(DEFAULT_OFFSET_X);
     expect(trackpadVertical.offsetY).toBeCloseTo(DEFAULT_OFFSET_Y - 18);
 
+    // Mac trackpad vertical scroll where wheelDeltaY === deltaY * -3 happens to be -120 -> MUST pan, not zoom!
+    expect(
+      isMouseWheelZoom({ deltaX: 0, deltaY: 40, wheelDeltaY: -120, ctrlKey: false, metaKey: false, shiftKey: false }),
+    ).toBe(false);
+    const trackpadDelta40 = applyWheelToViewport(
+      DEFAULT_VIEWPORT,
+      { deltaX: 0, deltaY: 40, wheelDeltaY: -120, ctrlKey: false, metaKey: false, shiftKey: false },
+      pointer,
+    );
+    expect(trackpadDelta40.scale).toBe(DEFAULT_VIEWPORT.scale);
+    expect(trackpadDelta40.offsetY).toBeCloseTo(DEFAULT_OFFSET_Y - 40);
+
     // Trackpad diagonal scroll -> pans in both axes
     const trackpadDiagonal = applyWheelToViewport(
       DEFAULT_VIEWPORT,
