@@ -1,0 +1,35 @@
+import type { IpcRenderer } from 'electron';
+
+import type { DesktopApi, MenuCommand } from '../src/shared/desktop';
+import { EDIT_TEXT, MENU_COMMAND } from './channels';
+
+type Ipc = Pick<IpcRenderer, 'invoke' | 'send'> & {
+  on(channel: string, listener: (event: unknown, command: MenuCommand) => void): unknown;
+  removeListener(channel: string, listener: (event: unknown, command: MenuCommand) => void): unknown;
+};
+
+/** Everything the window can do outside its own page. Each function has its own fixed channel. */
+export const createDesktopApi = (ipc: Ipc, isTyping: () => boolean): DesktopApi => ({
+  openDxf: () => ipc.invoke('openDxf'),
+  suggestExportName: (documentId) => ipc.invoke('suggestExportName', documentId),
+  saveDxf: (documentId, suggestedName, text) => ipc.invoke('saveDxf', documentId, suggestedName, text),
+  pickAttachments: (source) => ipc.invoke('pickAttachments', source),
+  removeAttachment: (id) => ipc.invoke('removeAttachment', id),
+  analyze: (requestId, context) => ipc.invoke('analyze', requestId, context),
+  propose: (requestId, request) => ipc.invoke('propose', requestId, request),
+  cancelAi: (requestId) => ipc.invoke('cancelAi', requestId),
+  hasApiKey: () => ipc.invoke('hasApiKey'),
+  setApiKey: (key) => ipc.invoke('setApiKey', key),
+  clearApiKey: () => ipc.invoke('clearApiKey'),
+  listConversations: () => ipc.invoke('listConversations'),
+  loadConversation: (id) => ipc.invoke('loadConversation', id),
+  saveConversation: (record) => ipc.invoke('saveConversation', record),
+  onMenuCommand: (listener) => {
+    const onCommand = (_event: unknown, command: MenuCommand): void => {
+      if ((command === 'undo' || command === 'redo') && isTyping()) ipc.send(EDIT_TEXT, command);
+      else listener(command);
+    };
+    ipc.on(MENU_COMMAND, onCommand);
+    return () => { ipc.removeListener(MENU_COMMAND, onCommand); };
+  },
+});

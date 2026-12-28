@@ -13,7 +13,7 @@ interface FileIdentity { dev: bigint; ino: bigint }
 interface OpenDocument { file: string; fileName: string; identity: FileIdentity }
 
 const FILTERS = [{ name: 'DXF', extensions: ['dxf'] }];
-const FALLBACK_NAME = '패턴_v2.dxf';
+export const FALLBACK_NAME = '패턴_v2.dxf';
 
 const fail = (code: FileError['code'], message: string): Result<never, FileError> => err({ code, message });
 const cancelled = fail('cancelled', '취소했습니다.');

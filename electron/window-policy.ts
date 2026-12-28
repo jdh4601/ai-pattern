@@ -1,4 +1,4 @@
-import type { Session, WebContents } from 'electron';
+import type { IpcMainEvent, IpcMainInvokeEvent, Session, WebContents } from 'electron';
 
 import type { AppPage } from './app-page';
 
@@ -19,3 +19,8 @@ export const denyPermissions = (session: Session): void => {
   session.setPermissionCheckHandler(() => false);
   session.setDevicePermissionHandler(() => false);
 };
+
+/** Whether a message came from the app's own page and not from a frame inside it or from another page. */
+export const isAppFrame = (
+  { sender, senderFrame }: Pick<IpcMainEvent | IpcMainInvokeEvent, 'sender' | 'senderFrame'>, contents: WebContents | undefined, page: AppPage,
+): boolean => sender === contents && senderFrame !== null && senderFrame.parent === null && page.isAppUrl(senderFrame.url);

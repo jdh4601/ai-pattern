@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import type { Session, WebContents } from 'electron';
 
 import { createAppPage } from './app-page';
-import { denyPermissions, keepOnPage } from './window-policy';
+import { denyPermissions, isAppFrame, keepOnPage } from './window-policy';
 
 const page = createAppPage('/app/dist/index.html', undefined);
 
@@ -48,4 +48,16 @@ it('denies every web permission', () => {
   expect(answer).toHaveBeenCalledWith(false);
   expect(session.setPermissionCheckHandler.mock.calls[0]![0]()).toBe(false);
   expect(session.setDevicePermissionHandler.mock.calls[0]![0]()).toBe(false);
+});
+
+it('trusts only the main frame of the app window while it shows the app', () => {
+  const contents = {} as WebContents;
+  const frame = { parent: null, url: page.url };
+  const isTrusted = (sender: unknown, senderFrame: unknown): boolean =>
+    isAppFrame({ sender, senderFrame } as Parameters<typeof isAppFrame>[0], contents, page);
+  expect(isTrusted(contents, frame)).toBe(true);
+  expect(isTrusted({}, frame)).toBe(false);
+  expect(isTrusted(contents, null)).toBe(false);
+  expect(isTrusted(contents, { ...frame, parent: frame })).toBe(false);
+  expect(isTrusted(contents, { ...frame, url: 'https://example.com' })).toBe(false);
 });
