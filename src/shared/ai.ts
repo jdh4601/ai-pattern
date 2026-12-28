@@ -29,6 +29,7 @@ export interface AttachmentEvidence { attachmentId: string; note: string }
 export interface SymptomAnalysis {
   conversationTitle: string;
   /** All four symptoms, most likely first. */
+  /** `reason` is empty when every sentence in it contained a number. */
   symptoms: readonly { id: SymptomId; reason: string }[];
   evidence: readonly AttachmentEvidence[];
 }
