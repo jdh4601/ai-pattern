@@ -1,9 +1,9 @@
 import type { Measurements, Pattern, PatternError, PatternSession, Point } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { parseDxf, type Block, type DxfDocument } from './dxf/document';
-import { contour, cross, distance, dot, last, paths, sub } from './geometry';
+import { blockFor, contour, cross, distance, dot, factorFor, last, paths, sub } from './geometry';
 import { measureGarment } from './neck';
-import { factorFor, readPattern } from './pattern';
+import { readPattern } from './pattern';
 
 function intersects(a: Point, b: Point, c: Point, d: Point) {
   const side = (p: Point, q: Point, r: Point) => Math.sign(cross(sub(q, p), sub(r, p)));
@@ -42,7 +42,7 @@ export function validOutlines(doc: DxfDocument, pattern: Pattern) {
   return pattern.pieces.every(piece => {
     if (!piece.role || piece.role === 'other') return true;
     if (!isSimple(piece.outline)) return false;
-    const block = doc.blocks.find(b => b.id === piece.id && b.size === pattern.size);
+    const block = blockFor(doc, pattern, piece.id);
     if (!block || !connectedCopies(block, factor)) return false;
     if (!block.paths.some(p => p.layer === 84)) return true;
     const copy = contour(block, 84, factor);
@@ -64,7 +64,7 @@ export function exportDxf(session: PatternSession): Result<string, PatternError>
   if (!doc.ok) return failed;
   const pattern = readPattern(doc.value, session.options);
   if (!pattern.ok || !validOutlines(doc.value, pattern.value)) return failed;
-  const measured = measureGarment(pattern.value);
+  const measured = measureGarment(pattern.value, doc.value);
   if (!measured.ok || !agrees(measured.value, session.measurements.value)) return failed;
   return ok(session.source);
 }

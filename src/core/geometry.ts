@@ -1,5 +1,13 @@
-import type { Point, PatternEdge } from '../shared/pattern';
-import type { Block } from './dxf/document';
+import type { Point, Pattern, PatternEdge } from '../shared/pattern';
+import type { Block, DxfDocument } from './dxf/document';
+
+export const factorFor = (units: Pattern['units']) => units === 'inch' ? 25.4 : 1;
+
+export function blockFor(doc: DxfDocument, pattern: Pattern, id: string) {
+  return doc.blocks.find(b => b.id === id && b.size === pattern.size);
+}
+
+export const notchLayers = [4, 80, 81, 82, 83] as const;
 
 export const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
 export const add = (a: Point, b: Point): Point => ({ x: a.x + b.x, y: a.y + b.y });

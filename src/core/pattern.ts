@@ -1,10 +1,8 @@
 import type { Block, DxfDocument } from './dxf/document';
 import type { OpenOptions, Pattern, PatternError, PatternPiece, PieceRole, PiecePlacement } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
-import { contour, dot, last, paths, splitEdges } from './geometry';
+import { contour, dot, factorFor, last, notchLayers, paths, splitEdges } from './geometry';
 import { recognize, upDirection } from './neck';
-
-export const factorFor = (units: Pattern['units']) => units === 'inch' ? 25.4 : 1;
 
 function identify(name: string): PieceRole | null {
   if (/FR$|\bFRONT$/i.test(name)) return 'front';
@@ -27,11 +25,17 @@ function makePiece(block: Block, role: PieceRole | null, factor: number): Patter
   if (!outline) return null;
   const grain = paths(block, 7, factor)[0];
   const internal = paths(block, 8, factor);
+  const seams = paths(block, 14, factor);
+  // Show the cut contour, but only expose stitching lines for length selection.
+  const closed = seams.length ? contour(block, 14, factor) : outline;
+  const edges = closed ? splitEdges(closed) : seams.map((points, i) => ({
+    points, id: 'seam-' + i, role: 'other' as const,
+  }));
   return {
-    id: block.id, name: block.name, role, outline, edges: splitEdges(outline),
+    id: block.id, name: block.name, role, outline, edges,
     grainline: grain && grain.length >= 2 ? [grain[0]!, last(grain)] : null,
-    internalLines: internal.length ? internal : paths(block, 85, factor),
-    notches: paths(block, 4, factor).flat(),
+    internalLines: [...(internal.length ? internal : paths(block, 85, factor)), ...seams],
+    notches: notchLayers.flatMap(layer => paths(block, layer, factor).flat()),
   };
 }
 
@@ -86,7 +90,8 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
     if (!piece || pieces.some(p => p.id === piece.id)) {
       return err({ code: 'invalid-geometry', message: '조각 이름이나 외곽선 연결을 확인해 주세요.' });
     }
-    pieces.push(recognize(piece, paths(block, 6, factorFor(units)), options));
+    pieces.push(block.paths.some(p => p.layer === 14)
+      ? piece : recognize(piece, paths(block, 6, factorFor(units)), options));
   }
   return ok({ styleName: doc.styleName, units, sizes, size, pieces, placements: place(pieces) });
 }

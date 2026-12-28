@@ -2,13 +2,22 @@ import type {
   EdgeRole, Measurements, OpenOptions, Pattern, PatternEdge, PatternError, PatternPiece, Point,
 } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
-import { cross, distance, dot, last, length, norm, scale, span, sub, unit } from './geometry';
+import type { DxfDocument } from './dxf/document';
+import { blockFor, cross, distance, dot, factorFor, last, length, norm, paths, scale, span, sub, unit } from './geometry';
 
 const only = <T>(items: T[]) => items.length === 1 ? items[0] : undefined;
 const touches = (path: readonly Point[], p: Point) =>
   distance(path[0]!, p) < 0.001 || distance(last(path), p) < 0.001;
 const from = (path: readonly Point[], p: Point) =>
   distance(path[0]!, p) < 0.001 ? path : [...path].reverse();
+
+// A set-in sleeve needs a shoulder running mostly across the fold and
+// a curved armhole. A straight side seam is not an armhole.
+function setInSleeve(up: Point, shoulder: readonly Point[], armhole: readonly Point[]) {
+  const delta = span(shoulder);
+  return Math.abs(dot(up, delta)) < Math.abs(cross(up, delta)) &&
+    norm(delta) >= 0.99 * length(shoulder) && norm(span(armhole)) < 0.999 * length(armhole);
+}
 
 function bodyRoles(piece: PatternPiece, fold: Point[]) {
   const { edges, role } = piece;
@@ -24,7 +33,7 @@ function bodyRoles(piece: PatternPiece, fold: Point[]) {
     const shoulder = scale(span(at(2 * sign).points), sign);
     return dot(neck, up) > 0 && cross(up, neck) * cross(up, shoulder) > 0;
   }));
-  if (direction) {
+  if (direction && setInSleeve(unit(span(fold)), at(direction * 2).points, at(direction * 3).points)) {
     roles.set(at(direction).id, `${role}-neck`);
     roles.set(at(direction * 2).id, `${role}-shoulder`);
     roles.set(at(direction * 3).id, `${role}-armhole`);
@@ -63,7 +72,7 @@ function body(piece: PatternPiece) {
   const up = unit(sub(center, last(from(fold.points, center))));
   const width = Math.abs(cross(up, span(neck)));
   const depth = dot(up, span(neck));
-  return { piece, neck, shoulder, armhole, up, width, depth };
+  return { piece, neck, shoulder, armhole, up, width, depth, fold: fold.points };
 }
 
 export type Body = NonNullable<ReturnType<typeof body>>;
@@ -72,30 +81,79 @@ export interface Garment {
   back: Body;
   collar: PatternPiece;
   attach: readonly Point[];
+  collarFold: Point | null;
 }
 
-export function garmentOf(pattern: Pattern): Result<Garment, PatternError> {
+function straight(line: readonly Point[]) {
+  if (line.length < 2 || norm(span(line)) < 0.01) return false;
+  const axis = unit(span(line));
+  return line.every(p => Math.abs(cross(axis, sub(p, line[0]!))) <= 0.01);
+}
+
+function verifiedBody(b: Body, folds: Point[][]) {
+  const { neck, fold, up, shoulder, armhole, width } = b;
+  if (!straight(fold) || !setInSleeve(up, shoulder, armhole) || width <= 0 || b.depth <= 0) return false;
+  const side = Math.sign(cross(up, span(neck)));
+  if (side * cross(up, span(shoulder)) <= 0) return false;
+  if (folds.length) {
+    const marked = only(folds);
+    return marked && straight(marked) && touches(marked, fold[0]!) && touches(marked, last(fold));
+  }
+  // Only a manually assigned half body can reach this branch. The centre
+  // must be a long straight boundary with the whole piece on one side.
+  const center = neck[0]!;
+  return length(fold) > width && length(fold) > length(shoulder) &&
+    b.piece.outline.every(p => side * cross(up, sub(p, center)) >= -0.01 &&
+      dot(up, sub(p, center)) >= -length(fold) - 0.01);
+}
+
+function fixedEnd(collar: PatternPiece, attach: readonly Point[], folds: Point[][]) {
+  if (!folds.length) return null;
+  const fold = only(folds);
+  if (!fold || !straight(fold) || !norm(span(attach))) return undefined;
+  const anchor = only([attach[0]!, last(attach)].filter(p => touches(fold, p)));
+  if (!anchor || !collar.edges.some(e => straight(e.points) &&
+    touches(e.points, fold[0]!) && touches(e.points, last(fold)))) return undefined;
+  const axis = unit(span(attach));
+  if (Math.abs(dot(axis, span(fold))) > 0.01) return undefined;
+  return anchor;
+}
+
+export function garmentOf(pattern: Pattern, doc: DxfDocument): Result<Garment, PatternError> {
   const find = (role: string) => only(pattern.pieces.filter(piece => piece.role === role));
   const fr = find('front'), bk = find('back'), collar = find('collar');
   if (!fr || !bk || !collar) {
     return err({ code: 'pieces-unidentified', message: '앞판, 뒤판, 카라를 하나씩 지정해 주세요.' });
   }
+  const blocks = [fr, bk, collar].map(piece => blockFor(doc, pattern, piece.id));
+  if (blocks.some(block => block?.paths.some(p => p.layer === 14))) {
+    return err({ code: 'edges-unidentified',
+      message: '재봉선과 재단선이 따로 있어 시접과 노치 위치를 확인할 수 없습니다. 치수 계산과 수정을 지원하지 않습니다.' });
+  }
+  const [frontBlock, backBlock, collarBlock] = blocks;
   const front = body(fr), back = body(bk);
   const attach = only(collar.edges.filter(e => e.role === 'collar-attach'))?.points;
-  if (!front || !back || !attach) {
+  const factor = factorFor(pattern.units);
+  const collarFold = attach && collarBlock && fixedEnd(collar, attach, paths(collarBlock, 6, factor));
+  if (!front || !back || !attach || !frontBlock || !backBlock || collarFold === undefined ||
+      !verifiedBody(front, paths(frontBlock, 6, factor)) || !verifiedBody(back, paths(backBlock, 6, factor))) {
     return err({ code: 'edges-unidentified', message: '골선을 확인하고 목선, 어깨선, 암홀, 카라 달림선을 지정해 주세요.' });
   }
-  return ok({ front, back, collar, attach });
+  const a = length(front.shoulder), b = length(back.shoulder);
+  if (Math.abs(a - b) > Math.max(a, b) * 0.1) {
+    return err({ code: 'edges-unidentified', message: '앞뒤 어깨선의 길이 차이가 커서 어깨선과 암홀을 확인할 수 없습니다.' });
+  }
+  return ok({ front, back, collar, attach, collarFold });
 }
 
-export function measureGarment(pattern: Pattern): Result<Measurements, PatternError> {
-  const garment = garmentOf(pattern);
+export function measureGarment(pattern: Pattern, doc: DxfDocument): Result<Measurements, PatternError> {
+  const garment = garmentOf(pattern, doc);
   if (!garment.ok) return garment;
-  const { front, back, attach } = garment.value;
+  const { front, back, attach, collarFold } = garment.value;
   const frontNeckHalf = length(front.neck), backNeckHalf = length(back.neck);
   return ok({
     frontNeckHalf, backNeckHalf, neckTotal: 2 * (frontNeckHalf + backNeckHalf),
-    collarLength: length(attach), frontNeckDepth: front.depth,
+    collarLength: length(attach) * (collarFold ? 2 : 1), frontNeckDepth: front.depth,
     frontNeckWidth: front.width, backNeckWidth: back.width,
     frontShoulder: length(front.shoulder), backShoulder: length(back.shoulder),
     armholeTotal: length(front.armhole) + length(back.armhole),

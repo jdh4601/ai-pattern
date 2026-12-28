@@ -1,15 +1,14 @@
 import type { Pattern, Point } from '../shared/pattern';
 import { movePoints, type DxfDocument } from './dxf/document';
-import { add, cross, distance, dot, last, length, scale, span, sub, unit } from './geometry';
+import { add, blockFor, cross, distance, dot, factorFor, last, length, notchLayers, scale, span, sub, unit } from './geometry';
 import type { Body, Garment } from './neck';
-import { factorFor } from './pattern';
 
 type Shift = (point: Point, layer: number) => Point;
-const editable = new Set([1, 84, 2, 3, 4, 6, 8, 85]);
+const editable = new Set([1, 84, 2, 3, ...notchLayers, 6, 8, 85]);
 
 function transform(doc: DxfDocument, id: string, pattern: Pattern, shift: Shift) {
   const factor = factorFor(pattern.units);
-  const block = doc.blocks.find(b => b.id === id && b.size === pattern.size)!;
+  const block = blockFor(doc, pattern, id)!;
   return movePoints(doc, block, (p, path) => {
     if (!editable.has(path.layer)) return p;
     return scale(shift(scale(p, factor), path.layer), 1 / factor);
@@ -47,10 +46,13 @@ export function shiftNeck(doc: DxfDocument, pattern: Pattern, body: Body, mm: nu
 }
 
 export function resizeCollar(doc: DxfDocument, pattern: Pattern, garment: Garment, target: number) {
-  const { attach, collar } = garment;
+  const { attach, collar, collarFold } = garment;
   const axis = unit(span(attach));
-  const center = scale(add(attach[0]!, last(attach)), 0.5);
-  const change = target / length(attach) - 1;
-  return transform(doc, collar.id, pattern, p =>
-    add(p, scale(axis, change * dot(sub(p, center), axis))));
+  const center = collarFold ?? scale(add(attach[0]!, last(attach)), 0.5);
+  const change = target / ((collarFold ? 2 : 1) * length(attach)) - 1;
+  return transform(doc, collar.id, pattern, (p, layer) => {
+    const projection = dot(sub(p, center), axis);
+    if (collarFold && (layer === 6 || Math.abs(projection) <= 0.01)) return p;
+    return add(p, scale(axis, change * projection));
+  });
 }
