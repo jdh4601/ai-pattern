@@ -1,10 +1,10 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { context } from '../src/ai/testing';
 import { ok } from '../src/shared/result';
-import { createFakeDialogs } from './testing';
+import { createFakeDialogs, pngBytes } from './testing';
 
 const mockCreateCliAdvisor = jest.fn(() => ({
   analyze: jest.fn(async () => ok({
@@ -14,7 +14,9 @@ const mockCreateCliAdvisor = jest.fn(() => ({
 }));
 const mockFindCodex = jest.fn<Promise<string | null>, [readonly string[]]>(async () => '/detected/codex');
 const mockFindAgy = jest.fn<Promise<string | null>, [readonly string[]]>(async () => '/detected/agy');
-const mockThumbnail = jest.fn(async () => ({ isEmpty: () => true, toDataURL: () => 'data:image/png;base64,AA==' }));
+const mockThumbnail = jest.fn<Promise<{ isEmpty(): boolean; toDataURL(): string }>, []>(
+  async () => ({ isEmpty: () => true, toDataURL: () => 'data:image/png;base64,AA==' }),
+);
 let mockUserData = tmpdir();
 let mockIsPackaged = false;
 
@@ -93,4 +95,22 @@ it('uses explicit env overrides when unpackaged, and ignores them completely whe
     executable: '/detected/codex',
     agyExecutable: '/detected/agy',
   }));
+});
+
+it('omits empty thumbnails, includes non-empty thumbnails, and wires removeAttachment/cancelAi handlers', async () => {
+  const imgFile = path.join(mockUserData, 'pic.png');
+  await writeFile(imgFile, pngBytes(10, 10));
+  const dialogs = createFakeDialogs();
+  dialogs.openFiles.mockResolvedValue([imgFile]);
+
+  const { handlers } = createServices(dialogs);
+  mockThumbnail.mockResolvedValueOnce({ isEmpty: () => true, toDataURL: () => '' });
+  const emptyThumb = await handlers.pickAttachments('files');
+  expect(emptyThumb.ok && emptyThumb.value[0]?.thumbnail).toBeUndefined();
+
+  mockThumbnail.mockResolvedValueOnce({ isEmpty: () => false, toDataURL: () => 'data:image/png;base64,AA==' });
+  const withThumb = await handlers.pickAttachments('files');
+  expect(withThumb.ok && withThumb.value[0]?.thumbnail).toBe('data:image/png;base64,AA==');
+  if (withThumb.ok) await handlers.removeAttachment(withThumb.value[0]!.id);
+  await handlers.cancelAi('nonexistent');
 });

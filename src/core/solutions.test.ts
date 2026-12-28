@@ -203,6 +203,9 @@ test('mismatchWarning distinguishes collar excess vs shortage and respects the 0
 
   // A change that the table cannot show would only confuse.
   expect(mismatchWarning(m(450, 440), m(450.2, 440))).toBeNull();
+  // Crossing display rounding boundary (1.0cm -> 1.1cm) with <=0.1mm real growth stays silent; >0.1mm warns.
+  expect(mismatchWarning(m(450.45, 440), m(450.54, 440))).toBeNull();
+  expect(mismatchWarning(m(450.45, 440), m(450.56, 440))).toContain('1.0cm → 1.1cm');
 
   expect(mismatchWarning(m(445, 440), m(425, 440))).toContain('목둘레보다 남게 됩니다');
   const excess = mismatchWarning(m(440, 460), m(430, 460));
@@ -314,4 +317,71 @@ test('isSimple rejects zero-length segments, 2-point polygons, and T-junctions',
   expect(isSimple([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 0 }])).toBe(false);
   expect(isSimple([{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 5 }, { x: 0, y: 0 }])).toBe(false);
   expect(isSimple([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 5, y: 0 }, { x: 0, y: 10 }, { x: 0, y: 0 }])).toBe(false);
+});
+
+describe('invariant property table across garments, adjustments, and DXF export round-trips', () => {
+  const halfCollar = () => {
+    const base = garment();
+    const start = base.indexOf('0\r\nBLOCK\r\n2\r\nBand CO_M');
+    const end = base.indexOf('ENDBLK', start) + 'ENDBLK'.length;
+    const fold = [0, 'LINE', 8, 6, 10, '0.0000', 20, '0.0000', 11, '0.0000', 21, '10.0000'];
+    return base.slice(0, start)
+      + block('Band CO', 'M', [...poly(1, [[0, 0], [45, 0], [45, 10], [22, 13], [0, 10]]), ...fold]).join('\r\n')
+      + base.slice(end);
+  };
+
+  const garments: readonly [string, string][] = [
+    ['metric-standard', garment(true, 'METRIC')],
+    ['inch-standard', garment(true, 'ENGLISH')],
+    ['reverse-long-collar', garment().replaceAll('90.0000', '120.0000').replaceAll('45.0000', '60.0000')],
+    ['half-collar-fold', halfCollar()],
+  ];
+  const adjustmentTable: readonly Adjustment[] = [
+    { kind: 'raise-front-neck', mm: 2 },
+    { kind: 'raise-front-neck', mm: 6.5 },
+    { kind: 'narrow-neck', mm: 2 },
+    { kind: 'narrow-neck', mm: 6.5 },
+    { kind: 'match-collar' },
+  ];
+
+  const matrix = garments.flatMap(([gName, source]) =>
+    adjustmentTable.map((adj) => [gName, source, adj] as const));
+
+  test.each(matrix)('%s + %j preserves required measurements and round-trips through exportDxf', (_gName, source, adj) => {
+    const session = unwrap(engine.open(source));
+    const sol = unwrap(engine.preview(session, adj));
+    const b = sol.measurementsBefore;
+    const a = sol.measurementsAfter;
+
+    // Universal invariants across all 3 adjustments
+    expect(a.armholeTotal).toBeCloseTo(b.armholeTotal, 1);
+
+    if (adj.kind === 'raise-front-neck') {
+      expect(a.frontNeckDepth).toBeCloseTo(b.frontNeckDepth - adj.mm, 1);
+      expect(a.frontNeckWidth).toBeCloseTo(b.frontNeckWidth, 1);
+      expect(a.backNeckWidth).toBeCloseTo(b.backNeckWidth, 1);
+      expect(a.frontShoulder).toBeCloseTo(b.frontShoulder, 1);
+      expect(a.backShoulder).toBeCloseTo(b.backShoulder, 1);
+      expect(a.neckTotal - a.collarLength).toBeCloseTo(b.neckTotal - b.collarLength, 1);
+    } else if (adj.kind === 'narrow-neck') {
+      expect(a.frontNeckWidth).toBeCloseTo(b.frontNeckWidth - adj.mm, 1);
+      expect(a.backNeckWidth).toBeCloseTo(b.backNeckWidth - adj.mm, 1);
+      expect(a.collarLength).toBeCloseTo(b.collarLength, 1);
+    } else {
+      expect(a.neckTotal).toBeCloseTo(b.neckTotal, 1);
+      expect(a.collarLength).toBeCloseTo(a.neckTotal, 1);
+      expect(a.frontNeckDepth).toBeCloseTo(b.frontNeckDepth, 1);
+      expect(a.frontNeckWidth).toBeCloseTo(b.frontNeckWidth, 1);
+      expect(a.backNeckWidth).toBeCloseTo(b.backNeckWidth, 1);
+      expect(a.frontShoulder).toBeCloseTo(b.frontShoulder, 1);
+      expect(a.backShoulder).toBeCloseTo(b.backShoulder, 1);
+    }
+
+    // Exported DXF re-opened must reproduce every measurement within 0.01mm
+    const exported = unwrap(engine.exportDxf(sol.after));
+    const reopened = unwrap(unwrap(engine.open(exported)).measurements);
+    for (const key of Object.keys(a) as (keyof Measurements)[]) {
+      expect(reopened[key]).toBeCloseTo(a[key], 2);
+    }
+  });
 });

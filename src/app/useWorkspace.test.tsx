@@ -290,3 +290,143 @@ test('opening a saved conversation before opening a pattern asks the user to ope
   expect(current().notice).toContain('DXF');
   expect(desktop.loadConversation).not.toHaveBeenCalled();
 });
+
+test('handles settings failures, save success, clear success, and bridge rejections safely', async () => {
+  const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const { current, command, desktop } = setup();
+    desktop.hasApiKey.mockRejectedValueOnce(new Error('ipc'));
+    await command('settings');
+    expect(current().dialog).toBeNull();
+    expect(current().notice).toContain('설정을 불러오지 못했습니다');
+
+    desktop.hasApiKey.mockResolvedValueOnce(true);
+    await command('settings');
+    expect(current().dialog).toMatchObject({ name: 'settings', hasKey: true });
+
+    desktop.setApiKey.mockRejectedValueOnce(new Error('ipc'));
+    await act(async () => { await current().saveApiKey('sk-ant-test'); });
+    expect(current().dialog).toMatchObject({ name: 'settings', isSaving: false, error: expect.stringContaining('저장하지 못했습니다') });
+
+    desktop.clearApiKey.mockResolvedValueOnce(ok(undefined));
+    await act(async () => { await current().clearApiKey(); });
+    expect(current().dialog).toMatchObject({ name: 'settings', hasKey: false, error: null });
+
+    desktop.setApiKey.mockResolvedValueOnce(ok(undefined));
+    await act(async () => { await current().saveApiKey('sk-ant-test'); });
+    expect(current().dialog).toBeNull();
+  } finally {
+    errorSpy.mockRestore();
+  }
+});
+
+test('handles attachment errors, bridge rejections, and removeAttachment failures without crashing', async () => {
+  const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const { current, desktop } = setup();
+    desktop.pickAttachments.mockResolvedValueOnce(err({ code: 'unsupported', message: '지원하지 않는 파일' }));
+    await act(async () => { await current().attach('files'); });
+    expect(current().notice).toBe('지원하지 않는 파일');
+
+    desktop.pickAttachments.mockRejectedValueOnce(new Error('ipc'));
+    await act(async () => { await current().attach('files'); });
+    expect(current().notice).toContain('첨부하지 못했습니다');
+
+    desktop.pickAttachments.mockResolvedValueOnce(ok([{ id: 'a1', name: 'a.png', kind: 'image', bytes: 10 }]));
+    await act(async () => { await current().attach('files'); });
+    desktop.removeAttachment.mockRejectedValueOnce(new Error('ipc'));
+    await act(async () => { await current().removeAttachment('a1'); });
+    expect(current().state.draft.attachments).toEqual([]);
+  } finally {
+    errorSpy.mockRestore();
+  }
+});
+
+test('handles conversation load null, load rejection, save rejection, and list rejection', async () => {
+  const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const { current, command, desktop, ask } = setup();
+    await command('open');
+    desktop.loadConversation.mockResolvedValueOnce(null);
+    await act(async () => { await current().openConversation('missing'); });
+    expect(current().notice).toContain('찾지 못했습니다');
+
+    desktop.loadConversation.mockRejectedValueOnce(new Error('disk'));
+    await act(async () => { await current().openConversation('broken'); });
+    expect(current().notice).toContain('불러오지 못했습니다');
+
+    desktop.saveConversation.mockRejectedValueOnce(new Error('disk'));
+    desktop.listConversations.mockRejectedValueOnce(new Error('disk'));
+    await ask();
+    expect(current().notice).toContain('불러오지 못했습니다');
+  } finally {
+    errorSpy.mockRestore();
+  }
+});
+
+test('handles openDxf rejection, invalid-dxf notice, assignRoles failure, and export edge errors', async () => {
+  const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const { current, command, desktop, engine, reachSolutions } = setup();
+    await command('export');
+    expect(current().notice).toContain('열린 패턴이 없어');
+
+    desktop.openDxf.mockRejectedValueOnce(new Error('ipc'));
+    await command('open');
+    expect(current().notice).toContain('파일을 열지 못했습니다');
+
+    engine.open.mockReturnValueOnce(err({ code: 'invalid-dxf', message: '손상된 DXF' }));
+    await command('open');
+    expect(current().dialog).toBeNull();
+    expect(current().notice).toBe('손상된 DXF');
+
+    await reachSolutions();
+    engine.open.mockReturnValueOnce(err({ code: 'invalid-geometry', message: '역할 적용 불가' }));
+    act(() => current().assignRoles({ pieceRoles: { p: 'front' }, edgeRoles: {} }));
+    expect(current().notice).toBe('역할 적용 불가');
+
+    act(() => current().apply());
+    desktop.suggestExportName.mockRejectedValueOnce(new Error('ipc'));
+    await command('export');
+    expect(current().notice).toContain('내보낼 파일 이름을 만들지 못했습니다');
+
+    await command('export');
+    desktop.saveDxf.mockRejectedValueOnce(new Error('ipc'));
+    await act(async () => { await current().confirmExport(); });
+    expect(current().dialog).toMatchObject({ name: 'export', isSaving: false, error: expect.stringContaining('저장하지 못했습니다') });
+
+    // Dialog closed while saveDxf is in flight -> falls back to notice
+    let resolveSave!: (value: Awaited<ReturnType<DesktopApi['saveDxf']>>) => void;
+    desktop.saveDxf.mockReturnValueOnce(new Promise((r) => { resolveSave = r; }));
+    let saving!: Promise<void>;
+    act(() => { saving = current().confirmExport(); });
+    act(() => current().closeDialog());
+    await act(async () => {
+      resolveSave(ok({ fileName: 'polo_v2.dxf', originalFileName: 'polo.dxf' }));
+      await saving;
+    });
+    expect(current().dialog).toBeNull();
+    expect(current().notice).toContain('polo_v2.dxf');
+  } finally {
+    errorSpy.mockRestore();
+  }
+});
+
+test('ignores non-modifiable symptom choices and recovers when cancelAi rejects', async () => {
+  const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const { current, ask, desktop } = setup();
+    await ask();
+    await act(async () => { await current().chooseSymptom('fabric-check'); });
+    expect(desktop.propose).not.toHaveBeenCalled();
+
+    desktop.analyze.mockReturnValueOnce(new Promise(() => {}));
+    desktop.cancelAi.mockRejectedValueOnce(new Error('ipc'));
+    act(() => current().setDraftText('후속 질문'));
+    act(() => { void current().send(); });
+    await act(async () => { await current().cancel(); });
+    expect(current().state.step.name).toBe('symptoms');
+  } finally {
+    errorSpy.mockRestore();
+  }
+});
