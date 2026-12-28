@@ -1,0 +1,103 @@
+import type { SymptomAnalysis } from '../shared/ai';
+import type { PatternSession, SolutionPreview } from '../shared/pattern';
+import { initialState, reduce, type AppAction, type AppState } from './state';
+
+const session = (source: string) => ({ source }) as PatternSession;
+const original = session('original');
+const preview = (source: string) => ({ before: original, after: session(source) }) as SolutionPreview;
+const cards = ['one', 'two', 'three'].map((name) => ({ preview: preview(name), reason: name }));
+const analysis: SymptomAnalysis = { conversationTitle: '카라 처짐', symptoms: [{ id: 'seam-wavy', reason: '' }], evidence: [] };
+const area = { x: 0, y: 0, width: 1, height: 1 };
+const edges = [{ pieceId: 'front', edgeId: 'neck' }];
+
+const run = (actions: readonly AppAction[], from: AppState = initialState): AppState => actions.reduce(reduce, from);
+const opened: AppAction = { type: 'opened', documentId: 'd1', fileName: 'polo.dxf', session: original };
+const composed = run([opened, { type: 'select', selection: { area, edges } }, { type: 'draft-text', text: '카라가 처져요' }]);
+const sent: AppAction = { type: 'send', requestId: 'r1', selectionLabels: ['앞목둘레'] };
+const symptoms = run([sent, { type: 'analyzed', requestId: 'r1', analysis }], composed);
+const solutions = run([{ type: 'propose', requestId: 'r2' }, { type: 'proposed', requestId: 'r2', cards }], symptoms);
+
+describe('asking', () => {
+  test('sending moves the draft into the question and clears the input on success', () => {
+    expect(symptoms.step).toMatchObject({ name: 'symptoms', question: { text: '카라가 처져요', selectionLabels: ['앞목둘레'] } });
+    expect(symptoms.draft.text).toBe('');
+    expect(symptoms.title).toBe('카라 처짐');
+  });
+
+  test('a failure returns to the previous step, keeps the draft and shows the error', () => {
+    const error = { code: 'connection-failed', message: '연결 실패' } as const;
+    const failed = run([sent, { type: 'ai-failed', requestId: 'r1', error }], composed);
+    expect(failed.step.name).toBe('compose');
+    expect(failed.draft.text).toBe('카라가 처져요');
+    expect(failed.selection.edges).toEqual(edges);
+    expect(failed.error).toEqual(error);
+  });
+
+  test('a cancelled request shows no error', () => {
+    const cancelled = run([sent, { type: 'ai-failed', requestId: 'r1', error: { code: 'cancelled', message: '' } }], composed);
+    expect(cancelled.step.name).toBe('compose');
+    expect(cancelled.error).toBeNull();
+  });
+
+  test('a late answer to an older request is ignored', () => {
+    const pending = run([sent], composed);
+    expect(reduce(pending, { type: 'analyzed', requestId: 'old', analysis })).toBe(pending);
+  });
+
+  test('sending does nothing without a pattern or a question', () => {
+    expect(reduce(initialState, sent)).toBe(initialState);
+    const blank = run([opened, { type: 'draft-text', text: '  ' }]);
+    expect(reduce(blank, sent)).toBe(blank);
+  });
+
+  test('a failed follow-up keeps the solutions that were on screen', () => {
+    const asked = run([{ type: 'draft-text', text: '조금만 줄여 주세요' }, { ...sent, requestId: 'r3' }], solutions);
+    const failed = reduce(asked, { type: 'ai-failed', requestId: 'r3', error: { code: 'rate-limited', message: '' } });
+    expect(failed.step).toEqual(solutions.step);
+  });
+});
+
+describe('solutions', () => {
+  test('the index stays inside the three solutions', () => {
+    expect(run([{ type: 'solution-index', index: 9 }], solutions).step).toMatchObject({ index: 2 });
+    expect(run([{ type: 'solution-index', index: -1 }], solutions).step).toMatchObject({ index: 0 });
+  });
+
+  test('back returns to the symptoms', () => {
+    expect(reduce(solutions, { type: 'back' }).step).toEqual(symptoms.step);
+  });
+
+  test('applying replaces the pattern, and undo returns to the same solution', () => {
+    const applied = run([{ type: 'solution-index', index: 1 }, { type: 'apply' }], solutions);
+    expect(applied.step.name).toBe('applied');
+    expect(applied.document?.session.source).toBe('two');
+    const undone = reduce(applied, { type: 'undo' });
+    expect(undone.document?.session).toBe(original);
+    expect(undone.step).toMatchObject({ name: 'solutions', index: 1 });
+    expect(reduce(undone, { type: 'redo' })).toMatchObject({ document: { session: { source: 'two' } }, step: { name: 'applied' } });
+  });
+
+  test('applying another solution after undo drops the redo history', () => {
+    const undone = run([{ type: 'apply' }, { type: 'undo' }], solutions);
+    const other = run([{ type: 'solution-index', index: 2 }, { type: 'apply' }], undone);
+    expect(reduce(other, { type: 'redo' })).toBe(other);
+  });
+
+  test('undo does nothing while a request is running', () => {
+    const applied = reduce(solutions, { type: 'apply' });
+    const pending = run([{ type: 'draft-text', text: '더 줄여 주세요' }, sent], applied);
+    expect(reduce(pending, { type: 'undo' })).toBe(pending);
+  });
+});
+
+test('a new conversation keeps the pattern and its undo history', () => {
+  const next = run([{ type: 'apply' }, { type: 'new-conversation' }], solutions);
+  expect(next.step.name).toBe('compose');
+  expect(next.document?.session.source).toBe('one');
+  expect(reduce(next, { type: 'undo' }).document?.session).toBe(original);
+});
+
+test('opening another file starts over', () => {
+  const next = reduce(solutions, { ...opened, documentId: 'd2' });
+  expect(next).toMatchObject({ document: { id: 'd2' }, step: { name: 'compose' }, past: [], future: [] });
+});
