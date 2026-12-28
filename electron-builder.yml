@@ -11,6 +11,8 @@ files:
   - "!node_modules/**"
 npmRebuild: false
 mac:
+  # Drawn in build/icon.svg.
+  icon: build/icon.icns
   category: public.app-category.graphics-design
   target: [{ target: dir, arch: arm64 }]
   # Ad hoc signature: runs on this Mac only. Distribution needs an Apple Developer certificate.

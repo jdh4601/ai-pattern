@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#38383c"/>
+      <stop offset="1" stop-color="#0a0a0b"/>
+    </linearGradient>
+    <linearGradient id="fabric" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.04"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#background)"/>
+    <path stroke="#ffffff" stroke-opacity="0.07" stroke-width="3" d="M203 100V924M306 100V924M409 100V924M512 100V924M615 100V924M718 100V924M821 100V924M100 203H924M100 306H924M100 409H924M100 512H924M100 615H924M100 718H924M100 821H924"/>
+  </g>
+  <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="4"/>
+  <!-- Front bodice -->
+  <path fill="url(#fabric)" d="M410 262C416 366 458 420 512 420C566 420 608 366 614 262L752 318C716 402 722 488 780 542L764 784H260L244 542C302 488 308 402 272 318Z"/>
+  <path fill="none" stroke="#f2f2f3" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M614 262L752 318C716 402 722 488 780 542L764 784H260L244 542C302 488 308 402 272 318L410 262"/>
+  <!-- The old neckline and the changed one -->
+  <path fill="none" stroke="#f2f2f3" stroke-opacity="0.45" stroke-width="12" stroke-linecap="round" stroke-dasharray="4 28" d="M410 262C412 420 450 512 512 512C574 512 612 420 614 262"/>
+  <path fill="none" stroke="#ff9f0a" stroke-width="30" stroke-linecap="round" d="M410 262C416 366 458 420 512 420C566 420 608 366 614 262"/>
+  <g fill="#1c1c1e" stroke="#ff9f0a" stroke-width="14">
+    <circle cx="410" cy="262" r="25"/><circle cx="614" cy="262" r="25"/><circle cx="512" cy="420" r="25"/>
+  </g>
+</svg>
