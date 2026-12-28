@@ -30,7 +30,7 @@ const ON_FAILURE: { readonly [N in Name]: () => Reply<N> } = {
   cancelAi: nothing,
   hasApiKey: () => false,
   setApiKey: () => err(aiError('missing-key', 'API 키를 저장하지 못했습니다. 다시 시도해 주세요.')),
-  clearApiKey: nothing,
+  clearApiKey: () => err(aiError('missing-key', 'API 키를 삭제하지 못했습니다. 다시 시도해 주세요.')),
   listConversations: () => [],
   loadConversation: () => null,
   // The window shows its own notice when saving is rejected.

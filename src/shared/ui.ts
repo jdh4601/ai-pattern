@@ -17,6 +17,8 @@ export interface PatternCanvasProps {
   selection: PatternSelection;
   /** Draws `after`, with the changed edges highlighted and the original edges faint. */
   preview: SolutionPreview | null;
+  /** Each increase fits the main pieces into the view. The first value does nothing. */
+  fitRequest: number;
   /** Empty edges with a null area clears the selection. */
   onSelect(selection: PatternSelection): void;
   onSnapModeChange(mode: SnapMode): void;

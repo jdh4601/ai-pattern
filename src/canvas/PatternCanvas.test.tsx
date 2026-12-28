@@ -15,6 +15,7 @@ function makeProps(overrides: Partial<PatternCanvasProps> = {}): PatternCanvasPr
     tool: 'ask',
     snapMode: 'endpoint',
     selection: { area: null, edges: [] },
+    fitRequest: 0,
     preview: null,
     onSelect: jest.fn(),
     onSnapModeChange: jest.fn(),

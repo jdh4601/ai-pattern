@@ -26,7 +26,7 @@ const setUp = (isTrusted = true) => {
     cancelAi: jest.fn(async () => undefined),
     hasApiKey: jest.fn(async () => true),
     setApiKey: jest.fn(async () => ok(undefined)),
-    clearApiKey: jest.fn(async () => undefined),
+    clearApiKey: jest.fn(async () => ok(undefined)),
     listConversations: jest.fn(async () => []),
     loadConversation: jest.fn(async () => record),
     saveConversation: jest.fn(async () => undefined),
@@ -97,6 +97,6 @@ it('rejects without details when a conversation or the key change is not saved',
   handlers.saveConversation.mockRejectedValue(new Error('/Users/me/secret'));
   handlers.clearApiKey.mockRejectedValue(new Error('/Users/me/secret'));
   await expect(invoke('saveConversation', record)).rejects.toThrow(/^대화 기록을 저장하지 못했습니다\.$/);
-  await expect(invoke('clearApiKey')).resolves.toBeUndefined();
+  await expect(invoke('clearApiKey')).resolves.toMatchObject({ ok: false, error: { message: expect.stringContaining('삭제하지 못했습니다') } });
   await expect(invoke('saveConversation', { ...record, id: '../x' })).rejects.toThrow(/^대화 기록/);
 });

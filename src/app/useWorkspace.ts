@@ -35,6 +35,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isPanelOpen, setIsPanelOpen] = useState(true);
+  const [fitRequest, setFitRequest] = useState(0);
   const [history, setHistory] = useState<readonly ConversationSummary[]>([]);
   /** Changes when the screen moves to another file or conversation, so that late answers can be dropped. */
   const visit = useRef(0);
@@ -169,7 +170,12 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
     setDialog(saved.ok ? null : { ...dialog, isSaving: false, error: saved.error.message });
   };
 
-  const clearApiKey = async () => { await desktop.clearApiKey(); await openSettings(); };
+  const clearApiKey = async () => {
+    if (dialog?.name !== 'settings') return;
+    const cleared = await desktop.clearApiKey();
+    if (cleared.ok) await openSettings();
+    else setDialog({ ...dialog, error: cleared.error.message });
+  };
 
   const isWaiting = step.name === 'analyzing' || step.name === 'proposing';
   const newConversation = useCallback(() => {
@@ -215,6 +221,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
       redo: () => dispatch({ type: 'redo' }),
       'new-conversation': newConversation,
       'toggle-panel': togglePanel,
+      'fit-view': () => setFitRequest((count) => count + 1),
     };
     return desktop.onMenuCommand((command) => {
       // A modal dialog owns the screen, except that another file or settings may replace it.
@@ -224,7 +231,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   }, [desktop, dialog, dispatch, newConversation, open, openSettings, startExport, togglePanel]);
 
   return {
-    state, dialog, notice, isPanelOpen, history, openConversation,
+    state, dialog, notice, isPanelOpen, fitRequest, history, openConversation,
     open, chooseOpenOptions, assignRoles, send, chooseSymptom, cancel, attach,
     removeAttachment: async (id: string) => { dispatch({ type: 'attachment-removed', id }); await desktop.removeAttachment(id); },
     setDraftText: (text: string) => dispatch({ type: 'draft-text', text }),

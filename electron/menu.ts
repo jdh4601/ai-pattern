@@ -45,6 +45,7 @@ export const createMenuTemplate = ({ appName, isDevelopment, onCommand }: MenuOp
       { role: 'selectAll', label: '전체 선택' },
     ] },
     { label: '보기', submenu: [
+      command('화면에 맞추기', 'fit-view', 'Cmd+0'),
       command('대화 패널 보기/숨기기', 'toggle-panel'),
       { role: 'togglefullscreen', label: '전체 화면 전환' },
       ...(isDevelopment ? [SEPARATOR, { role: 'toggleDevTools', label: '개발자 도구' } as const] : []),

@@ -19,7 +19,7 @@ export interface ApiKeyStore {
   /** null when no key has been stored. */
   read(): Promise<Result<string | null, AiError>>;
   save(key: string): Promise<Result<void, AiError>>;
-  clear(): Promise<void>;
+  clear(): Promise<Result<void, AiError>>;
 }
 
 const KEY_FORM = /^sk-ant-[\w-]{20,}$/;
@@ -61,6 +61,14 @@ export const createApiKeyStore = ({ directory, encryption }: { directory: string
         return fail('missing-key', 'API 키를 암호화해 저장하지 못했습니다. 다시 시도해 주세요.');
       }
     },
-    clear: () => rm(file, { force: true }),
+    clear: async () => {
+      try {
+        await rm(file, { force: true });
+        return ok(undefined);
+      } catch (error) {
+        logFailure('clear API key', error);
+        return fail('missing-key', 'API 키를 삭제하지 못했습니다. 키가 아직 저장되어 있습니다. 다시 시도해 주세요.');
+      }
+    },
   };
 };

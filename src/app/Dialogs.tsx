@@ -21,7 +21,7 @@ export function Dialogs({ workspace }: { workspace: ReturnType<typeof useWorkspa
     const needsEdges = !measurements.ok && measurements.error.code === 'edges-unidentified';
     const edges = needsEdges ? pattern.pieces.filter(({ role }) => role && role !== 'other').flatMap((piece) =>
       piece.edges.map((edge, i) => ({ ref: { pieceId: piece.id, edgeId: edge.id }, role: edge.role, label: `${piece.name} ${i + 1}번 선 (${labelOf(edge)})` }))) : [];
-    return <PieceDialog pieces={pattern.pieces} edges={edges} message={dialog.message} onCancel={closeDialog} onConfirm={workspace.assignRoles} />;
+    return <PieceDialog key={document.id} pieces={pattern.pieces} edges={edges} message={dialog.message} onCancel={closeDialog} onConfirm={workspace.assignRoles} />;
   }
   if (dialog.name === 'exported') {
     return <ExportDoneDialog fileName={dialog.fileName} originalFileName={dialog.originalFileName} onClose={closeDialog} />;

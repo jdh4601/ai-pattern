@@ -14,7 +14,7 @@ export interface ConversationSummary { id: string; title: string; updatedAt: str
 /** `state` is JSON owned by src/app. */
 export interface ConversationRecord extends ConversationSummary { state: unknown }
 
-export type MenuCommand = 'open' | 'export' | 'undo' | 'redo' | 'new-conversation' | 'settings' | 'toggle-panel';
+export type MenuCommand = 'open' | 'export' | 'undo' | 'redo' | 'new-conversation' | 'settings' | 'toggle-panel' | 'fit-view';
 
 /** Exposed by the preload script as `window.desktop`. The API key never reaches the renderer. */
 export interface DesktopApi {
@@ -28,7 +28,7 @@ export interface DesktopApi {
   cancelAi(requestId: string): Promise<void>;
   hasApiKey(): Promise<boolean>;
   setApiKey(key: string): Promise<Result<void, AiError>>;
-  clearApiKey(): Promise<void>;
+  clearApiKey(): Promise<Result<void, AiError>>;
   listConversations(): Promise<readonly ConversationSummary[]>;
   loadConversation(id: string): Promise<ConversationRecord | null>;
   saveConversation(record: ConversationRecord): Promise<void>;

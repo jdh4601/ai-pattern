@@ -38,7 +38,7 @@ function setup(overrides: Partial<DesktopApi> = {}, engineOverrides: Partial<Pat
     cancelAi: jest.fn(async () => undefined),
     hasApiKey: jest.fn(async () => true),
     setApiKey: jest.fn(async () => ok(undefined)),
-    clearApiKey: jest.fn(async () => undefined),
+    clearApiKey: jest.fn(async () => ok(undefined)),
     listConversations: jest.fn(async () => []),
     loadConversation: jest.fn(async () => null),
     saveConversation: jest.fn(async () => undefined),
@@ -179,4 +179,19 @@ test('an answered conversation is saved once under one id and can be reopened', 
   await act(async () => { await current().openConversation([...records.keys()][0]!); });
   expect(current().state).toMatchObject({ title: '카라 처짐', step: { name: 'solutions' } });
   expect(records.size).toBe(1);
+});
+
+test('a key that could not be deleted is reported and stays registered', async () => {
+  const clearApiKey = jest.fn(async () => err({ code: 'missing-key', message: '삭제하지 못했습니다' }));
+  const { current, command } = setup({ clearApiKey } as never);
+  await command('settings');
+  await act(async () => { await current().clearApiKey(); });
+  expect(current().dialog).toMatchObject({ name: 'settings', hasKey: true, error: '삭제하지 못했습니다' });
+});
+
+test('the fit command asks the canvas once per use', async () => {
+  const { current, command } = setup();
+  await command('fit-view');
+  await command('fit-view');
+  expect(current().fitRequest).toBe(2);
 });

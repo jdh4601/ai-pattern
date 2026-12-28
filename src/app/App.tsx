@@ -44,6 +44,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                 snapMode={snapMode}
                 selection={selection}
                 preview={shownCard?.preview ?? null}
+                fitRequest={workspace.fitRequest}
                 onSelect={workspace.select}
                 onSnapModeChange={setSnapMode}
               />
