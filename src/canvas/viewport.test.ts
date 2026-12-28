@@ -9,8 +9,10 @@ import {
   applyPlacement,
   applyWheelToViewport,
   computePatternBounds,
+  computePrimaryPatternBounds,
   computeRulerTicks,
   fitPatternViewport,
+  isMouseWheelZoom,
   panViewport,
   screenToSheet,
   sheetToScreen,
@@ -71,47 +73,98 @@ describe('viewport math', () => {
     });
   });
 
-  it('handles wheel zoom, pinch zoom, and trackpad pan', () => {
+  it('zooms on pinch (ctrlKey), Cmd+scroll (metaKey), and mouse wheel (deltaX=0, wheelDeltaY multiple of 120), while trackpad scroll pans in all directions', () => {
     const pointer = { x: 400, y: 300 };
-    const wheelIn = applyWheelToViewport(
+
+    // Mouse wheel: deltaX=0 and wheelDeltaY is a multiple of 120 -> zooms
+    expect(
+      isMouseWheelZoom({ deltaX: 0, deltaY: -100, wheelDeltaY: 120, ctrlKey: false, metaKey: false, shiftKey: false }),
+    ).toBe(true);
+    const mouseWheelIn = applyWheelToViewport(
       DEFAULT_VIEWPORT,
-      { deltaX: 0, deltaY: -100, ctrlKey: false, metaKey: false, shiftKey: false },
+      { deltaX: 0, deltaY: -100, wheelDeltaY: 120, ctrlKey: false, metaKey: false, shiftKey: false },
       pointer,
     );
-    expect(wheelIn.scale).toBeGreaterThan(DEFAULT_VIEWPORT.scale);
+    expect(mouseWheelIn.scale).toBeGreaterThan(DEFAULT_VIEWPORT.scale);
 
+    // Pinch (ctrlKey) -> zooms
     const pinchOut = applyWheelToViewport(
       DEFAULT_VIEWPORT,
-      { deltaX: 0, deltaY: 20, ctrlKey: true, metaKey: false, shiftKey: false },
+      { deltaX: 0, deltaY: 20, wheelDeltaY: -60, ctrlKey: true, metaKey: false, shiftKey: false },
       pointer,
     );
     expect(pinchOut.scale).toBeLessThan(DEFAULT_VIEWPORT.scale);
 
-    const trackpadPan = applyWheelToViewport(
+    // Cmd + scroll (metaKey) -> zooms
+    const cmdScrollIn = applyWheelToViewport(
       DEFAULT_VIEWPORT,
-      { deltaX: 18, deltaY: -12, ctrlKey: false, metaKey: false, shiftKey: false },
+      { deltaX: 0, deltaY: -24, wheelDeltaY: 72, ctrlKey: false, metaKey: true, shiftKey: false },
       pointer,
     );
-    expect(trackpadPan.scale).toBe(DEFAULT_VIEWPORT.scale);
-    expect(trackpadPan.offsetX).toBeCloseTo(DEFAULT_OFFSET_X - 18);
-    expect(trackpadPan.offsetY).toBeCloseTo(DEFAULT_OFFSET_Y + 12);
+    expect(cmdScrollIn.scale).toBeGreaterThan(DEFAULT_VIEWPORT.scale);
+
+    // Trackpad pure vertical scroll (deltaX=0, wheelDeltaY NOT a multiple of 120) -> pans!
+    const trackpadVertical = applyWheelToViewport(
+      DEFAULT_VIEWPORT,
+      { deltaX: 0, deltaY: 18, wheelDeltaY: -54, ctrlKey: false, metaKey: false, shiftKey: false },
+      pointer,
+    );
+    expect(trackpadVertical.scale).toBe(DEFAULT_VIEWPORT.scale);
+    expect(trackpadVertical.offsetX).toBeCloseTo(DEFAULT_OFFSET_X);
+    expect(trackpadVertical.offsetY).toBeCloseTo(DEFAULT_OFFSET_Y - 18);
+
+    // Trackpad diagonal scroll -> pans in both axes
+    const trackpadDiagonal = applyWheelToViewport(
+      DEFAULT_VIEWPORT,
+      { deltaX: 18, deltaY: -12, wheelDeltaY: 36, ctrlKey: false, metaKey: false, shiftKey: false },
+      pointer,
+    );
+    expect(trackpadDiagonal.scale).toBe(DEFAULT_VIEWPORT.scale);
+    expect(trackpadDiagonal.offsetX).toBeCloseTo(DEFAULT_OFFSET_X - 18);
+    expect(trackpadDiagonal.offsetY).toBeCloseTo(DEFAULT_OFFSET_Y + 12);
   });
 
-  it('computes pattern bounds and fits all pieces into viewport', () => {
+  it('fits front, back and collar (ignoring distant other pieces) cleanly into 958x750 canvas (1416x850 window)', () => {
     const session = createSampleSession();
-    const bounds = computePatternBounds(session.pattern);
-    expect(bounds).toEqual({ x: 0, y: 30, width: 360, height: 470 });
+    const allBounds = computePatternBounds(session.pattern);
+    const primaryBounds = computePrimaryPatternBounds(session.pattern);
 
-    const fitted = fitPatternViewport(session.pattern, 960, 750, 36);
-    const topLeft = sheetToScreen({ x: bounds!.x, y: bounds!.y }, fitted);
+    // All bounds includes the distant sleeve up to x=1250; primary bounds stops at collar x=711.7
+    expect(allBounds!.width).toBeCloseTo(1250, 1);
+    expect(primaryBounds!.x).toBeCloseTo(0, 1);
+    expect(primaryBounds!.y).toBeCloseTo(0, 1);
+    expect(primaryBounds!.width).toBeCloseTo(711.7, 1);
+    expect(primaryBounds!.height).toBeCloseTo(760, 1);
+
+    // 1416x850 window -> 958x750 drawing area
+    const fitted = fitPatternViewport(session.pattern, 958, 750);
+    // Expected scale fits 760mm height into ~670px usable height (~0.88px/mm, much larger than if sleeve were included)
+    expect(fitted.scale).toBeGreaterThan(0.82);
+    expect(fitted.scale).toBeLessThan(0.95);
+
+    const topLeft = sheetToScreen({ x: primaryBounds!.x, y: primaryBounds!.y }, fitted);
     const bottomRight = sheetToScreen(
-      { x: bounds!.x + bounds!.width, y: bounds!.y + bounds!.height },
+      {
+        x: primaryBounds!.x + primaryBounds!.width,
+        y: primaryBounds!.y + primaryBounds!.height,
+      },
       fitted,
     );
-    expect(topLeft.x).toBeGreaterThanOrEqual(35.9);
-    expect(topLeft.y).toBeGreaterThanOrEqual(35.9);
-    expect(bottomRight.x).toBeLessThanOrEqual(960 - 35.9);
-    expect(bottomRight.y).toBeLessThanOrEqual(750 - 35.9);
+    // Clean margins around 40px top/bottom and horizontally centered inside 958px
+    expect(topLeft.y).toBeCloseTo(40, 1);
+    expect(750 - bottomRight.y).toBeCloseTo(40, 1);
+    expect(topLeft.x).toBeCloseTo(958 - bottomRight.x, 1);
+    expect(topLeft.x).toBeGreaterThan(100);
+  });
+
+  it('falls back to all pieces when front, back and collar are all absent', () => {
+    const session = createSampleSession();
+    const onlyOther = {
+      ...session.pattern,
+      pieces: session.pattern.pieces.filter((p) => p.role === 'other'),
+    };
+    const bounds = computePrimaryPatternBounds(onlyOther);
+    expect(bounds).toEqual({ x: 900, y: 0, width: 350, height: 300 });
   });
 
   it('computes 1cm minor ticks and 5cm major labeled ticks synced with viewport', () => {

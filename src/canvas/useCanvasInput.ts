@@ -1,0 +1,251 @@
+import { useEffect, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import type { PatternEngine, PatternSession, Point, SnapMode } from '../shared/pattern';
+import type { PatternSelection } from '../shared/ui';
+import { snapModeForKey } from './measure-tools';
+import {
+  EMPTY_SELECTION,
+  buildSheetDragRect,
+  clampPointToBounds,
+  isBoxDrag,
+} from './selection';
+import { applyWheelToViewport, panViewport, type Viewport } from './viewport';
+
+export const FALLBACK_WIDTH = 958;
+export const FALLBACK_HEIGHT = 750;
+
+export interface DragBox {
+  readonly start: Point;
+  readonly current: Point;
+}
+
+type WheelWithDelta = WheelEvent & { readonly wheelDeltaY?: number };
+
+export function pointerInElement(el: Element, clientX: number, clientY: number): Point {
+  const rect = el.getBoundingClientRect();
+  return { x: clientX - rect.left, y: clientY - rect.top };
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
+}
+
+function isComposingEvent(e: KeyboardEvent): boolean {
+  return e.isComposing || e.keyCode === 229;
+}
+
+function hasOpenDialog(): boolean {
+  return document.querySelector('[role="dialog"]') !== null;
+}
+
+function isBlockedEscapeContext(e: KeyboardEvent): boolean {
+  if (
+    e.defaultPrevented ||
+    isComposingEvent(e) ||
+    isEditableTarget(e.target) ||
+    isEditableTarget(document.activeElement)
+  ) {
+    return true;
+  }
+  if (e.target instanceof Element && e.target.closest('[role="dialog"], [role="menu"]')) {
+    return true;
+  }
+  return document.querySelector('[role="dialog"], [role="menu"]') !== null;
+}
+
+export function useContainerSize(ref: RefObject<HTMLDivElement | null>) {
+  const [size, setSize] = useState({ width: FALLBACK_WIDTH, height: FALLBACK_HEIGHT });
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setSize({ width: rect.width, height: rect.height });
+      }
+    };
+    updateSize();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+
+  return size;
+}
+
+export function useCanvasKeys(
+  onReleaseSpace: () => void,
+  onEscape: () => void,
+  onSnapModeChange: (mode: SnapMode) => void,
+): boolean {
+  const [pressed, setPressed] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const snap = snapModeForKey(e.key);
+      if (snap) {
+        if (e.defaultPrevented || isComposingEvent(e) || hasOpenDialog()) return;
+        e.preventDefault();
+        onSnapModeChange(snap);
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (isBlockedEscapeContext(e)) return;
+        onEscape();
+        return;
+      }
+      if (
+        e.code === 'Space' &&
+        !e.repeat &&
+        !e.defaultPrevented &&
+        !isComposingEvent(e) &&
+        !isEditableTarget(e.target) &&
+        !isEditableTarget(document.activeElement) &&
+        !hasOpenDialog()
+      ) {
+        setPressed(true);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        setPressed(false);
+        onReleaseSpace();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [onReleaseSpace, onEscape, onSnapModeChange]);
+
+  return pressed;
+}
+
+export function useNonPassiveWheel(
+  svgRef: RefObject<SVGSVGElement | null>,
+  setViewport: Dispatch<SetStateAction<Viewport>>,
+) {
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelWithDelta) => {
+      e.preventDefault();
+      const pointer = pointerInElement(svg, e.clientX, e.clientY);
+      setViewport((cur) =>
+        applyWheelToViewport(
+          cur,
+          {
+            deltaX: e.deltaX,
+            deltaY: e.deltaY,
+            wheelDeltaY: e.wheelDeltaY,
+            ctrlKey: e.ctrlKey,
+            metaKey: e.metaKey,
+            shiftKey: e.shiftKey,
+          },
+          pointer,
+        ),
+      );
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  }, [svgRef, setViewport]);
+}
+
+interface WindowDragOptions {
+  readonly svgRef: RefObject<SVGSVGElement | null>;
+  readonly size: { readonly width: number; readonly height: number };
+  readonly viewport: Viewport;
+  readonly session: PatternSession;
+  readonly engine: Pick<PatternEngine, 'selectEdges'>;
+  readonly panOrigin: Point | null;
+  readonly dragBox: DragBox | null;
+  readonly setPanOrigin: Dispatch<SetStateAction<Point | null>>;
+  readonly setDragBox: Dispatch<SetStateAction<DragBox | null>>;
+  readonly setViewport: Dispatch<SetStateAction<Viewport>>;
+  readonly onSelect: (selection: PatternSelection) => void;
+}
+
+export function useWindowDrag({
+  svgRef,
+  size,
+  viewport,
+  session,
+  engine,
+  panOrigin,
+  dragBox,
+  setPanOrigin,
+  setDragBox,
+  setViewport,
+  onSelect,
+}: WindowDragOptions) {
+  useEffect(() => {
+    if (!panOrigin && !dragBox) return;
+
+    const onWindowMove = (e: MouseEvent) => {
+      if (panOrigin) {
+        const dx = e.clientX - panOrigin.x;
+        const dy = e.clientY - panOrigin.y;
+        setPanOrigin({ x: e.clientX, y: e.clientY });
+        setViewport((cur) => panViewport(cur, dx, dy));
+        return;
+      }
+      if (dragBox && svgRef.current) {
+        const raw = pointerInElement(svgRef.current, e.clientX, e.clientY);
+        const clamped = clampPointToBounds(raw, size.width, size.height);
+        setDragBox({ start: dragBox.start, current: clamped });
+      }
+    };
+
+    const onWindowUp = (e: MouseEvent) => {
+      if (panOrigin) {
+        setPanOrigin(null);
+        return;
+      }
+      if (!dragBox || !svgRef.current) return;
+      const rawEnd = pointerInElement(svgRef.current, e.clientX, e.clientY);
+      const end = clampPointToBounds(rawEnd, size.width, size.height);
+      const { start } = dragBox;
+      setDragBox(null);
+
+      if (!isBoxDrag(start, end)) {
+        onSelect(EMPTY_SELECTION);
+        return;
+      }
+      const area = buildSheetDragRect(start, end, viewport);
+      const edges = engine.selectEdges(session, area);
+      onSelect(edges.length > 0 ? { area, edges } : EMPTY_SELECTION);
+    };
+
+    const onBlur = () => {
+      setPanOrigin(null);
+      setDragBox(null);
+    };
+
+    window.addEventListener('mousemove', onWindowMove);
+    window.addEventListener('mouseup', onWindowUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('mousemove', onWindowMove);
+      window.removeEventListener('mouseup', onWindowUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [
+    svgRef,
+    size.width,
+    size.height,
+    viewport,
+    session,
+    engine,
+    panOrigin,
+    dragBox,
+    setPanOrigin,
+    setDragBox,
+    setViewport,
+    onSelect,
+  ]);
+}

@@ -26,10 +26,7 @@ const CLOSEUP_GRID_PATH = buildCloseUpGrid();
 export function SolutionDrawing({ preview }: SolutionDrawingProps) {
   const view = computeSolutionView(preview, SOLUTION_WIDTH, SOLUTION_HEIGHT);
   const placements = piecePlacementMap(preview.after.pattern);
-  const pieceFilter =
-    view.collarHorizontal && view.focusPieceIds.length > 0
-      ? new Set(view.focusPieceIds)
-      : undefined;
+  const pieceFilter = view.focusPieceIds.length > 0 ? new Set(view.focusPieceIds) : undefined;
 
   const transform =
     view.rotateDeg !== 0

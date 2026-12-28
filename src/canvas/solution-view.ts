@@ -1,10 +1,13 @@
 import { formatCm } from '../shared/measure';
-import type { EdgeRef, Pattern, Point, SolutionPreview } from '../shared/pattern';
+import type { EdgeRef, EdgeRole, Pattern, Point, SolutionPreview } from '../shared/pattern';
 import { edgeKey } from './selection';
 import { IDENTITY_MATRIX, applyPlacement, piecePlacementMap, type Matrix } from './viewport';
 
 export const SOLUTION_WIDTH = 400;
 export const SOLUTION_HEIGHT = 168;
+
+const FRONT_FOCUS_ROLES = new Set<EdgeRole>(['front-neck', 'front-shoulder', 'front-armhole']);
+const NECK_CHANGE_ROLES = new Set<EdgeRole>(['front-neck', 'back-neck', 'front-shoulder', 'back-shoulder']);
 
 export interface SolutionView {
   readonly collarHorizontal: boolean;
@@ -23,11 +26,25 @@ export function alignedBeforeMatrix(before: Pattern, after: Pattern, pieceId: st
   return afterMap.get(pieceId) ?? beforeMap.get(pieceId) ?? IDENTITY_MATRIX;
 }
 
+export function filterHighlightedChangedEdges(preview: SolutionPreview): readonly EdgeRef[] {
+  const pieces = new Map(preview.after.pattern.pieces.map((p) => [p.id, p]));
+  return preview.changedEdges.filter((ref) => {
+    const piece = pieces.get(ref.pieceId);
+    if (!piece) return false;
+    if (piece.role === 'collar') return true;
+    const edge = piece.edges.find((e) => e.id === ref.edgeId);
+    if (!edge) return false;
+    if (piece.role === 'front' || piece.role === 'back') return edge.role !== 'other';
+    return true;
+  });
+}
+
 export function isCollarOnlyChange(preview: SolutionPreview): boolean {
   if (preview.adjustment.kind === 'match-collar') return true;
-  if (preview.changedEdges.length === 0) return false;
+  const highlighted = filterHighlightedChangedEdges(preview);
+  if (highlighted.length === 0) return false;
   const pieceRoles = new Map(preview.after.pattern.pieces.map((p) => [p.id, p.role]));
-  return preview.changedEdges.every((ref) => pieceRoles.get(ref.pieceId) === 'collar');
+  return highlighted.every((ref) => pieceRoles.get(ref.pieceId) === 'collar');
 }
 
 function rotatePoint(p: Point, rotateDeg: 0 | -90): Point {
@@ -47,15 +64,6 @@ function boundsOf(points: readonly Point[]) {
   }
   if (!Number.isFinite(minX)) return { minX: 0, minY: 0, maxX: 100, maxY: 100 };
   return { minX, minY, maxX, maxY };
-}
-
-function pickFocusEdges(preview: SolutionPreview): readonly EdgeRef[] {
-  const frontPiece = preview.after.pattern.pieces.find((p) => p.role === 'front');
-  if (frontPiece) {
-    const frontEdges = preview.changedEdges.filter((ref) => ref.pieceId === frontPiece.id);
-    if (frontEdges.length > 0) return frontEdges;
-  }
-  return preview.changedEdges;
 }
 
 function collectEdgePoints(pattern: Pattern, refs: readonly EdgeRef[], alignTo?: Pattern): Point[] {
@@ -87,6 +95,43 @@ function collectCollarPoints(preview: SolutionPreview): { pieceId: string | null
   return { pieceId: afterCollar.id, points: pts };
 }
 
+function hasNecklineChange(preview: SolutionPreview, highlighted: readonly EdgeRef[]): boolean {
+  if (preview.adjustment.kind === 'raise-front-neck' || preview.adjustment.kind === 'narrow-neck') {
+    return true;
+  }
+  const pieces = new Map(preview.after.pattern.pieces.map((p) => [p.id, p]));
+  return highlighted.some((ref) => {
+    const edge = pieces.get(ref.pieceId)?.edges.find((e) => e.id === ref.edgeId);
+    return edge ? NECK_CHANGE_ROLES.has(edge.role) : false;
+  });
+}
+
+function collectFrontUpperRefs(pattern: Pattern): { pieceId: string; refs: readonly EdgeRef[] } | null {
+  const front = pattern.pieces.find((p) => p.role === 'front');
+  if (!front) return null;
+  const refs = front.edges
+    .filter((e) => FRONT_FOCUS_ROLES.has(e.role))
+    .map((e) => ({ pieceId: front.id, edgeId: e.id }));
+  return refs.length > 0 ? { pieceId: front.id, refs } : null;
+}
+
+function fitBoundsBox(
+  points: readonly Point[],
+  width: number,
+  height: number,
+  padX: number,
+  padTop: number,
+  padBottom: number,
+) {
+  const b = boundsOf(points);
+  const w = Math.max(1, b.maxX - b.minX);
+  const h = Math.max(1, b.maxY - b.minY);
+  const scale = Math.min((width - padX * 2) / w, (height - padTop - padBottom) / h);
+  const offsetX = (width - w * scale) / 2 - b.minX * scale;
+  const offsetY = padTop + (height - padTop - padBottom - h * scale) / 2 - b.minY * scale;
+  return { scale, offsetX, offsetY };
+}
+
 export function computeSolutionView(
   preview: SolutionPreview,
   width = SOLUTION_WIDTH,
@@ -97,56 +142,39 @@ export function computeSolutionView(
 
   if (isCollarOnlyChange(preview)) {
     const { pieceId, points } = collectCollarPoints(preview);
-    const rawBounds = boundsOf(points);
-    const spanX = rawBounds.maxX - rawBounds.minX;
-    const spanY = rawBounds.maxY - rawBounds.minY;
-    const rotateDeg: 0 | -90 = spanY > spanX ? -90 : 0;
+    const raw = boundsOf(points);
+    const rotateDeg: 0 | -90 = raw.maxY - raw.minY > raw.maxX - raw.minX ? -90 : 0;
     const rotated = points.map((p) => rotatePoint(p, rotateDeg));
-    const b = boundsOf(rotated);
-    const w = Math.max(1, b.maxX - b.minX);
-    const h = Math.max(1, b.maxY - b.minY);
-    const padX = 20;
-    const padTop = 20;
-    const padBottom = 34;
-    const scale = Math.min((width - padX * 2) / w, (height - padTop - padBottom) / h);
-    const offsetX = (width - w * scale) / 2 - b.minX * scale;
-    const offsetY = padTop + (height - padTop - padBottom - h * scale) / 2 - b.minY * scale;
+    const fitted = fitBoundsBox(rotated, width, height, 16, 18, 28);
     return {
       collarHorizontal: true,
       rotateDeg,
-      scale,
-      offsetX,
-      offsetY,
+      ...fitted,
       focusPieceIds: pieceId ? [pieceId] : [],
       beforeCollarCm,
       afterCollarCm,
     };
   }
 
-  const focusRefs = pickFocusEdges(preview);
+  const highlighted = filterHighlightedChangedEdges(preview);
+  const frontUpper = hasNecklineChange(preview, highlighted)
+    ? collectFrontUpperRefs(preview.after.pattern)
+    : null;
+  const focusRefs = frontUpper ? frontUpper.refs : highlighted;
+  const focusPieceIds = frontUpper
+    ? [frontUpper.pieceId]
+    : [...new Set(highlighted.map((r) => r.pieceId))];
+
   const points = [
     ...collectEdgePoints(preview.before.pattern, focusRefs, preview.after.pattern),
     ...collectEdgePoints(preview.after.pattern, focusRefs),
   ];
-  const raw = boundsOf(points);
-  const spanX = Math.max(20, raw.maxX - raw.minX);
-  const spanY = Math.max(20, raw.maxY - raw.minY);
-  const margin = Math.max(45, Math.max(spanX, spanY) * 0.55);
-  const boxW = spanX + margin * 2;
-  const boxH = spanY + margin * 2;
-  const scale = Math.min(width / boxW, height / boxH);
-  const centerX = (raw.minX + raw.maxX) / 2;
-  const centerY = (raw.minY + raw.maxY) / 2;
-  const offsetX = width / 2 - centerX * scale;
-  const offsetY = height / 2 - centerY * scale;
-  const focusPieceIds = [...new Set(focusRefs.map((r) => r.pieceId))];
+  const fitted = fitBoundsBox(points, width, height, 20, 14, 14);
 
   return {
     collarHorizontal: false,
     rotateDeg: 0,
-    scale,
-    offsetX,
-    offsetY,
+    ...fitted,
     focusPieceIds,
     beforeCollarCm,
     afterCollarCm,

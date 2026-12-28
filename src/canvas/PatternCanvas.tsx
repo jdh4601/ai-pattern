@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type WheelEvent } from 'react';
-import type { Point, Rect, SnapMode } from '../shared/pattern';
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import type { Point, Rect } from '../shared/pattern';
 import type { PatternCanvasProps } from '../shared/ui';
 import { findNearestEdge } from './geometry';
 import {
   EDGE_HIT_PX,
   isMeasureTool,
   resolveSnapPoint,
-  snapModeForKey,
   type LengthMeasurement,
   type SnapResolution,
   type TapeMeasurement,
@@ -18,34 +17,27 @@ import { HorizontalRuler, VerticalRuler } from './Rulers';
 import {
   EMPTY_SELECTION,
   buildSheetDragRect,
+  clampPointToBounds,
   isBoxDrag,
   isDragSelectionTool,
   selectedEdgeSet,
 } from './selection';
 import {
+  pointerInElement,
+  useCanvasKeys,
+  useContainerSize,
+  useNonPassiveWheel,
+  useWindowDrag,
+  type DragBox,
+} from './useCanvasInput';
+import {
   DEFAULT_VIEWPORT,
-  applyWheelToViewport,
   computeRulerTicks,
   fitPatternViewport,
-  panViewport,
   screenToSheet,
   type Viewport,
 } from './viewport';
 import styles from './PatternCanvas.module.css';
-
-const FALLBACK_WIDTH = 958;
-const FALLBACK_HEIGHT = 750;
-
-interface DragBox {
-  readonly start: Point;
-  readonly current: Point;
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
-}
 
 function buildGridPaths(width: number, height: number, viewport: Viewport) {
   const xTicks = computeRulerTicks(width, viewport.offsetX, viewport.scale);
@@ -60,73 +52,6 @@ function buildGridPaths(width: number, height: number, viewport: Viewport) {
     (tick.major ? major : minor).push(`M 0 ${tick.positionPx} H ${width}`);
   }
   return { minor: minor.join(' '), major: major.join(' ') };
-}
-
-function pointerInElement(el: Element, clientX: number, clientY: number): Point {
-  const rect = el.getBoundingClientRect();
-  return { x: clientX - rect.left, y: clientY - rect.top };
-}
-
-function useContainerSize(ref: React.RefObject<HTMLDivElement | null>) {
-  const [size, setSize] = useState({ width: FALLBACK_WIDTH, height: FALLBACK_HEIGHT });
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const updateSize = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setSize({ width: rect.width, height: rect.height });
-      }
-    };
-    updateSize();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(updateSize);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref]);
-
-  return size;
-}
-
-function useCanvasKeys(
-  onReleaseSpace: () => void,
-  onEscape: () => void,
-  onSnapModeChange: (mode: SnapMode) => void,
-): boolean {
-  const [pressed, setPressed] = useState(false);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const snap = snapModeForKey(e.key);
-      if (snap) {
-        e.preventDefault();
-        onSnapModeChange(snap);
-        return;
-      }
-      if (e.key === 'Escape') {
-        onEscape();
-        return;
-      }
-      if (e.code === 'Space' && !e.repeat && !isEditableTarget(e.target)) {
-        setPressed(true);
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        setPressed(false);
-        onReleaseSpace();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-    };
-  }, [onReleaseSpace, onEscape, onSnapModeChange]);
-
-  return pressed;
 }
 
 function SelectionRect({
@@ -162,6 +87,7 @@ export function PatternCanvas({
   onSnapModeChange,
 }: PatternCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const size = useContainerSize(containerRef);
   const [viewport, setViewport] = useState<Viewport>(DEFAULT_VIEWPORT);
   const [panOrigin, setPanOrigin] = useState<Point | null>(null);
@@ -169,6 +95,21 @@ export function PatternCanvas({
   const [hoverSnap, setHoverSnap] = useState<SnapResolution | null>(null);
   const [lengthMeasure, setLengthMeasure] = useState<LengthMeasurement | null>(null);
   const [tapeMeasure, setTapeMeasure] = useState<TapeMeasurement | null>(null);
+
+  useNonPassiveWheel(svgRef, setViewport);
+  useWindowDrag({
+    svgRef,
+    size,
+    viewport,
+    session,
+    engine,
+    panOrigin,
+    dragBox,
+    setPanOrigin,
+    setDragBox,
+    setViewport,
+    onSelect,
+  });
 
   const spacePressed = useCanvasKeys(
     () => setPanOrigin(null),
@@ -203,24 +144,6 @@ export function PatternCanvas({
   }, [preview, session, size.width, size.height]);
 
   const activeSession = preview ? preview.after : session;
-
-  const handleWheel = (e: WheelEvent<SVGSVGElement>) => {
-    e.preventDefault();
-    const pointer = pointerInElement(e.currentTarget, e.clientX, e.clientY);
-    setViewport((cur) =>
-      applyWheelToViewport(
-        cur,
-        {
-          deltaX: e.deltaX,
-          deltaY: e.deltaY,
-          ctrlKey: e.ctrlKey,
-          metaKey: e.metaKey,
-          shiftKey: e.shiftKey,
-        },
-        pointer,
-      ),
-    );
-  };
 
   const handleMeasureClick = (screenPt: Point) => {
     const sheetPt = screenToSheet(screenPt, viewport);
@@ -261,7 +184,8 @@ export function PatternCanvas({
       return;
     }
     if (e.button !== 0) return;
-    const pt = pointerInElement(e.currentTarget, e.clientX, e.clientY);
+    const raw = pointerInElement(e.currentTarget, e.clientX, e.clientY);
+    const pt = clampPointToBounds(raw, size.width, size.height);
     if (isMeasureTool(tool)) {
       handleMeasureClick(pt);
       return;
@@ -272,41 +196,10 @@ export function PatternCanvas({
   };
 
   const handleMouseMove = (e: ReactMouseEvent<SVGSVGElement>) => {
-    if (panOrigin) {
-      const dx = e.clientX - panOrigin.x;
-      const dy = e.clientY - panOrigin.y;
-      setPanOrigin({ x: e.clientX, y: e.clientY });
-      setViewport((cur) => panViewport(cur, dx, dy));
-      return;
-    }
+    if (panOrigin || dragBox || !isMeasureTool(tool)) return;
     const pt = pointerInElement(e.currentTarget, e.clientX, e.clientY);
-    if (dragBox) {
-      setDragBox({ start: dragBox.start, current: pt });
-      return;
-    }
-    if (isMeasureTool(tool)) {
-      const sheetPt = screenToSheet(pt, viewport);
-      setHoverSnap(resolveSnapPoint(activeSession, engine, sheetPt, snapMode, viewport.scale));
-    }
-  };
-
-  const handleMouseUp = (e: ReactMouseEvent<SVGSVGElement>) => {
-    if (panOrigin) {
-      setPanOrigin(null);
-      return;
-    }
-    if (!dragBox) return;
-    const end = pointerInElement(e.currentTarget, e.clientX, e.clientY);
-    const { start } = dragBox;
-    setDragBox(null);
-
-    if (!isBoxDrag(start, end)) {
-      onSelect(EMPTY_SELECTION);
-      return;
-    }
-    const area = buildSheetDragRect(start, end, viewport);
-    const edges = engine.selectEdges(session, area);
-    onSelect(edges.length > 0 ? { area, edges } : EMPTY_SELECTION);
+    const sheetPt = screenToSheet(pt, viewport);
+    setHoverSnap(resolveSnapPoint(activeSession, engine, sheetPt, snapMode, viewport.scale));
   };
 
   const grid = buildGridPaths(size.width, size.height, viewport);
@@ -335,17 +228,13 @@ export function PatternCanvas({
       <VerticalRuler length={size.height} viewport={viewport} />
       <div ref={containerRef} className={styles.viewport}>
         <svg
+          ref={svgRef}
           role="img"
           aria-label="패턴 도면"
           className={svgClass}
-          onWheel={handleWheel}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={() => {
-            if (panOrigin) setPanOrigin(null);
-            setHoverSnap(null);
-          }}
+          onMouseLeave={() => setHoverSnap(null)}
         >
           <g data-part="grid" aria-hidden="true">
             <path d={grid.minor} className={styles.gridMinor} />

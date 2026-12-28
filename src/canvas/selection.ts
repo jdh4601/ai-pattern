@@ -14,6 +14,13 @@ export function isBoxDrag(startScreen: Point, endScreen: Point): boolean {
   return Math.hypot(endScreen.x - startScreen.x, endScreen.y - startScreen.y) >= DRAG_THRESHOLD_PX;
 }
 
+export function clampPointToBounds(point: Point, width: number, height: number): Point {
+  return {
+    x: Math.min(Math.max(point.x, 0), width),
+    y: Math.min(Math.max(point.y, 0), height),
+  };
+}
+
 export function buildSheetDragRect(startScreen: Point, endScreen: Point, viewport: Viewport): Rect {
   return normalizeRect(screenToSheet(startScreen, viewport), screenToSheet(endScreen, viewport));
 }
