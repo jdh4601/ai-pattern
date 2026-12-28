@@ -10,5 +10,5 @@ export function open(source: string, options: OpenOptions = {}): Result<PatternS
   const result = readPattern(doc.value, options);
   if (!result.ok) return result;
   const pattern = result.value;
-  return ok({ source, options, pattern, measurements: measureGarment(pattern) });
+  return ok({ source, options, pattern, measurements: measureGarment(pattern, doc.value) });
 }

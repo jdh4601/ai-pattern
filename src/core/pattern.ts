@@ -1,15 +1,13 @@
 import type { Block, DxfDocument } from './dxf/document';
 import type { OpenOptions, Pattern, PatternError, PatternPiece, PieceRole, PiecePlacement } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
-import { contour, dot, last, paths, splitEdges } from './geometry';
+import { contour, dot, factorFor, last, notchLayers, paths, splitEdges } from './geometry';
 import { recognize, upDirection } from './neck';
 
-export const factorFor = (units: Pattern['units']) => units === 'inch' ? 25.4 : 1;
-
 function identify(name: string): PieceRole | null {
-  if (/FR$|\bFRONT$/i.test(name)) return 'front';
-  if (/BK$|\bBACK$/i.test(name)) return 'back';
-  if (/CO$|\bCOLLAR$/i.test(name)) return 'collar';
+  if (/(?:FR|\bFRONT|앞판)$/i.test(name)) return 'front';
+  if (/(?:BK|\bBACK|뒤판)$/i.test(name)) return 'back';
+  if (/(?:CO|\bCOLLAR|카라|에리)$/i.test(name)) return 'collar';
   return null;
 }
 
@@ -27,11 +25,17 @@ function makePiece(block: Block, role: PieceRole | null, factor: number): Patter
   if (!outline) return null;
   const grain = paths(block, 7, factor)[0];
   const internal = paths(block, 8, factor);
+  const seams = paths(block, 14, factor);
+  // Show the cut contour, but only expose stitching lines for length selection.
+  const closed = seams.length ? contour(block, 14, factor) : outline;
+  const edges = closed ? splitEdges(closed) : seams.map((points, i) => ({
+    points, id: 'seam-' + i, role: 'other' as const,
+  }));
   return {
-    id: block.id, name: block.name, role, outline, edges: splitEdges(outline),
+    id: block.id, name: block.name, role, outline, edges,
     grainline: grain && grain.length >= 2 ? [grain[0]!, last(grain)] : null,
-    internalLines: internal.length ? internal : paths(block, 85, factor),
-    notches: paths(block, 4, factor).flat(),
+    internalLines: [...(internal.length ? internal : paths(block, 85, factor)), ...seams],
+    notches: notchLayers.flatMap(layer => paths(block, layer, factor).flat()),
   };
 }
 
@@ -81,12 +85,18 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
   if (!blocks.length) return err({ code: 'size-not-found', message: '해당 사이즈가 없습니다.', sizes });
   const roles = pieceRoles(blocks, options);
   const pieces: PatternPiece[] = [];
+  const invalid = (block: Block) => err({ code: 'invalid-geometry',
+    message: '조각 ‘' + block.name + '’의 이름이나 외곽선 연결을 확인해 주세요.' } as const);
   for (const [i, block] of blocks.entries()) {
-    const piece = makePiece(block, roles[i]!, factorFor(units));
-    if (!piece || pieces.some(p => p.id === piece.id)) {
-      return err({ code: 'invalid-geometry', message: '조각 이름이나 외곽선 연결을 확인해 주세요.' });
+    const role = roles[i]!;
+    const piece = makePiece(block, role, factorFor(units));
+    if (!piece || blocks.some(b => b !== block && b.id === block.id)) {
+      if (role && role !== 'other') return invalid(block);
+      continue;
     }
-    pieces.push(recognize(piece, paths(block, 6, factorFor(units)), options));
+    pieces.push(block.paths.some(p => p.layer === 14)
+      ? piece : recognize(piece, paths(block, 6, factorFor(units)), options));
   }
+  if (!pieces.length) return invalid(blocks[0]!);
   return ok({ styleName: doc.styleName, units, sizes, size, pieces, placements: place(pieces) });
 }

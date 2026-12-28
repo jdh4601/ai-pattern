@@ -1,56 +1,69 @@
 import type { Pattern, Point } from '../shared/pattern';
 import { movePoints, type DxfDocument } from './dxf/document';
-import { add, cross, distance, dot, last, length, scale, span, sub, unit } from './geometry';
+import {
+  add, blockFor, cross, distance, dot, factorFor, joinTolerance, last, length, notchLayers, scale, span, sub, unit,
+} from './geometry';
 import type { Body, Garment } from './neck';
-import { factorFor } from './pattern';
+import { segmentIndex } from './segments';
 
 type Shift = (point: Point, layer: number) => Point;
-const editable = new Set([1, 84, 2, 3, 4, 6, 8, 85]);
+const editable = new Set([1, 84, 2, 3, ...notchLayers, 6, 8, 85]);
 
 function transform(doc: DxfDocument, id: string, pattern: Pattern, shift: Shift) {
   const factor = factorFor(pattern.units);
-  const block = doc.blocks.find(b => b.id === id && b.size === pattern.size)!;
+  const block = blockFor(doc, pattern, id)!;
   return movePoints(doc, block, (p, path) => {
     if (!editable.has(path.layer)) return p;
     return scale(shift(scale(p, factor), path.layer), 1 / factor);
-  });
+  }, pattern.units === 'inch' ? 5 : 4);
 }
 
 // Project onto the measured curve so points shared by sparse and dense copies
 // receive the same displacement, independent of their vertex indices.
-function positionOnNeck(neck: readonly Point[], p: Point) {
-  let along = 0, best = Infinity, travelled = 0;
+function neckProjection(neck: readonly Point[]) {
+  const search = segmentIndex(neck);
+  const offsets = [0];
   for (let i = 1; i < neck.length; i++) {
-    const a = neck[i - 1]!, b = neck[i]!;
-    const segment = sub(b, a);
-    const t = Math.min(1, Math.max(0, dot(sub(p, a), segment) / dot(segment, segment)));
-    const gap = distance(p, add(a, scale(segment, t)));
-    if (gap < best) {
-      along = travelled + t * distance(a, b);
-      best = gap;
-    }
-    travelled += distance(a, b);
+    offsets.push(last(offsets) + distance(neck[i - 1]!, neck[i]!));
   }
-  return { gap: best, fraction: along / travelled };
+  return (p: Point, radius: number) => {
+    let along = 0, best = Infinity;
+    search(p, p, radius, i => {
+      const a = neck[i]!, b = neck[i + 1]!;
+      const segment = sub(b, a);
+      const t = Math.min(1, Math.max(0, dot(sub(p, a), segment) / dot(segment, segment)));
+      const gap = distance(p, add(a, scale(segment, t)));
+      if (gap < best) {
+        along = offsets[i]! + t * distance(a, b);
+        best = gap;
+      }
+      return best === 0;
+    });
+    return best <= radius ? along / last(offsets) : null;
+  };
 }
 
 export function shiftNeck(doc: DxfDocument, pattern: Pattern, body: Body, mm: number, raise: boolean) {
   const { neck, shoulder, up } = body;
+  const project = neckProjection(neck);
   const inward = scale(span(shoulder), -1);
   const delta = raise ? scale(up, mm) : scale(inward, mm / Math.abs(cross(up, inward)));
   return transform(doc, body.piece.id, pattern, (point, layer) => {
-    const { gap, fraction } = positionOnNeck(neck, point);
-    if (gap > (layer === 1 ? 1e-6 : 2 + 1e-9)) return point;
+    const fraction = project(point, layer === 1 ? joinTolerance : 2 + 1e-9);
+    if (fraction === null) return point;
     const t = raise ? 1 - fraction : fraction;
     return add(point, scale(delta, t * t * (3 - 2 * t)));
   });
 }
 
 export function resizeCollar(doc: DxfDocument, pattern: Pattern, garment: Garment, target: number) {
-  const { attach, collar } = garment;
+  const { attach, collar, collarFold } = garment;
   const axis = unit(span(attach));
-  const center = scale(add(attach[0]!, last(attach)), 0.5);
-  const change = target / length(attach) - 1;
-  return transform(doc, collar.id, pattern, p =>
-    add(p, scale(axis, change * dot(sub(p, center), axis))));
+  const center = collarFold ?? scale(add(attach[0]!, last(attach)), 0.5);
+  const change = target / ((collarFold ? 2 : 1) * length(attach)) - 1;
+  return transform(doc, collar.id, pattern, (p, layer) => {
+    const projection = dot(sub(p, center), axis);
+    if (collarFold && (layer === 6 || Math.abs(projection) <= 0.01)) return p;
+    return add(p, scale(axis, change * projection));
+  });
 }

@@ -7,7 +7,7 @@ import { distance, last, length } from './geometry';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
 import { resizeCollar, shiftNeck } from './transform';
-import { near, validOutlines } from './validation';
+import { near, outlineError } from './validation';
 
 const invalid = err({ code: 'invalid-geometry',
   message: '수정 후 외곽선이 뒤집히거나 끊어지거나 유지해야 할 치수가 바뀝니다.' } as const);
@@ -23,8 +23,8 @@ function adjusted(doc: DxfDocument, session: PatternSession, g: Garment,
   if (a.mm >= g.front.depth) return invalid;
   const raised = shiftNeck(doc, session.pattern, g.front, a.mm, true);
   const pattern = readPattern(raised, session.options);
-  if (!pattern.ok) return invalid;
-  const measured = measureGarment(pattern.value);
+  if (!pattern.ok) return pattern;
+  const measured = measureGarment(pattern.value, raised);
   if (!measured.ok) return invalid;
   const target = m.collarLength + measured.value.neckTotal - m.neckTotal;
   return target > 0 ? ok(resizeCollar(raised, session.pattern, g, target)) : invalid;
@@ -74,17 +74,20 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
   }
   if (!before.measurements.ok) return before.measurements;
   const measurementsBefore = before.measurements.value;
-  const garment = garmentOf(before.pattern);
-  if (!garment.ok) return garment;
   const doc = parseDxf(before.source);
   if (!doc.ok) return doc;
-  if (!validOutlines(doc.value, before.pattern)) return invalid;
+  const garment = garmentOf(before.pattern, doc.value);
+  if (!garment.ok) return garment;
+  const beforeError = outlineError(doc.value, before.pattern);
+  if (beforeError) return err({ code: 'invalid-geometry', message: beforeError });
   const result = adjusted(doc.value, before, garment.value, adjustment, measurementsBefore);
   if (!result.ok) return result;
   const pattern = readPattern(result.value, before.options);
-  if (!pattern.ok || !validOutlines(result.value, pattern.value)) return invalid;
-  const next = garmentOf(pattern.value);
-  const measurements = measureGarment(pattern.value);
+  if (!pattern.ok) return pattern;
+  const afterError = outlineError(result.value, pattern.value);
+  if (afterError) return err({ code: 'invalid-geometry', message: afterError });
+  const next = garmentOf(pattern.value, result.value);
+  const measurements = measureGarment(pattern.value, result.value);
   if (!next.ok || !measurements.ok ||
       !preserved(adjustment, measurementsBefore, measurements.value, garment.value, next.value)) return invalid;
   // Keep unchanged hems and the collar centre fixed when overlaying the two versions.

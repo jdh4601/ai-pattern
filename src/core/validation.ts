@@ -1,9 +1,10 @@
 import type { Measurements, Pattern, PatternError, PatternSession, Point } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { parseDxf, type Block, type DxfDocument } from './dxf/document';
-import { contour, cross, distance, dot, last, paths, sub } from './geometry';
+import { blockFor, contour, cross, distance, dot, factorFor, last, paths, sub } from './geometry';
 import { measureGarment } from './neck';
-import { factorFor, readPattern } from './pattern';
+import { readPattern } from './pattern';
+import { segmentIndex } from './segments';
 
 function intersects(a: Point, b: Point, c: Point, d: Point) {
   const side = (p: Point, q: Point, r: Point) => Math.sign(cross(sub(q, p), sub(r, p)));
@@ -16,14 +17,13 @@ function intersects(a: Point, b: Point, c: Point, d: Point) {
 export function isSimple(points: readonly Point[]): boolean {
   const n = points.length - 1;
   if (n < 3 || distance(points[0]!, last(points)) > 1e-6) return false;
+  const search = segmentIndex(points);
   for (let i = 0; i < n; i++) {
     const a = points[i]!, b = points[i + 1]!;
     const u = sub(b, a), v = sub(points[(i + 2) % n]!, b);
     if (distance(a, b) < 1e-6 || (Math.abs(cross(u, v)) < 1e-9 && dot(u, v) < 0)) return false;
-    for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue;
-      if (intersects(a, b, points[j]!, points[j + 1]!)) return false;
-    }
+    if (search(a, b, 0, j => j >= i + 2 && !(i === 0 && j === n - 1) &&
+      intersects(a, b, points[j]!, points[j + 1]!))) return false;
   }
   return true;
 }
@@ -37,18 +37,19 @@ function connectedCopies(block: Block, factor: number) {
     copies.some(copy => match(line, copy) || match(line, [...copy].reverse())));
 }
 
-export function validOutlines(doc: DxfDocument, pattern: Pattern) {
+export function outlineError(doc: DxfDocument, pattern: Pattern): string | null {
   const factor = factorFor(pattern.units);
-  return pattern.pieces.every(piece => {
-    if (!piece.role || piece.role === 'other') return true;
-    if (!isSimple(piece.outline)) return false;
-    const block = doc.blocks.find(b => b.id === piece.id && b.size === pattern.size);
-    if (!block || !connectedCopies(block, factor)) return false;
-    if (!block.paths.some(p => p.layer === 84)) return true;
+  for (const piece of pattern.pieces) {
+    if (!piece.role || piece.role === 'other') continue;
+    const block = blockFor(doc, pattern, piece.id);
+    const message = '‘' + piece.name + '’ 조각의 외곽선과 내부선 연결을 확인해 주세요.';
+    if (!block || !isSimple(piece.outline) || !connectedCopies(block, factor)) return message;
+    if (!block.paths.some(p => p.layer === 84)) continue;
     const copy = contour(block, 84, factor);
-    return copy && isSimple(copy) &&
-      piece.edges.every(e => copy.some(p => distance(p, e.points[0]!) <= 0.1));
-  });
+    if (!copy || !isSimple(copy) ||
+      piece.edges.some(e => !copy.some(p => distance(p, e.points[0]!) <= 0.1))) return message;
+  }
+  return null;
 }
 
 export const near = (a: number, b: number) => Math.abs(a - b) <= 0.1 + 1e-9;
@@ -63,8 +64,10 @@ export function exportDxf(session: PatternSession): Result<string, PatternError>
   const doc = parseDxf(session.source);
   if (!doc.ok) return failed;
   const pattern = readPattern(doc.value, session.options);
-  if (!pattern.ok || !validOutlines(doc.value, pattern.value)) return failed;
-  const measured = measureGarment(pattern.value);
+  if (!pattern.ok) return err({ code: 'verification-failed', message: pattern.error.message });
+  const message = outlineError(doc.value, pattern.value);
+  if (message) return err({ code: 'verification-failed', message });
+  const measured = measureGarment(pattern.value, doc.value);
   if (!measured.ok || !agrees(measured.value, session.measurements.value)) return failed;
   return ok(session.source);
 }
