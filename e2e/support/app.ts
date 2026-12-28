@@ -6,14 +6,14 @@ import { _electron as electron, type ElectronApplication, type Page } from '@pla
 
 export interface RunningApp { app: ElectronApplication; page: Page; folder: string; logPath: string }
 
-/** Starts the built app with an empty profile and the fake Claude CLI. */
+/** Starts the built app with an empty profile and the fake Codex CLI. */
 export async function startApp(): Promise<RunningApp> {
   const folder = await mkdtemp(join(tmpdir(), 'ai-pattern-e2e-'));
-  const logPath = join(folder, 'claude.jsonl');
-  const { ANTHROPIC_API_KEY: _key, ...env } = process.env as Record<string, string>;
+  const logPath = join(folder, 'codex.jsonl');
+  const { ANTHROPIC_API_KEY: _key, OPENAI_API_KEY: _openai, ...env } = process.env as Record<string, string>;
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${join(folder, 'profile')}`],
-    env: { ...env, AI_PATTERN_CLAUDE_PATH: resolve('e2e/support/fake-claude.mjs'), FAKE_CLAUDE_LOG: logPath },
+    env: { ...env, AI_PATTERN_CODEX_PATH: resolve('e2e/support/fake-codex.mjs'), FAKE_CODEX_LOG: logPath },
   });
   const page = await app.firstWindow();
   // Menu commands reach the page only after it has rendered.

@@ -13,7 +13,7 @@
 | `src/core/` | DXF와 치수 계산. React, DOM, Node API 금지 | aip-core |
 | `src/canvas/` | 도면과 도구 | aip-canvas |
 | `src/panel/` | 대화 패널과 창 | aip-panel |
-| `src/ai/`, `electron/` | Claude API와 메인 프로세스 | aip-ai |
+| `src/ai/`, `electron/` | AI 연결(Codex CLI · Claude API)과 메인 프로세스 | 통합 담당 (이전: aip-ai) |
 
 ## 규칙
 
@@ -34,7 +34,7 @@
 |---|---|
 | `npm start` | 빌드하고 앱을 연다 |
 | `npm run check` | 타입 검사와 단위 테스트 |
-| `npm run e2e` | 빌드하고 실제 데스크톱 창에서 전체 흐름을 테스트한다. 가짜 Claude CLI를 사용한다 |
+| `npm run e2e` | 빌드하고 실제 데스크톱 창에서 전체 흐름을 테스트한다. 가짜 Codex CLI를 사용한다 |
 | `npm run package` | `release/mac-arm64/AI Pattern.app`을 만든다. 이 Mac에서만 쓰는 임시 서명이다 |
 
-API 키가 없으면 이 Mac에 로그인된 Claude CLI(Sonnet)를 사용한다.
+API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol`)를 사용한다. 설정에 Claude API 키를 등록하면 Claude API(Opus)를 사용한다.

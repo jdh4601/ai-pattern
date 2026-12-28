@@ -32,7 +32,7 @@ export function ApiKeyDialog({ hasKey, isSaving, error, onSave, onClear, onClose
         <p className={styles.text}>
           {hasKey
             ? '저장된 키가 있습니다. 새 키를 입력하면 바뀝니다.'
-            : 'API 키가 없으면 이 Mac에 로그인된 Claude CLI(Sonnet)를 사용합니다. API 키를 쓰려면 입력해 주세요.'}
+            : 'API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2)를 사용합니다. Claude API 키를 쓰려면 입력해 주세요.'}
           {' '}키는 macOS 보안 저장소로 암호화해 이 Mac에 보관합니다.
         </p>
         <label className={styles.field}>

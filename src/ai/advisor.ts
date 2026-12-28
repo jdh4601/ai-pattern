@@ -67,6 +67,6 @@ const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): P
 export const createAdvisor = ({ client, readAttachment }: AdvisorOptions): PatternAdvisor =>
   createAdvisorWith(sendWithApi(client), readAttachment);
 
-/** Claude CLI with claude-sonnet-5-6, on the account that is logged in on this Mac. */
+/** Codex CLI with gpt-6.2-sol, on the account that is logged in on this Mac. */
 export const createCliAdvisor = ({ readAttachment, ...cli }: CliAdvisorOptions): PatternAdvisor =>
   createAdvisorWith(sendWithCli(cli), readAttachment);

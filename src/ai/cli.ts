@@ -1,16 +1,40 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import type Anthropic from '@anthropic-ai/sdk';
+
 import type { AiError } from '../shared/ai';
-import { err } from '../shared/result';
+import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
 import { CLI_ERRORS, EMPTY_OUTCOME, readLine, toReply } from './cli-result';
 import { aiError } from './errors';
+import { extractPdf } from './pdf';
+import type { PdfExtractor } from './pdf';
 import type { ModelRequest, SendRequest } from './request';
 
-const MODEL = 'claude-sonnet-5-6';
+const MODEL = 'gpt-6.2-sol';
 const STDERR_LIMIT = 4000;
+
+/** Disables Codex agent tools so untrusted attachment text cannot read local files or run shell commands. */
+const DISABLED_FEATURES: readonly string[] = [
+  'shell_tool', 'unified_exec', 'unified_exec_tty', 'view_image',
+  'multi_agent', 'multi_agent_v2', 'apps', 'plugins', 'hooks',
+  'browser_use', 'computer_use', 'image_generation', 'code_mode_host',
+  'sleep_tool', 'goals', 'pets',
+];
+
+/** Environment variables that would replace the ChatGPT account logged in to Codex CLI. */
+const OTHER_ACCOUNT: readonly string[] = [
+  'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_ORG_ID', 'OPENAI_ORGANIZATION', 'OPENAI_PROJECT',
+  'CODEX_API_KEY', 'CODEX_OSS_BASE_URL',
+];
+
+const IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
+};
 
 export interface CliOptions {
   /** Absolute path, or null when the CLI is not installed. */
@@ -18,6 +42,8 @@ export interface CliOptions {
   /** An empty folder of its own, so that the CLI finds no project files. */
   workingDirectory: string;
   env: NodeJS.ProcessEnv;
+  /** Extracts text and page images from attached PDFs. Defaults to macOS PDFKit. */
+  readPdf?: PdfExtractor;
   /** Without any output for this long, the request has failed. */
   idleTimeoutMs?: number;
   totalTimeoutMs?: number;
@@ -25,24 +51,88 @@ export interface CliOptions {
   killGraceMs?: number;
 }
 
-const toArguments = ({ system, format }: ModelRequest): string[] => [
-  '-p', '--safe-mode', '--model', MODEL, '--effort', 'medium', '--tools', '', '--strict-mcp-config',
-  '--no-session-persistence', '--permission-mode', 'dontAsk', '--system-prompt', system,
-  '--json-schema', JSON.stringify(format.schema),
-  '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+/** OpenAI strict JSON Schema forbids sibling keywords next to `$ref` and requires `type` on `const`/`enum`. */
+const normalizeSchema = (schema: Record<string, unknown>): Record<string, unknown> => {
+  const defs = (schema.$defs ?? {}) as Record<string, unknown>;
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (!node || typeof node !== 'object') return node;
+    const obj = node as Record<string, unknown>;
+    if (typeof obj.$ref === 'string' && obj.$ref.startsWith('#/$defs/')) {
+      const target = walk(defs[obj.$ref.slice('#/$defs/'.length)]) as Record<string, unknown>;
+      const { $ref: _ref, ...rest } = obj;
+      return { ...target, ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, walk(v)])) };
+    }
+    const { $defs: _defs, ...rest } = obj;
+    const out = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, walk(v)]));
+    if (!('type' in out) && typeof out.const === 'string') out.type = 'string';
+    if (!('type' in out) && Array.isArray(out.enum) && out.enum.every((item) => typeof item === 'string')) {
+      out.type = 'string';
+    }
+    return out;
+  };
+  return walk(schema) as Record<string, unknown>;
+};
+
+interface PreparedPayload { prompt: string; schemaPath: string; images: string[] }
+
+const appendBlock = async (
+  block: Anthropic.ContentBlockParam, tempDir: string, parts: string[], images: string[],
+  readPdf: PdfExtractor, signal: AbortSignal | undefined,
+): Promise<Result<void, AiError>> => {
+  if (block.type === 'text') {
+    parts.push(block.text);
+    return ok(undefined);
+  }
+  if (block.type === 'image' && block.source.type === 'base64') {
+    const ext = IMAGE_EXTENSIONS[block.source.media_type] ?? 'png';
+    const file = path.join(tempDir, `image-${images.length + 1}.${ext}`);
+    await writeFile(file, Buffer.from(block.source.data, 'base64'));
+    images.push(file);
+    parts.push(`[첨부 이미지 #${images.length}]`);
+    return ok(undefined);
+  }
+  if (block.type === 'document' && block.source.type === 'text') {
+    parts.push(block.source.data);
+    return ok(undefined);
+  }
+  if (block.type === 'document' && block.source.type === 'base64' && block.source.media_type === 'application/pdf') {
+    const extracted = await readPdf(Buffer.from(block.source.data, 'base64'), tempDir, `pdf-${images.length + 1}`, signal);
+    if (!extracted.ok) return extracted;
+    for (const page of extracted.value.pages) {
+      images.push(page.imagePath);
+      const text = page.text.trim();
+      parts.push(`[PDF ${page.pageNumber}쪽 — 첨부 이미지 #${images.length}]${text ? `\n${text}` : ''}`);
+    }
+    return ok(undefined);
+  }
+  return err(aiError('attachment-unreadable', '지원하지 않는 첨부 형식입니다.'));
+};
+
+const preparePayload = async (
+  request: ModelRequest, tempDir: string, readPdf: PdfExtractor, signal: AbortSignal | undefined,
+): Promise<Result<PreparedPayload, AiError>> => {
+  const schemaPath = path.join(tempDir, 'schema.json');
+  await writeFile(schemaPath, JSON.stringify(normalizeSchema(request.format.schema)));
+  const parts: string[] = [`[시스템 지시]\n${request.system}\n\n[사용자 요청]`];
+  const images: string[] = [];
+  for (const block of request.content) {
+    const step = await appendBlock(block, tempDir, parts, images, readPdf, signal);
+    if (!step.ok) return step;
+  }
+  return ok({ prompt: `${parts.join('\n\n')}\n`, schemaPath, images });
+};
+
+const toArguments = (schemaPath: string, images: readonly string[]): string[] => [
+  'exec', '-m', MODEL, '-s', 'read-only',
+  '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--no-subagents',
+  ...DISABLED_FEATURES.flatMap((feature) => ['--disable', feature]),
+  ...images.flatMap((image) => ['-i', image]),
+  '--output-schema', schemaPath, '--json', '-',
 ];
 
-const toInput = ({ content }: ModelRequest): string =>
-  `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`;
-
-/** These would replace the account that is logged in to the CLI, which is the one the settings mention. */
-const OTHER_ACCOUNT: readonly string[] = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL'];
-
 const toEnvironment = (executable: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
-  // The CLI retries ten times by default, which hides a lost connection for minutes. The SDK also retries twice.
-  CLAUDE_CODE_MAX_RETRIES: '2',
   ...Object.fromEntries(Object.entries(env).filter(([name]) => !OTHER_ACCOUNT.includes(name))),
-  // An npm install of the CLI starts with `env node`, and node sits in the same folder.
   PATH: [path.dirname(executable), env.PATH].filter(Boolean).join(path.delimiter),
 });
 
@@ -53,7 +143,6 @@ const stop = (child: ChildProcessWithoutNullStreams, graceMs: number): void => {
   child.once('exit', () => clearTimeout(timer));
 };
 
-/** Calls `onLine` for each complete line. A character split between two chunks is put back together. */
 const readLines = (stream: NodeJS.ReadableStream, onLine: (line: string) => void): void => {
   let rest = '';
   stream.setEncoding('utf8');
@@ -77,12 +166,10 @@ const converse = (
     clearTimeout(totalTimer);
     signal?.removeEventListener('abort', onAbort);
     stop(child, limits.killGraceMs);
-    resolve(reply); // Later calls have no effect.
+    resolve(reply);
   };
-  const settleWith = (fallback: AiError): void =>
-    settle(outcome.result ? toReply(outcome.result, outcome.category) : err(fallback));
   const onAbort = (): void => settle(err(aiError('cancelled')));
-  const onTimeout = (): void => settleWith(CLI_ERRORS.timedOut);
+  const onTimeout = (): void => settle(toReply(outcome, stderr, CLI_ERRORS.timedOut));
 
   let idleTimer = setTimeout(onTimeout, limits.idleTimeoutMs);
   const totalTimer = setTimeout(onTimeout, limits.totalTimeoutMs);
@@ -94,28 +181,39 @@ const converse = (
   });
   readLines(child.stdout, (line) => {
     outcome = readLine(outcome, line);
-    if (!outcome.result) return;
+    if (!outcome.completed && !outcome.failed) return;
     clearTimeout(idleTimer);
     idleTimer = setTimeout(onTimeout, limits.killGraceMs);
   });
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', (chunk: string) => { stderr = (stderr + chunk).slice(-STDERR_LIMIT); });
   child.on('error', () => settle(err(CLI_ERRORS.notInstalled)));
-  child.on('close', () => settleWith(/unknown option/i.test(stderr) ? CLI_ERRORS.outdated : CLI_ERRORS.exited));
-  // The process ended before reading everything (EPIPE). `close` reports why.
+  child.on('close', () => settle(toReply(outcome, stderr, CLI_ERRORS.exited)));
   child.stdin.on('error', () => undefined);
   child.stdin.end(input);
 });
 
-/** Uses the Claude CLI that is installed and logged in on this Mac. */
+/** Uses the Codex CLI (gpt-6.2-sol) that is installed and logged in on this Mac. */
 export const sendWithCli = (options: CliOptions): SendRequest => async (request, signal) => {
-  const { executable, workingDirectory, env, idleTimeoutMs = 180_000, totalTimeoutMs = 600_000, killGraceMs = 3000 } = options;
+  const {
+    executable, workingDirectory, env, readPdf = extractPdf,
+    idleTimeoutMs = 180_000, totalTimeoutMs = 600_000, killGraceMs = 3000,
+  } = options;
   if (executable === null) return err(CLI_ERRORS.notInstalled);
   if (signal?.aborted) return err(aiError('cancelled'));
-  const child = spawn(executable, toArguments(request), {
-    cwd: workingDirectory,
-    env: toEnvironment(executable, env),
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
-  return converse(child, toInput(request), { idleTimeoutMs, totalTimeoutMs, killGraceMs }, signal);
+
+  const tempDir = await mkdtemp(path.join(tmpdir(), 'ai-pattern-codex-'));
+  try {
+    const payload = await preparePayload(request, tempDir, readPdf, signal);
+    if (!payload.ok) return payload;
+    if (signal?.aborted) return err(aiError('cancelled'));
+    const child = spawn(executable, toArguments(payload.value.schemaPath, payload.value.images), {
+      cwd: workingDirectory,
+      env: toEnvironment(executable, env),
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    return await converse(child, payload.value.prompt, { idleTimeoutMs, totalTimeoutMs, killGraceMs }, signal);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
 };

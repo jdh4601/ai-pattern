@@ -1,12 +1,11 @@
 /**
- * Asks the real Claude twice (analysis, then solutions) and prints the results.
+ * Asks the real AI twice (analysis, then solutions) and prints the results.
  *
  *   npx tsx scripts/try-ai.ts "카라 다는 선이 울어요" photo.jpg order.pdf memo.txt
  *   npx tsx scripts/try-ai.ts --cli "카라 다는 선이 울어요" photo.jpg
  *
- * Without `--cli` it calls the API, which costs money. The SDK finds the credentials (ANTHROPIC_API_KEY or an
- * `ant auth login` profile) and they are never printed. With `--cli` it uses the Claude CLI that is logged in on
- * this Mac, which counts towards the usage limit of that account.
+ * Without `--cli` it calls the Claude API, which costs money. With `--cli` it uses the Codex CLI (gpt-6.2-sol)
+ * that is logged in on this Mac, which counts towards the usage limit of that account.
  */
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -16,7 +15,7 @@ import Anthropic from '@anthropic-ai/sdk';
 
 import { createAdvisor, createCliAdvisor } from '../src/ai/advisor';
 import type { AttachmentContent, ReadAttachment } from '../src/ai/attachments';
-import { findClaude, searchDirectories } from '../src/ai/cli-path';
+import { findCodex, searchDirectories } from '../src/ai/cli-path';
 import type { AiError, PatternAdvisor, PatternContext } from '../src/shared/ai';
 import { err, ok } from '../src/shared/result';
 import type { Result } from '../src/shared/result';
@@ -56,7 +55,7 @@ const report = <T>(title: string, startedAt: number, result: Result<T, AiError>)
 
 const connect = async (useCli: boolean, readAttachment: ReadAttachment): Promise<PatternAdvisor> => {
   if (!useCli) return createAdvisor({ client: new Anthropic(), readAttachment });
-  const executable = await findClaude(searchDirectories(process.env, homedir()));
+  const executable = await findCodex(searchDirectories(process.env, homedir()));
   const workingDirectory = await mkdtemp(join(tmpdir(), 'try-ai-'));
   return createCliAdvisor({ executable, workingDirectory, env: process.env, readAttachment });
 };
@@ -66,7 +65,7 @@ const main = async (): Promise<void> => {
   const [question, ...files] = args.filter((arg) => arg !== '--cli');
   if (!question) {
     console.error('사용법: npx tsx scripts/try-ai.ts [--cli] "질문" [이미지, PDF, 텍스트 파일...]\n'
-      + '실제 Claude를 두 번 호출합니다. API 방식은 요금이 발생하고, --cli는 로그인한 계정의 사용 한도를 씁니다.');
+      + '실제 AI를 두 번 호출합니다. API 방식은 Claude 요금이 발생하고, --cli는 로그인한 Codex 계정의 사용 한도를 씁니다.');
     process.exitCode = 1;
     return;
   }

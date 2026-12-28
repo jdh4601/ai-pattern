@@ -2,12 +2,12 @@ import { chmod, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { findClaude, searchDirectories } from './cli-path';
+import { findCodex, searchDirectories } from './cli-path';
 
 const makeDirectory = () => mkdtemp(path.join(tmpdir(), 'cli-path-'));
-const addClaude = async (directory: string, mode = 0o755): Promise<string> => {
+const addCodex = async (directory: string, mode = 0o755): Promise<string> => {
   await mkdir(directory, { recursive: true });
-  const file = path.join(directory, 'claude');
+  const file = path.join(directory, 'codex');
   await writeFile(file, '');
   await chmod(file, mode);
   return file;
@@ -25,12 +25,12 @@ it('ignores relative and repeated PATH entries', () => {
 
 it('skips folders and files that cannot be run', async () => {
   const [folder, plain, good] = await Promise.all([makeDirectory(), makeDirectory(), makeDirectory()]);
-  await mkdir(path.join(folder, 'claude'));
-  await addClaude(plain, 0o644);
-  const executable = await addClaude(good);
-  expect(await findClaude([folder, plain, '/nonexistent', good])).toBe(executable);
+  await mkdir(path.join(folder, 'codex'));
+  await addCodex(plain, 0o644);
+  const executable = await addCodex(good);
+  expect(await findCodex([folder, plain, '/nonexistent', good])).toBe(executable);
 });
 
 it('returns null when nothing is found', async () => {
-  expect(await findClaude([await makeDirectory()])).toBeNull();
+  expect(await findCodex([await makeDirectory()])).toBeNull();
 });

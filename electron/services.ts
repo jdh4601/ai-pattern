@@ -7,7 +7,7 @@ import { app, nativeImage, safeStorage } from 'electron';
 import { createAdvisor, createCliAdvisor } from '../src/ai/advisor';
 import { createApiClient } from '../src/ai/api';
 import type { ReadAttachment } from '../src/ai/attachments';
-import { findClaude, searchDirectories } from '../src/ai/cli-path';
+import { findCodex, searchDirectories } from '../src/ai/cli-path';
 import type { PatternAdvisor } from '../src/shared/ai';
 import { chooseAdvisor, createAiService } from './ai-service';
 import type { AiService } from './ai-service';
@@ -36,11 +36,11 @@ const createApi = (readAttachment: ReadAttachment) => (apiKey: string): PatternA
   createAdvisor({ client: createApiClient(apiKey), readAttachment });
 
 const createCli = (readAttachment: ReadAttachment, userData: string) => async (): Promise<PatternAdvisor> => {
-  const workingDirectory = path.join(userData, 'claude-cli');
+  const workingDirectory = path.join(userData, 'codex-cli');
   await mkdir(workingDirectory, { recursive: true });
   // Only for end-to-end tests. An installed app must not run a program named by its environment.
-  const override = app.isPackaged ? undefined : process.env.AI_PATTERN_CLAUDE_PATH;
-  const executable = override ?? await findClaude(searchDirectories(process.env, homedir()));
+  const override = app.isPackaged ? undefined : process.env.AI_PATTERN_CODEX_PATH;
+  const executable = override ?? await findCodex(searchDirectories(process.env, homedir()));
   return createCliAdvisor({ executable, workingDirectory, env: process.env, readAttachment });
 };
 

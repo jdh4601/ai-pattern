@@ -1,12 +1,16 @@
+import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
 import type { AiErrorCode } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import { createCliAdvisor } from './advisor';
 import type { ReadAttachment } from './attachments';
 import type { CliOptions } from './cli';
-import { createFakeCli, emitting, isRunning, successResult, waitUntil } from './cli-testing';
+import {
+  agentMessage, createFakeCli, emitting, isRunning, successEvents, turnCompleted, turnFailed, waitUntil,
+} from './cli-testing';
 import type { FakeCli } from './cli-testing';
-import { ANALYSIS_FORMAT } from './contract';
-import { errorForStopReason } from './errors';
 import { ANALYSIS_SYSTEM } from './prompt';
 import { adviceReply, analysisReply, context, solutionRequest } from './testing';
 
@@ -18,65 +22,132 @@ const analyzeWith = async (body: string, options: Partial<CliOptions> = {}) =>
   advisorFor(await createFakeCli(body), options).analyze(context);
 
 describe('request', () => {
-  it('passes the agreed arguments and returns the checked reply', async () => {
-    const cli = await createFakeCli(emitting({ type: 'system', subtype: 'init' }, successResult(analysisReply)));
+  it('runs codex exec with gpt-6.2-sol, disabled tools, strict schema, and cleans up temp files', async () => {
+    const cli = await createFakeCli(emitting(...successEvents(analysisReply)));
     expect(await advisorFor(cli).analyze(context)).toEqual({ ok: true, value: analysisReply });
-    const { argv, cwd } = await cli.lastCall();
-    expect(argv).toEqual([
-      '-p', '--safe-mode', '--model', 'claude-sonnet-5-6', '--effort', 'medium', '--tools', '', '--strict-mcp-config',
-      '--no-session-persistence', '--permission-mode', 'dontAsk', '--system-prompt', ANALYSIS_SYSTEM,
-      '--json-schema', JSON.stringify(ANALYSIS_FORMAT.schema),
-      '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+
+    const { argv, cwd, stdin, schemaPath, schema } = await cli.lastCall();
+    expect(argv.slice(0, 10)).toEqual([
+      'exec', '-m', 'gpt-6.2-sol', '-s', 'read-only',
+      '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--no-subagents',
     ]);
+    for (const feature of ['shell_tool', 'unified_exec', 'view_image', 'code_mode_host', 'multi_agent_v2', 'apps', 'plugins', 'hooks']) {
+      expect(argv).toContain(feature);
+    }
+    expect(argv).toContain('--json');
+    expect(argv.at(-1)).toBe('-');
     expect(cwd).toBe(cli.directory);
+    expect(argv.join(' ')).not.toContain(context.question);
+    expect(stdin).toContain(ANALYSIS_SYSTEM);
+    expect(stdin).toContain(context.question);
+
+    // Schema must be inlined for OpenAI strict mode (no $defs/$ref) and cleaned up afterwards.
+    expect(schema).not.toBeNull();
+    expect(JSON.stringify(schema)).not.toContain('"$ref"');
+    expect(JSON.stringify(schema)).not.toContain('"$defs"');
+    expect(schemaPath).not.toBeNull();
+    expect(existsSync(schemaPath!)).toBe(false);
   });
 
-  it('sends the question and attachments only through stdin, as one line', async () => {
-    const cli = await createFakeCli(emitting(successResult({
-      ...analysisReply, evidence: [{ attachmentId: 'photo', note: '확인했습니다.' }],
+  it('adds explicit string types to const/enum nodes in the advice schema', async () => {
+    const cli = await createFakeCli(emitting(...successEvents(adviceReply)));
+    expect(await advisorFor(cli).propose(solutionRequest)).toEqual({ ok: true, value: adviceReply });
+
+    const { schema } = await cli.lastCall();
+    const text = JSON.stringify(schema);
+    expect(text).not.toContain('"$ref"');
+    expect(text).toContain('"const":"raise-front-neck","type":"string"');
+  });
+
+  it('sends images via -i and text/DXF attachments through stdin, then removes temp images', async () => {
+    const cli = await createFakeCli(emitting(...successEvents({
+      ...analysisReply,
+      evidence: [
+        { attachmentId: 'photo', note: '사진을 확인했습니다.' },
+        { attachmentId: 'memo', note: '메모에 앞목을 올려 달라고 적혀 있습니다.' },
+      ],
     })));
-    const readPhoto: ReadAttachment = async () =>
-      ok({ kind: 'image', name: '사진.png', mediaType: 'image/png', data: new Uint8Array([1, 2, 3]) });
-    const result = await advisorFor(cli, {}, readPhoto).analyze({ ...context, attachmentIds: ['photo'] });
+    const readAttachment: ReadAttachment = async (id) => id === 'photo'
+      ? ok({ kind: 'image', name: '사진.png', mediaType: 'image/png', data: new Uint8Array([1, 2, 3]) })
+      : ok({ kind: 'text', name: '메모.txt', text: '앞목을 올려 주세요.' });
+
+    const result = await advisorFor(cli, {}, readAttachment).analyze({ ...context, attachmentIds: ['photo', 'memo'] });
     expect(result.ok).toBe(true);
 
-    const { argv, stdin } = await cli.lastCall();
-    expect(argv.join(' ')).not.toContain(context.question);
-    expect(stdin.trimEnd().split('\n')).toHaveLength(1);
-    expect(JSON.parse(stdin)).toMatchObject({
-      type: 'user',
-      message: { role: 'user', content: [
-        { type: 'text', text: expect.stringContaining('사진.png') },
-        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AQID' } },
-        { type: 'text', text: expect.stringContaining(context.question) },
-      ] },
-    });
+    const { images, stdin } = await cli.lastCall();
+    expect(images).toHaveLength(1);
+    expect(images[0]?.base64).toBe('AQID');
+    expect(existsSync(images[0]!.path)).toBe(false);
+    expect(stdin).toContain('사진.png');
+    expect(stdin).toContain('앞목을 올려 주세요.');
   });
 
-  it('lets the CLI find node next to itself and limits its retries', async () => {
-    const cli = await createFakeCli(emitting(successResult(analysisReply)));
-    await advisorFor(cli, { env: { PATH: '/usr/bin' } }).analyze(context);
+  it('extracts PDF text and page images via -i and never drops a PDF silently', async () => {
+    const cli = await createFakeCli(emitting(...successEvents({
+      ...analysisReply,
+      evidence: [{ attachmentId: 'spec', note: '작업지시서에서 확인했습니다.' }],
+    })));
+    const readPdf: CliOptions['readPdf'] = async (_data, outDir, prefix) => {
+      const imagePath = path.join(outDir, `${prefix}-page-1.png`);
+      await writeFile(imagePath, new Uint8Array([9, 8, 7]));
+      return ok({ pages: [{ pageNumber: 1, text: '카라 폭 유지 요청', imagePath }] });
+    };
+    const readAttachment: ReadAttachment = async () =>
+      ok({ kind: 'pdf', name: '작업지시서.pdf', data: new Uint8Array([37, 80, 68, 70]) });
+
+    const result = await advisorFor(cli, { readPdf }, readAttachment).analyze({ ...context, attachmentIds: ['spec'] });
+    expect(result.ok).toBe(true);
+
+    const { images, stdin } = await cli.lastCall();
+    expect(images).toHaveLength(1);
+    expect(images[0]?.base64).toBe(Buffer.from([9, 8, 7]).toString('base64'));
+    expect(stdin).toContain('작업지시서.pdf');
+    expect(stdin).toContain('카라 폭 유지 요청');
+    expect(existsSync(images[0]!.path)).toBe(false);
+  });
+
+  it('stops before calling codex when a PDF cannot be extracted', async () => {
+    const cli = await createFakeCli(emitting(...successEvents(analysisReply)));
+    const readPdf: CliOptions['readPdf'] = async () =>
+      err({ code: 'attachment-unreadable', message: 'PDF를 읽지 못했습니다.' });
+    const readAttachment: ReadAttachment = async () =>
+      ok({ kind: 'pdf', name: '손상.pdf', data: new Uint8Array([37, 80, 68, 70]) });
+
+    const result = await advisorFor(cli, { readPdf }, readAttachment).analyze({ ...context, attachmentIds: ['bad'] });
+    expect(result).toMatchObject({ ok: false, error: { code: 'attachment-unreadable', message: expect.stringContaining('PDF') } });
+    await expect(cli.lastCall()).rejects.toThrow();
+  });
+
+  it('strips OpenAI/Codex account override environment variables and preserves PATH next to codex', async () => {
+    const cli = await createFakeCli(emitting(...successEvents(analysisReply)));
+    const overrides = {
+      OPENAI_API_KEY: 'sk-other',
+      OPENAI_BASE_URL: 'http://other.invalid',
+      OPENAI_ORG_ID: 'org-1',
+      OPENAI_ORGANIZATION: 'org-2',
+      OPENAI_PROJECT: 'proj-1',
+      CODEX_API_KEY: 'codex-key',
+      CODEX_OSS_BASE_URL: 'http://oss.invalid',
+    };
+    await advisorFor(cli, { env: { ...overrides, PATH: '/usr/bin', HOME: '/Users/someone' } }).analyze(context);
     const { env } = await cli.lastCall();
+    for (const name of Object.keys(overrides)) expect(env).not.toHaveProperty(name);
     expect(env.PATH).toBe(`${cli.directory}:/usr/bin`);
-    expect(env.CLAUDE_CODE_MAX_RETRIES).toBe('2');
-  });
-
-  it('uses only the account that is logged in to the CLI', async () => {
-    const cli = await createFakeCli(emitting(successResult(analysisReply)));
-    const credentials = { ANTHROPIC_API_KEY: 'key', ANTHROPIC_AUTH_TOKEN: 'token', ANTHROPIC_BASE_URL: 'http://other.invalid' };
-    await advisorFor(cli, { env: { ...credentials, HOME: '/Users/someone' } }).analyze(context);
-    const { env } = await cli.lastCall();
-    for (const name of Object.keys(credentials)) expect(env).not.toHaveProperty(name);
     expect(env.HOME).toBe('/Users/someone');
   });
 
-  it('asks for solutions the same way', async () => {
-    const cli = await createFakeCli(emitting(successResult(adviceReply)));
-    expect(await advisorFor(cli).propose(solutionRequest)).toEqual({ ok: true, value: adviceReply });
+  it('picks the final_answer message over earlier commentary and ignores code-mode warnings', async () => {
+    const result = await analyzeWith(emitting(
+      { type: 'item.completed', item: { id: 'item_0', type: 'error', message: 'Code Mode is unavailable', severity: 'warning' } },
+      agentMessage('먼저 도면을 살펴보겠습니다.', 'commentary'),
+      agentMessage(JSON.stringify(analysisReply), 'final_answer'),
+      turnCompleted(),
+    ));
+    expect(result).toEqual({ ok: true, value: analysisReply });
   });
 
   it('does not start the CLI when an attachment cannot be read', async () => {
-    const cli = await createFakeCli(emitting(successResult(analysisReply)));
+    const cli = await createFakeCli(emitting(...successEvents(analysisReply)));
     const result = await advisorFor(cli).analyze({ ...context, attachmentIds: ['gone'] });
     expect(result).toMatchObject({ error: { code: 'attachment-unreadable' } });
     await expect(cli.lastCall()).rejects.toThrow();
@@ -84,10 +155,10 @@ describe('request', () => {
 });
 
 describe('process', () => {
-  it('reads output that is split in the middle of Korean characters', async () => {
-    const line = JSON.stringify(successResult(analysisReply));
+  it('reads JSONL output split in the middle of Korean characters', async () => {
+    const output = successEvents(analysisReply).map((e) => JSON.stringify(e)).join('\n') + '\n';
     const result = await analyzeWith(`
-      const bytes = Buffer.from(${JSON.stringify(line)});
+      const bytes = Buffer.from(${JSON.stringify(output)});
       let at = 0;
       const next = () => {
         if (at >= bytes.length) return;
@@ -118,13 +189,13 @@ describe('process', () => {
   });
 
   it('gives up after the total time even while output keeps arriving', async () => {
-    const result = await analyzeWith("setInterval(() => emit({ type: 'system' }), 50);", { totalTimeoutMs: 1500 });
+    const result = await analyzeWith("setInterval(() => emit({ type: 'turn.started' }), 50);", { totalTimeoutMs: 1500 });
     expect(result).toMatchObject({ error: { code: 'connection-failed' } });
   });
 
-  it('uses the reply when the process stays open after printing it', async () => {
+  it('uses the reply when the process stays open after turn.completed', async () => {
     const result = await analyzeWith(
-      `${emitting(successResult(analysisReply))} setInterval(() => undefined, 1000);`, { killGraceMs: 100 });
+      `${emitting(...successEvents(analysisReply))} setInterval(() => undefined, 1000);`, { killGraceMs: 100 });
     expect(result.ok).toBe(true);
   });
 
@@ -135,43 +206,35 @@ describe('process', () => {
     expect(result).toMatchObject({ error: { code: 'connection-failed', message: expect.stringMatching(/^연결 실패/) } });
   });
 
-  it('explains how to install the CLI when it is missing', async () => {
+  it('explains how to install Codex CLI when it is missing', async () => {
     const cli = await createFakeCli('');
     for (const executable of [null, `${cli.executable}-missing`]) {
       const result = await advisorFor(cli, { executable }).analyze(context);
-      expect(result).toMatchObject({ error: { code: 'missing-key', message: expect.stringContaining('설치') } });
+      expect(result).toMatchObject({ error: { code: 'missing-key', message: expect.stringContaining('Codex') } });
     }
   });
 
   it('asks for an update when the CLI does not know an option', async () => {
-    const cli = await createFakeCli('', "console.error(\"error: unknown option '--safe-mode'\"); process.exit(1);");
+    const cli = await createFakeCli('', "console.error(\"error: unexpected argument '--output-schema'\"); process.exit(1);");
     expect(await advisorFor(cli).analyze(context))
-      .toMatchObject({ error: { code: 'missing-key', message: expect.stringContaining('claude update') } });
+      .toMatchObject({ error: { code: 'missing-key', message: expect.stringContaining('업데이트') } });
   });
 });
 
 describe('errors', () => {
-  const failed = (result: string, extra: object = {}): object =>
-    ({ type: 'result', subtype: 'success', is_error: true, stop_reason: 'stop_sequence', result, ...extra });
-  const assistant = (error: string): object => ({ type: 'assistant', error, message: { content: [] } });
-
   const cases: readonly [string, AiErrorCode, readonly object[]][] = [
-    ['not logged in', 'missing-key', [assistant('authentication_failed'), failed('Not logged in · Please run /login')]],
-    ['login without a category', 'missing-key', [failed('Not logged in · Please run /login')]],
-    ['expired login', 'missing-key', [failed('API Error', { api_error_status: 401 })]],
-    ['usage limit', 'rate-limited', [assistant('rate_limit'), failed("You've hit your session limit · resets 3pm")]],
-    ['usage limit without a category', 'rate-limited', [failed("You've hit your weekly limit")]],
-    ['billing', 'no-credit', [assistant('billing_error'), failed('Credit balance is too low')]],
-    ['refusal', 'refused', [failed('API Error: unable to respond', { stop_reason: 'refusal' })]],
-    ['network', 'connection-failed', [assistant('unknown'), failed('API Error: Unable to connect to API (ConnectionRefused)')]],
-    ['server', 'connection-failed', [assistant('server_error'), failed('API Error: 529 Overloaded', { api_error_status: 529 })]],
-    ['unavailable model', 'invalid-key', [assistant('model_not_found'), failed('model may not exist')]],
-    ['request too large', 'attachment-unreadable', [assistant('invalid_request'), failed('Request too large', { api_error_status: 413 })]],
-    ['bad image', 'attachment-unreadable', [assistant('invalid_request'), failed('Could not process image', { api_error_status: 400 })]],
-    ['long prompt', 'invalid-response', [assistant('invalid_request'), failed('Prompt is too long', { api_error_status: 400 })]],
-    ['schema retries', 'invalid-response', [{ type: 'result', subtype: 'error_max_structured_output_retries', is_error: true, errors: ['x'] }]],
-    ['no structured output', 'invalid-response', [{ ...successResult(undefined), stop_reason: 'end_turn' }]],
-    ['wrong structure', 'invalid-response', [successResult({ symptoms: [] })]],
+    ['not logged in', 'missing-key', [turnFailed('Not logged in. Please run codex login')]],
+    ['401 unauthorized', 'missing-key', [turnFailed('{"status":401,"error":{"message":"Unauthorized"}}')]],
+    ['rate limit', 'rate-limited', [turnFailed('You have hit your usage limit (429)')]],
+    ['billing', 'no-credit', [turnFailed('{"error":{"code":"insufficient_quota","message":"quota exceeded"}}')]],
+    ['unavailable model', 'invalid-key', [turnFailed('{"status":404,"error":{"code":"model_not_found"}}')]],
+    ['refusal', 'refused', [turnFailed('Request refused by safety policy')]],
+    ['network', 'connection-failed', [turnFailed('Unable to connect to server (ENOTFOUND)')]],
+    ['server error', 'connection-failed', [turnFailed('{"status":503,"error":{"message":"Service overloaded"}}')]],
+    ['request too large', 'attachment-unreadable', [turnFailed('{"status":413,"error":{"message":"Payload too large"}}')]],
+    ['context too long', 'invalid-response', [turnFailed('context_length_exceeded: prompt is too long')]],
+    ['no agent message', 'invalid-response', [turnCompleted()]],
+    ['wrong structure', 'invalid-response', [...successEvents({ symptoms: [] })]],
   ];
 
   it.each(cases)('maps %s to %s', async (_name, code, lines) => {
@@ -180,23 +243,18 @@ describe('errors', () => {
     if (!result.ok && code === 'connection-failed') expect(result.error.message).toMatch(/^연결 실패/);
   });
 
-  it.each<[string, AiErrorCode]>([
-    ['max_tokens', 'invalid-response'],
-    ['model_context_window_exceeded', 'invalid-response'],
-    ['schema_enforcement_failed', 'invalid-response'],
-    ['refusal', 'refused'],
-  ])('discards structured output when the reply stops with %s', async (stopReason, code) => {
-    const reply = { ...successResult(analysisReply), stop_reason: stopReason };
-    expect(await analyzeWith(emitting(reply))).toEqual({ ok: false, error: errorForStopReason(stopReason) });
-    expect(errorForStopReason(stopReason)?.code).toBe(code);
+  it('tells the user to log in with codex login from the terminal', async () => {
+    expect(await analyzeWith(emitting(turnFailed('Not logged in'))))
+      .toMatchObject({ error: { message: expect.stringMatching(/터미널.*codex login.*로그인/) } });
   });
 
-  it('tells the user to log in from the terminal', async () => {
-    expect(await analyzeWith(emitting(failed('Not logged in · Please run /login'))))
-      .toMatchObject({ error: { message: expect.stringMatching(/터미널.*claude.*로그인/) } });
+  it('maps stderr login failure when the process exits before JSONL output', async () => {
+    const cli = await createFakeCli('', "console.error('Error: not logged in'); process.exit(1);");
+    expect(await advisorFor(cli).analyze(context))
+      .toMatchObject({ error: { code: 'missing-key', message: expect.stringContaining('codex login') } });
   });
 
-  it('ignores lines that are not JSON', async () => {
-    expect((await analyzeWith(`console.log('notice'); ${emitting(successResult(analysisReply))}`)).ok).toBe(true);
+  it('ignores non-JSON lines printed before JSONL events', async () => {
+    expect((await analyzeWith(`console.log('WARNING: notice'); ${emitting(...successEvents(analysisReply))}`)).ok).toBe(true);
   });
 });

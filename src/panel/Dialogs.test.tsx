@@ -137,9 +137,9 @@ test('the key is typed hidden and saved without surrounding spaces', async () =>
   expect(onSave).toHaveBeenCalledWith('test-key');
 });
 
-test('without a key the window says the signed-in Claude CLI is used', () => {
+test('without a key the window says the signed-in Codex CLI is used', () => {
   const { rerender } = render(<ApiKeyDialog {...keyProps} />);
-  const notice = 'API 키가 없으면 이 Mac에 로그인된 Claude CLI(Sonnet)를 사용합니다.';
+  const notice = 'API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2)를 사용합니다.';
   expect(screen.getByRole('dialog')).toHaveTextContent(notice);
   rerender(<ApiKeyDialog {...keyProps} hasKey />);
   expect(screen.getByRole('dialog')).not.toHaveTextContent('CLI');
