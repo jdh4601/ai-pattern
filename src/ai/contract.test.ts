@@ -159,3 +159,18 @@ describe('the question of an unclear diagnosis', () => {
     expect(read(clarification)).toEqual(symptom);
   });
 });
+
+describe('armhole and width proposals', () => {
+  const copy = { title: 't', guide: 'g', description: ['d'], appliedSummary: 'a', reason: 'r' };
+  const reply = (adjustment: object) => parseAdvice(JSON.stringify({ summary: 's', proposals: [{ adjustment, ...copy }], evidence: [] }), []);
+  const width = { kind: 'change-width', part: 'body', basis: 'girth', mm: 40, pieces: [{ pieceName: 'Body_Front', copies: 2 }] };
+
+  it.each([{ kind: 'change-armhole', basis: 'depth', mm: -10 }, width])('accepts $kind', (adjustment) => {
+    expect(reply(adjustment)).toMatchObject({ ok: true, value: { proposals: [{ adjustment }] } });
+  });
+
+  it.each([
+    { kind: 'change-armhole', basis: 'depth', mm: 0 }, { kind: 'change-armhole', mm: 5 },
+    { ...width, pieces: [] }, { ...width, pieces: [...width.pieces, ...width.pieces] }, { ...width, pieces: [{ pieceName: 'Body_Front', copies: 0.5 }] },
+  ])('refuses an incomplete change %#', (adjustment) => { expect(reply(adjustment).ok).toBe(false); });
+});

@@ -2,13 +2,14 @@ import type { SolutionAdvice } from '../shared/ai';
 import type { PatternEngine, PatternSession } from '../shared/pattern';
 import type { SolutionCard } from '../shared/ui';
 
-/** Every number in the table comes from the engine. Proposals that break the outline are dropped and counted. */
+/** Every number in the table comes from the engine. Proposals that break the outline are dropped and counted. `refusal` tells why the first one was. */
 export function toSolutionCards(
   engine: Pick<PatternEngine, 'preview'>, session: PatternSession, advice: SolutionAdvice,
-): { cards: readonly SolutionCard[]; rejected: number } {
-  const cards = advice.proposals.flatMap(({ adjustment, title, guide, description, appliedSummary, reason }): SolutionCard[] => {
-    const preview = engine.preview(session, adjustment);
-    if (!preview.ok) return [];
+): { cards: readonly SolutionCard[]; rejected: number; refusal: string } {
+  const previews = advice.proposals.map(({ adjustment }) => engine.preview(session, adjustment));
+  const cards = advice.proposals.flatMap(({ title, guide, description, appliedSummary, reason }, i): SolutionCard[] => {
+    const preview = previews[i];
+    if (!preview?.ok) return [];
     return [{
       preview: preview.value,
       title,
@@ -18,5 +19,5 @@ export function toSolutionCards(
       reason: reason.trim() || null,
     }];
   });
-  return { cards, rejected: advice.proposals.length - cards.length };
+  return { cards, rejected: advice.proposals.length - cards.length, refusal: previews.flatMap((preview) => (preview.ok ? [] : [preview.error.message]))[0] ?? '' };
 }

@@ -1,5 +1,6 @@
 import { analysisReply, context, solutionRequest } from './testing';
 import { ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersForSolution, knownNumbersSource, namesOf } from './prompt';
+import type { Adjustment } from '../shared/pattern';
 import { loadPatternRules } from './rules';
 
 const turn = { question: '목너비를 줄여 주세요', heading: '목너비 진단', intro: '목너비가 넓습니다.' };
@@ -89,7 +90,7 @@ describe('length changes', () => {
   it('names the pieces that can change and allows nothing else without measurements', () => {
     const text = describeQuestion(jacket);
     expect(text).toContain('"세로 길이": "766.8mm (76.7cm)"');
-    expect(text).toContain('기장 조정(change-length)만 할 수 있다');
+    expect(text).toContain('이 도면에서 할 수 있는 수정: 기장 조정(change-length).');
     expect(text).not.toContain('canModify는 모두 false');
     expect(knownNumbersSource(jacket)).toContain('766.8mm');
   });
@@ -98,5 +99,27 @@ describe('length changes', () => {
     const adjustment = { kind: 'change-length', mm: -30, pieceNames: ['Body_Front', 'Body_Back'] } as const;
     expect(describeQuestion({ ...jacket, history: [{ ...turn, appliedAdjustment: adjustment }] }))
       .toContain('기장 조정(change-length) 30.0mm 줄이기 (Body_Front, Body_Back)');
+  });
+});
+
+describe('armhole and width changes', () => {
+  const armhole = [{ label: '암홀 전체 둘레', mm: 484.7 }];
+  const body = [{ label: 'Body_Front', mm: 277 }];
+  const jacket = { ...context, measurements: null, lines: [], armhole, bodyWidthPieces: body };
+
+  it('are offered only where the drawing was found to allow them', () => {
+    const text = describeQuestion(jacket);
+    expect(text).toContain('이 도면에서 할 수 있는 수정: 암홀 조정(change-armhole), 몸판 품 조정(change-width, part: body).');
+    expect(text).toContain('484.7mm (48.5cm)');
+    expect(text).not.toContain('canModify는 모두 false');
+    expect(knownNumbersSource(jacket)).toContain('277.0mm');
+    expect(describeQuestion(context)).toContain('이 도면에서 할 수 있는 수정: 앞목 올리기(raise-front-neck), 목너비 줄이기(narrow-neck), 카라 길이 맞춤(match-collar).');
+  });
+
+  it('are told to a follow-up question with their basis and direction', () => {
+    const ask = (appliedAdjustment: Adjustment) => describeQuestion({ ...jacket, history: [{ ...turn, appliedAdjustment }] });
+    expect(ask({ kind: 'change-armhole', basis: 'depth', mm: -10 })).toContain('암홀 조정(change-armhole) 깊이 10.0mm 줄이기');
+    expect(ask({ kind: 'change-width', part: 'sleeve', basis: 'girth', mm: 20, pieces: [{ pieceName: 'Sleeve', copies: 1 }] }))
+      .toContain('소매통 조정(change-width) 전체 둘레 20.0mm 늘리기 (Sleeve)');
   });
 });

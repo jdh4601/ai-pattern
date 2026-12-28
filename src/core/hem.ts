@@ -96,9 +96,15 @@ export function changeLength(doc: DxfDocument, pattern: Pattern, pieces: readonl
 
 /** Compares the lines on the screen with those read back from the text. */
 export function hasSameLines(a: Pattern, b: Pattern): boolean {
+  const samePath = (x: readonly Point[], y: readonly Point[]) => x.length === y.length &&
+    x.every((p, j) => norm(sub(p, y[j]!)) <= 0.1);
   return a.pieces.length === b.pieces.length && a.pieces.every((piece, i) => {
     const other = b.pieces[i]!;
-    return piece.id === other.id && piece.outline.length === other.outline.length &&
-      piece.outline.every((p, j) => norm(sub(p, other.outline[j]!)) <= 0.1);
+    return piece.id === other.id && samePath(piece.outline, other.outline) &&
+      samePath(piece.notches, other.notches) && samePath(piece.grainline ?? [], other.grainline ?? []) &&
+      piece.internalLines.length === other.internalLines.length &&
+      piece.internalLines.every((line, j) => samePath(line, other.internalLines[j]!)) &&
+      piece.edges.length === other.edges.length && piece.edges.every((edge, j) =>
+        edge.id === other.edges[j]!.id && samePath(edge.points, other.edges[j]!.points));
   });
 }

@@ -115,17 +115,17 @@ test('a proposal that breaks the outline is left out and reported', async () => 
 });
 
 test('no usable proposal is an error, not an empty screen', async () => {
-  const { current, reachSolutions } = setup({}, { preview: () => err({ code: 'invalid-geometry', message: '' }) });
+  const { current, reachSolutions } = setup({}, { preview: () => err({ code: 'invalid-geometry', message: '조정량을 줄여 주세요.' }) });
   await reachSolutions();
   expect(current().state.step.name).toBe('symptoms');
-  expect(current().state.error?.code).toBe('invalid-response');
+  expect(current().state.error).toMatchObject({ code: 'invalid-response', message: expect.stringContaining('조정량을 줄여 주세요.') as string });
 });
 
 test('a connection failure stops and keeps the question', async () => {
-  const { current, ask, engine } = setup({ analyze: async () => err({ code: 'connection-failed', message: '연결 실패' }) });
+  const { current, ask, desktop } = setup({ analyze: async () => err({ code: 'connection-failed', message: '연결 실패' }) });
   await ask();
   expect(current().state).toMatchObject({ step: { name: 'compose' }, draft: { text: '카라가 처져요' }, error: { message: '연결 실패' } });
-  expect(engine.preview).not.toHaveBeenCalled();
+  expect(desktop.propose).not.toHaveBeenCalled();
 });
 
 test('a rejected bridge call is shown instead of hanging', async () => {
@@ -454,7 +454,7 @@ test('a jacket without neck measurements is shortened, applied and exported', as
     propose: jest.fn(async () => ok(shorten)),
   } as never, patternEngine);
   await command('open');
-  expect(current().notice).toContain('기장 수정');
+  expect(current().notice).toContain('기장·품 수정');
   act(() => current().setDraftText('기장을 3cm 줄여 주세요'));
   await act(async () => { await current().send(); });
   await act(async () => { await current().chooseSymptom('neck-tension'); });

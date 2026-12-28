@@ -21,6 +21,11 @@ const adjustment = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('narrow-neck'), mm: positiveMm }),
   z.object({ kind: z.literal('match-collar') }),
   z.object({ kind: z.literal('change-length'), mm: mm.refine((value) => value !== 0), pieceNames: z.array(z.string().max(1000)).min(1).max(100) }),
+  z.object({ kind: z.literal('change-armhole'), basis: z.enum(['depth', 'girth']), mm: mm.refine((value) => value !== 0) }),
+  z.object({
+    kind: z.literal('change-width'), part: z.enum(['body', 'sleeve']), basis: z.enum(['piece', 'girth']), mm: mm.refine((value) => value !== 0),
+    pieces: z.array(z.object({ pieceName: z.string().max(1000), copies: z.number().int().min(1).max(100) })).min(1).max(100),
+  }),
 ]) satisfies z.ZodType<Adjustment>;
 
 const turn = z.object({
@@ -42,6 +47,9 @@ const context = z.object({
   measurements: measurements.nullable(),
   lines: z.array(line).max(500).optional(),
   lengthPieces: z.array(line).max(500).optional(),
+  armhole: z.array(line).max(500).optional(),
+  bodyWidthPieces: z.array(line).max(2000).optional(),
+  sleeveWidthPieces: z.array(line).max(2000).optional(),
   attachmentIds: z.array(id).max(200),
   history: z.array(turn).max(50).optional(),
 }) satisfies z.ZodType<PatternContext>;
