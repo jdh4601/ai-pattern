@@ -1,4 +1,4 @@
-import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { createAttachmentStore } from './attachment-store';
@@ -117,6 +117,31 @@ describe('reading for the AI', () => {
     for (let request = 0; request < 2; request += 1) {
       expect(await store.read(id)).toEqual({ ok: true, value: { kind: 'text', name: 'memo.txt', text: '메모' } });
     }
+  });
+
+  const ATTACHED_AT = new Date('2026-01-01T00:00:00Z');
+  it.each<[string, (file: string) => Promise<void>]>([
+    ['has a different size', async (file) => {
+      await writeFile(file, '다른 메모');
+      await utimes(file, ATTACHED_AT, ATTACHED_AT);
+    }],
+    ['was modified later', (file) => utimes(file, ATTACHED_AT, new Date(ATTACHED_AT.getTime() + 1))],
+    ['was replaced by another file', async (file) => {
+      await writeFile(`${file}.new`, '메무');
+      await utimes(`${file}.new`, ATTACHED_AT, ATTACHED_AT);
+      await rename(`${file}.new`, file);
+    }],
+    ['is now empty', (file) => writeFile(file, '')],
+  ])('does not send a file that %s', async (_name, change) => {
+    const { pick, store, directory } = await setUp({ 'memo.txt': '메모' });
+    const file = path.join(directory, 'memo.txt');
+    await utimes(file, ATTACHED_AT, ATTACHED_AT);
+    const id = idOf(await pick('memo.txt'));
+    expect((await store.read(id)).ok).toBe(true);
+    await change(file);
+    expect(await store.read(id)).toEqual({
+      ok: false, error: { message: 'memo.txt: 첨부한 뒤 파일이 바뀌었습니다. 다시 첨부해 주세요.' },
+    });
   });
 
   it('names a file that has disappeared, without its path', async () => {
