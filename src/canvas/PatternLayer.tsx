@@ -1,13 +1,15 @@
 import type { Pattern } from '../shared/pattern';
 import { grainlinePaths, pointsToPath } from './geometry';
+import { edgeKey } from './selection';
 import { IDENTITY_MATRIX, piecePlacementMap, placementMatrixString } from './viewport';
 import styles from './PatternCanvas.module.css';
 
 interface PatternLayerProps {
   readonly pattern: Pattern;
+  readonly selectedKeys?: ReadonlySet<string>;
 }
 
-export function PatternLayer({ pattern }: PatternLayerProps) {
+export function PatternLayer({ pattern, selectedKeys }: PatternLayerProps) {
   const placements = piecePlacementMap(pattern);
 
   return (
@@ -44,18 +46,22 @@ export function PatternLayer({ pattern }: PatternLayerProps) {
                 vectorEffect="non-scaling-stroke"
               />
             )}
-            {piece.edges.map((edge) => (
-              <path
-                key={edge.id}
-                data-part="edge"
-                data-piece-id={piece.id}
-                data-edge-id={edge.id}
-                data-edge-role={edge.role}
-                d={pointsToPath(edge.points, false)}
-                className={styles.edge}
-                vectorEffect="non-scaling-stroke"
-              />
-            ))}
+            {piece.edges.map((edge) => {
+              const isSelected = selectedKeys?.has(edgeKey({ pieceId: piece.id, edgeId: edge.id })) ?? false;
+              return (
+                <path
+                  key={edge.id}
+                  data-part="edge"
+                  data-piece-id={piece.id}
+                  data-edge-id={edge.id}
+                  data-edge-role={edge.role}
+                  data-selected={isSelected ? 'true' : 'false'}
+                  d={pointsToPath(edge.points, false)}
+                  className={isSelected ? styles.selectedEdge : styles.edge}
+                  vectorEffect="non-scaling-stroke"
+                />
+              );
+            })}
           </g>
         );
       })}

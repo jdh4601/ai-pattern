@@ -69,14 +69,15 @@ describe('PatternCanvas (Task 1: drawing, grid, rulers, zoom & pan)', () => {
     const afterTrackpadPan = stage?.getAttribute('transform') ?? '';
     expect(afterTrackpadPan).not.toBe(afterWheel);
 
-    // Spacebar + pointer drag pan
+    // Spacebar + mouse drag pan
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
-    fireEvent.pointerDown(svg, { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
-    fireEvent.pointerMove(svg, { clientX: 160, clientY: 140, pointerId: 1 });
-    fireEvent.pointerUp(svg, { clientX: 160, clientY: 140, pointerId: 1 });
+    fireEvent.mouseDown(svg, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(svg, { clientX: 160, clientY: 140 });
+    fireEvent.mouseUp(svg, { clientX: 160, clientY: 140 });
     fireEvent.keyUp(window, { code: 'Space', key: ' ' });
     const afterSpacePan = stage?.getAttribute('transform') ?? '';
     expect(afterSpacePan).not.toBe(afterTrackpadPan);
+    expect(afterSpacePan).not.toContain('NaN');
   });
 
   it('fits all pieces into view when a preview is applied', () => {
@@ -92,5 +93,82 @@ describe('PatternCanvas (Task 1: drawing, grid, rulers, zoom & pan)', () => {
     rerender(<PatternCanvas {...props} session={preview.after} preview={null} />);
     const afterApplyTransform = stage?.getAttribute('transform');
     expect(afterApplyTransform).not.toBe(beforeApplyTransform);
+  });
+});
+
+describe('PatternCanvas (Task 2: drag selection and highlighting)', () => {
+  it('drags a selection rectangle in ask and select tools and reports engine.selectEdges results', () => {
+    const matched = [{ pieceId: 'front', edgeId: 'e-front-neck' }];
+    const selectEdges = jest.fn(
+      (_session: PatternCanvasProps['session'], _area: NonNullable<PatternCanvasProps['selection']['area']>) =>
+        matched,
+    );
+    const onSelect = jest.fn();
+
+    for (const tool of ['ask', 'select'] as const) {
+      selectEdges.mockClear();
+      onSelect.mockClear();
+      const props = makeProps({
+        tool,
+        engine: { selectEdges, snap: jest.fn((_s, p) => p) },
+        onSelect,
+      });
+      const { unmount } = render(<PatternCanvas {...props} />);
+      const svg = screen.getByRole('img', { name: '패턴 도면' });
+
+      fireEvent.mouseDown(svg, { button: 0, clientX: 82.8, clientY: 36 });
+      fireEvent.mouseMove(svg, { clientX: 82.8 + 108, clientY: 36 + 108 });
+      fireEvent.mouseUp(svg, { clientX: 82.8 + 108, clientY: 36 + 108 });
+
+      expect(selectEdges).toHaveBeenCalledTimes(1);
+      const areaArg = selectEdges.mock.calls[0]?.[1];
+      expect(areaArg?.x).toBeCloseTo(0, 4);
+      expect(areaArg?.y).toBeCloseTo(0, 4);
+      expect(areaArg?.width).toBeCloseTo(100, 4);
+      expect(areaArg?.height).toBeCloseTo(100, 4);
+      expect(onSelect).toHaveBeenCalledWith({ area: areaArg, edges: matched });
+      unmount();
+    }
+  });
+
+  it('highlights selected edges and renders the selection box', () => {
+    const props = makeProps({
+      selection: {
+        area: { x: -5, y: 20, width: 90, height: 70 },
+        edges: [{ pieceId: 'front', edgeId: 'e-front-neck' }],
+      },
+    });
+    const { container } = render(<PatternCanvas {...props} />);
+
+    const selected = container.querySelector('[data-part="edge"][data-selected="true"]');
+    expect(selected).toBeInTheDocument();
+    expect(selected).toHaveAttribute('data-edge-id', 'e-front-neck');
+    expect(selected).toHaveAttribute('vector-effect', 'non-scaling-stroke');
+
+    const box = container.querySelector('[data-part="selection-area"]');
+    expect(box).toBeInTheDocument();
+    expect(box).toHaveAttribute('vector-effect', 'non-scaling-stroke');
+  });
+
+  it('clears selection on Escape key and on empty-space click', () => {
+    const onSelect = jest.fn();
+    const props = makeProps({
+      tool: 'ask',
+      selection: {
+        area: { x: 0, y: 0, width: 50, height: 50 },
+        edges: [{ pieceId: 'front', edgeId: 'e-front-neck' }],
+      },
+      onSelect,
+    });
+    render(<PatternCanvas {...props} />);
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onSelect).toHaveBeenCalledWith({ area: null, edges: [] });
+
+    onSelect.mockClear();
+    fireEvent.mouseDown(svg, { button: 0, clientX: 500, clientY: 500 });
+    fireEvent.mouseUp(svg, { clientX: 501, clientY: 501 });
+    expect(onSelect).toHaveBeenCalledWith({ area: null, edges: [] });
   });
 });

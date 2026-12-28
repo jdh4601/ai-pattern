@@ -113,3 +113,31 @@
   stroke-width: 8;
   pointer-events: stroke;
 }
+
+.selectedEdge {
+  fill: none;
+  stroke: var(--change);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: stroke;
+}
+
+.selectionArea {
+  fill: rgba(255, 159, 10, 0.06);
+  stroke: var(--change);
+  stroke-width: 1.1;
+  pointer-events: none;
+}
+
+.dragMarquee {
+  fill: rgba(255, 159, 10, 0.1);
+  stroke: var(--change);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.crosshair {
+  cursor: crosshair;
+}
