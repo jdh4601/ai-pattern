@@ -6,8 +6,9 @@ const chunks = [];
 for await (const chunk of process.stdin) chunks.push(chunk);
 const { message } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
 const text = message.content.filter(({ type }) => type === 'text').map((block) => block.text).join('\n');
+const documents = message.content.flatMap(({ source }) => (source?.type === 'text' ? [source.data] : []));
 if (process.env.FAKE_CLAUDE_LOG) {
-  appendFileSync(process.env.FAKE_CLAUDE_LOG, `${JSON.stringify({ types: message.content.map(({ type }) => type), text })}\n`);
+  appendFileSync(process.env.FAKE_CLAUDE_LOG, `${JSON.stringify({ types: message.content.map(({ type }) => type), text, documents })}\n`);
 }
 if (text.includes('연결을 끊어')) {
   console.error('API Error: Connection error. (ENOTFOUND)');

@@ -15,7 +15,10 @@ export async function startApp(): Promise<RunningApp> {
     args: ['.', `--user-data-dir=${join(folder, 'profile')}`],
     env: { ...env, AI_PATTERN_CLAUDE_PATH: resolve('e2e/support/fake-claude.mjs'), FAKE_CLAUDE_LOG: logPath },
   });
-  return { app, page: await app.firstWindow(), folder, logPath };
+  const page = await app.firstWindow();
+  // Menu commands reach the page only after it has rendered.
+  await page.getByRole('button', { name: 'DXF 열기' }).waitFor();
+  return { app, page, folder, logPath };
 }
 
 /** The native dialogs cannot be clicked from a test, so their answers are replaced. */
