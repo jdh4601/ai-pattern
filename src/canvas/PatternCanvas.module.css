@@ -181,3 +181,22 @@
   pointer-events: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
 }
+
+.previewBeforeEdge {
+  fill: none;
+  stroke: rgba(242, 242, 243, 0.42);
+  stroke-width: 1.1;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.previewAfterEdge {
+  fill: none;
+  stroke: var(--change);
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}

@@ -13,6 +13,7 @@ import {
 } from './measure-tools';
 import { MeasureReadoutBadge, MeasureSvgLayer, SnapMarker } from './MeasureOverlay';
 import { PatternLayer } from './PatternLayer';
+import { PreviewOverlay } from './PreviewOverlay';
 import { HorizontalRuler, VerticalRuler } from './Rulers';
 import {
   EMPTY_SELECTION,
@@ -355,6 +356,7 @@ export function PatternCanvas({
             transform={`translate(${viewport.offsetX}, ${viewport.offsetY}) scale(${viewport.scale})`}
           >
             <PatternLayer pattern={activeSession.pattern} selectedKeys={selectedKeys} />
+            {preview && <PreviewOverlay preview={preview} />}
             <MeasureSvgLayer
               lengthMeasure={lengthMeasure}
               tapeMeasure={tapeMeasure}

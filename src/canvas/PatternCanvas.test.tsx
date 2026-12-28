@@ -241,3 +241,20 @@ describe('PatternCanvas (Task 3: length, tape and F1~F4 snap)', () => {
     expect(screen.getByTestId('measure-readout')).toHaveTextContent('5.0 cm');
   });
 });
+
+describe('PatternCanvas (Task 4: solution preview overlay)', () => {
+  it('draws faint original edges and highlighted changed edges when preview is provided', () => {
+    const before = createSampleSession();
+    const preview = createNeckRaisePreview(before);
+    const { container } = render(<PatternCanvas {...makeProps({ session: before, preview })} />);
+
+    const beforeEdges = container.querySelectorAll('[data-part="preview-before-edge"]');
+    const afterEdges = container.querySelectorAll('[data-part="preview-after-edge"]');
+    expect(beforeEdges).toHaveLength(1);
+    expect(afterEdges).toHaveLength(1);
+    expect(beforeEdges[0]).toHaveAttribute('data-edge-id', 'e-front-neck');
+    expect(afterEdges[0]).toHaveAttribute('data-edge-id', 'e-front-neck');
+    expect(beforeEdges[0]).toHaveAttribute('vector-effect', 'non-scaling-stroke');
+    expect(afterEdges[0]).toHaveAttribute('vector-effect', 'non-scaling-stroke');
+  });
+});
