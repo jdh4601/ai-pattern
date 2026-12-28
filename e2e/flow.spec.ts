@@ -1,0 +1,72 @@
+import { existsSync } from 'node:fs';
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { expect, test } from '@playwright/test';
+
+import { garment } from '../src/core/sample';
+import { answerOpenDialog, answerSaveDialog, clickMenu, startApp } from './support/app';
+
+test('opens a pattern, asks with an attachment, applies, undoes and exports a new file', async () => {
+  const { app, page, folder, logPath } = await startApp();
+  const original = join(folder, 'demo.dxf');
+  const memo = join(folder, 'memo.txt');
+  await writeFile(original, garment(), 'latin1');
+  await writeFile(memo, '카라 달림선이 웁니다');
+  try {
+    await answerOpenDialog(app, original);
+    await page.getByRole('button', { name: 'DXF 열기' }).click();
+    await expect(page.getByText('Demo').first()).toBeVisible();
+
+    await answerOpenDialog(app, memo);
+    await page.getByRole('button', { name: /넣기|추가|첨부/ }).first().click();
+    await page.getByRole('menuitem', { name: /파일/ }).first().click();
+    await expect(page.getByText('memo.txt')).toBeVisible();
+
+    await page.getByRole('textbox', { name: '질문' }).fill('카라가 처져요');
+    await page.getByRole('button', { name: '보내기' }).click();
+    await page.getByRole('button', { name: /달림선/ }).click();
+    await expect(page.getByText('1 / 3')).toBeVisible();
+    const requests = (await readFile(logPath, 'utf8')).trim().split('\n');
+    expect(requests).toHaveLength(2);
+    for (const request of requests) expect(request).toContain('카라 달림선이 웁니다');
+
+    await page.getByRole('button', { name: /적용/ }).click();
+    await expect(page.getByText('1 / 3')).toBeHidden();
+    await clickMenu(app, '실행 취소');
+    await expect(page.getByText('1 / 3')).toBeVisible();
+    await clickMenu(app, '다시 실행');
+    await expect(page.getByText('1 / 3')).toBeHidden();
+
+    const exported = join(folder, 'demo_v2.dxf');
+    await answerSaveDialog(app, exported);
+    await clickMenu(app, 'DXF 내보내기');
+    await expect(page.getByRole('dialog')).toContainText('demo_v2.dxf');
+    await page.getByRole('button', { name: '내보내기', exact: true }).click();
+    await expect(page.getByText('DXF로 내보냈습니다')).toBeVisible();
+    expect(await readFile(original, 'latin1')).toBe(garment());
+    const [before, after] = [garment(), await readFile(exported, 'latin1')].map((text) => text.split('\r\n'));
+    expect(after).toHaveLength(before!.length);
+    expect(after).not.toEqual(before);
+    expect((await stat(exported)).size).toBeGreaterThan(0);
+  } finally {
+    await app.close();
+  }
+});
+
+test('a connection failure is shown and the question stays in the input', async () => {
+  const { app, page, folder } = await startApp();
+  const original = join(folder, 'demo.dxf');
+  await writeFile(original, garment(), 'latin1');
+  try {
+    await answerOpenDialog(app, original);
+    await clickMenu(app, '열기');
+    await page.getByRole('textbox', { name: '질문' }).fill('연결을 끊어 주세요');
+    await page.getByRole('button', { name: '보내기' }).click();
+    await expect(page.getByRole('alert')).toContainText('연결 실패');
+    await expect(page.getByRole('textbox', { name: '질문' })).toHaveValue('연결을 끊어 주세요');
+    expect(existsSync(join(folder, 'demo_v2.dxf'))).toBe(false);
+  } finally {
+    await app.close();
+  }
+});
