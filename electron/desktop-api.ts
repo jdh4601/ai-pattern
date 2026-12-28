@@ -8,13 +8,21 @@ type Ipc = Pick<IpcRenderer, 'invoke' | 'send'> & {
   removeListener(channel: string, listener: (event: unknown, command: MenuCommand) => void): unknown;
 };
 
+/** The page is not trusted to name paths. An object with its own `map` could, so only a real array of dropped files is taken. */
+const pathsOf = (files: unknown, pathOf: (file: File) => string): readonly string[] => {
+  if (!Array.isArray(files)) throw new TypeError('Dropped files must be an array.');
+  const paths = files.map((file: File) => pathOf(file));
+  if (paths.includes('')) throw new TypeError('A dropped file has no path.');
+  return paths;
+};
+
 /** Everything the window can do outside its own page. Each function has its own fixed channel. */
 export const createDesktopApi = (ipc: Ipc, isTyping: () => boolean, pathOf: (file: File) => string): DesktopApi => ({
   openDxf: () => ipc.invoke('openDxf'),
   suggestExportName: (documentId) => ipc.invoke('suggestExportName', documentId),
   saveDxf: (documentId, suggestedName, text) => ipc.invoke('saveDxf', documentId, suggestedName, text),
   pickAttachments: (source) => ipc.invoke('pickAttachments', source),
-  attachDropped: (files) => ipc.invoke('attachDropped', files.map(pathOf)),
+  attachDropped: async (files) => ipc.invoke('attachDropped', pathsOf(files, pathOf)),
   removeAttachment: (id) => ipc.invoke('removeAttachment', id),
   analyze: (requestId, context) => ipc.invoke('analyze', requestId, context),
   propose: (requestId, request) => ipc.invoke('propose', requestId, request),
