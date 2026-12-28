@@ -85,5 +85,5 @@ export function restoreStep(
   const { cards } = toSolutionCards(engine, document.session, { summary, proposals, evidence: [] });
   if (cards.length === 0) return ok({ name: 'symptoms', question, analysis });
   const index = Math.max(0, cards.findIndex(({ preview }) => preview.adjustment.kind === chosen));
-  return ok({ name: 'solutions', question, analysis, summary, cards, index });
+  return ok({ name: 'solutions', question, analysis, summary, cards, index, evidence: [] });
 }

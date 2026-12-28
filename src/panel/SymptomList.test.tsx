@@ -42,7 +42,7 @@ function symptomsView(options: Options = {}): PanelView {
     symptoms: options.symptoms ?? defaultSymptoms,
     evidence: options.evidence ?? [],
   };
-  return { step: 'symptoms', question: { ...question, attachments: options.attachments ?? question.attachments }, analysis };
+  return { step: 'symptoms', question: { ...question, attachments: options.attachments ?? question.attachments }, analysis, failedSymptomId: null };
 }
 
 const list = () => screen.getByRole('list', { name: '진단 항목' });

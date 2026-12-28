@@ -28,7 +28,10 @@ const opened: AppAction = { type: 'opened', documentId: 'd1', fileName: 'polo.dx
 const composed = run([opened, { type: 'select', selection: { area, edges } }, { type: 'draft-text', text: '카라가 처져요' }]);
 const sent: AppAction = { type: 'send', requestId: 'r1', conversationId: 'c1', selectionLabels: ['앞목둘레'] };
 const symptoms = run([sent, { type: 'analyzed', requestId: 'r1', analysis }], composed);
-const solutions = run([{ type: 'propose', requestId: 'r2' }, { type: 'proposed', requestId: 'r2', summary: '요약', cards }], symptoms);
+const solutions = run([
+  { type: 'propose', requestId: 'r2', symptomId: 'neck-tension' },
+  { type: 'proposed', requestId: 'r2', summary: '요약', cards, evidence: [] },
+], symptoms);
 
 describe('asking', () => {
   test('sending clears the input and selection immediately and keeps them empty on success', () => {
@@ -75,6 +78,36 @@ describe('asking', () => {
     const failed = reduce(asked, { type: 'ai-failed', requestId: 'r3', error: { code: 'rate-limited', message: '' } });
     expect(failed.step).toEqual(solutions.step);
   });
+});
+
+describe('a failed proposal', () => {
+  const proposing = reduce(symptoms, { type: 'propose', requestId: 'r2', symptomId: 'collar-gap' });
+  const fail = (code: 'rate-limited' | 'cancelled') =>
+    reduce(proposing, { type: 'ai-failed', requestId: 'r2', error: { code, message: '' } });
+
+  test('remembers which diagnosis was chosen, so that the same one is asked again', () => {
+    expect(fail('rate-limited')).toMatchObject({ step: { name: 'symptoms' }, failedSymptomId: 'collar-gap' });
+  });
+
+  test('is forgotten when it was cancelled, asked again or left behind', () => {
+    expect(fail('cancelled').failedSymptomId).toBeNull();
+    const failed = fail('rate-limited');
+    expect(reduce(failed, { type: 'propose', requestId: 'r3', symptomId: 'collar-gap' }).failedSymptomId).toBeNull();
+    expect(reduce(failed, { type: 'new-conversation' }).failedSymptomId).toBeNull();
+    expect(run([{ type: 'draft-text', text: '다른 질문' }, sent], failed).failedSymptomId).toBeNull();
+  });
+});
+
+test('the applied amount is kept with the turn for follow-up questions, and undo removes it', () => {
+  const adjustment = { kind: 'raise-front-neck', mm: 7 } as const;
+  const card = { ...cards[0]!, preview: { ...cards[0]!.preview, adjustment } };
+  const applied = run([
+    { type: 'propose', requestId: 'r2', symptomId: 'neck-tension' },
+    { type: 'proposed', requestId: 'r2', summary: '', cards: [card], evidence: [] },
+    { type: 'apply' },
+  ], symptoms);
+  expect(applied.turns).toMatchObject([{ appliedTitle: 'one 제목', appliedAdjustment: adjustment }]);
+  expect(reduce(applied, { type: 'undo' }).turns[0]).not.toHaveProperty('appliedAdjustment');
 });
 
 describe('solutions', () => {

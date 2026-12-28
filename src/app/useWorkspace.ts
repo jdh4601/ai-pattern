@@ -125,7 +125,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
       session, document.session.measurements.value, step.question, step.question.edges, state.turns.slice(0, -1),
     );
     setNotice(null);
-    dispatch({ type: 'propose', requestId });
+    dispatch({ type: 'propose', requestId, symptomId });
     const result = await callAi(() => desktop.propose(requestId, { ...context, symptomId, analysis: step.analysis }));
     if (!result.ok) { dispatch({ type: 'ai-failed', requestId, error: result.error }); return; }
     const now = latest.current.step;
@@ -135,7 +135,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
       dispatch({ type: 'ai-failed', requestId, error: NO_SOLUTION });
       return;
     }
-    dispatch({ type: 'proposed', requestId, summary: result.value.summary, cards });
+    dispatch({ type: 'proposed', requestId, summary: result.value.summary, cards, evidence: result.value.evidence });
     if (rejected > 0) setNotice(`도형이 성립하지 않는 해결안 ${rejected}개를 제외했습니다.`);
   };
 

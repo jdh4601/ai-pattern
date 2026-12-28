@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { PatternContext, SolutionRequest, SymptomAnalysis } from '../src/shared/ai';
 import type { DesktopApi } from '../src/shared/desktop';
-import type { Measurements } from '../src/shared/pattern';
+import type { Adjustment, Measurements } from '../src/shared/pattern';
 import { conversationId, conversationRecord } from './conversations';
 
 export type DesktopHandlers = Omit<DesktopApi, 'onMenuCommand'>;
@@ -15,11 +15,18 @@ const measurements = z.object({
   frontNeckWidth: mm, backNeckWidth: mm, frontShoulder: mm, backShoulder: mm, armholeTotal: mm,
 }) satisfies z.ZodType<Measurements>;
 
+const adjustment = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('raise-front-neck'), mm }),
+  z.object({ kind: z.literal('narrow-neck'), mm }),
+  z.object({ kind: z.literal('match-collar') }),
+]) satisfies z.ZodType<Adjustment>;
+
 const turn = z.object({
   question: z.string(),
   heading: z.string(),
   intro: z.string(),
   appliedTitle: z.string().optional(),
+  appliedAdjustment: adjustment.optional(),
 });
 
 const context = z.object({

@@ -32,6 +32,7 @@ const solutions = {
     reason: '넓음',
   }],
   index: 0,
+  evidence: [],
 };
 const roundTrip = (state: AppState) => JSON.parse(JSON.stringify(toSnapshot(state))) as unknown;
 

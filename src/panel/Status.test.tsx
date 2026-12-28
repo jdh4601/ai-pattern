@@ -15,7 +15,7 @@ const analysis: SymptomAnalysis = {
   symptoms: [{ id: 'neck-tension', title: '목둘레 당김', summary: '근거', checkPoint: '점검', canModify: true }],
   evidence: [],
 };
-const symptoms: PanelView = { step: 'symptoms', question, analysis };
+const symptoms: PanelView = { step: 'symptoms', question, analysis, failedSymptomId: null };
 const failed = (code: AiErrorCode, message = '다시 시도해 주세요.'): AiError => ({ code, message });
 const written = { text: '카라가 처져요', attachments: [], hasSelection: false };
 const empty = { text: '', attachments: [], hasSelection: false };

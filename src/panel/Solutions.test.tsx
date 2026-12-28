@@ -57,7 +57,7 @@ const cards = {
 
 const question = { text: '카라가 처져요', attachments: [], selectionLabels: [] };
 const solutions = (list: readonly SolutionCard[], index = 0, summary = '제안 요약입니다.'): PanelView =>
-  ({ step: 'solutions', question, summary, cards: list, index });
+  ({ step: 'solutions', question, summary, cards: list, index, evidence: [] });
 const all = [cards.raise, cards.narrow, cards.match];
 
 const term = (label: string) => screen.queryByText(label, { selector: 'dt' });

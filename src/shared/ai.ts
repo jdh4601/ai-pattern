@@ -17,6 +17,8 @@ export interface ConversationTurn {
   heading: string;
   intro: string;
   appliedTitle?: string;
+  /** What was applied, so that a follow-up such as "a little less than that" has an amount to start from. */
+  appliedAdjustment?: Adjustment;
 }
 
 export interface PatternContext {
