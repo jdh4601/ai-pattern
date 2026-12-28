@@ -43,6 +43,14 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
 
   const report = useCallback((error: FileError) => { if (error.code !== 'cancelled') setNotice(error.message); }, []);
 
+  /** Asks for roles when they can help, and otherwise says why the pattern cannot be measured. */
+  const checkMeasurements = useCallback(({ measurements }: PatternSession) => {
+    const error = measurements.ok ? null : measurements.error;
+    const canAssign = error !== null && error.code !== 'unsupported-pattern';
+    setDialog(canAssign ? { name: 'pieces', message: error.message } : null);
+    if (error && !canAssign) setNotice(error.message);
+  }, []);
+
   const openFile = useCallback((file: OpenedDxf, options?: OpenOptions) => {
     const opened = engine.open(file.text, options);
     if (!opened.ok) {
@@ -56,8 +64,8 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
     visit.current += 1;
     dispatch({ type: 'opened', documentId: file.documentId, fileName: file.fileName, session });
     setNotice(null);
-    setDialog(session.measurements.ok ? null : { name: 'pieces', message: session.measurements.error.message });
-  }, [dispatch, engine]);
+    checkMeasurements(session);
+  }, [checkMeasurements, dispatch, engine]);
 
   const open = useCallback(async () => {
     const file = await desktop.openDxf();
@@ -81,15 +89,14 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
       edgeRoles: { ...Object.fromEntries(keptEdges), ...roles.edgeRoles },
     });
     if (!opened.ok) { setNotice(opened.error.message); return; }
-    const { measurements } = opened.value;
     dispatch({ type: 'reidentified', session: opened.value });
-    setDialog(measurements.ok ? null : { name: 'pieces', message: measurements.error.message });
+    checkMeasurements(opened.value);
   };
 
   const send = async () => {
     if (!document || !draft.text.trim()) return;
     const { session } = document;
-    if (!session.measurements.ok) { setDialog({ name: 'pieces', message: session.measurements.error.message }); return; }
+    if (!session.measurements.ok) { checkMeasurements(session); return; }
     const requestId = crypto.randomUUID();
     const edges = state.selection.edges;
     const { labels } = describeSelection(session, edges);
