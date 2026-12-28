@@ -1,0 +1,120 @@
+/** @jest-environment jsdom */
+import '@testing-library/jest-dom';
+import { fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { drawing, photo, renderPanel } from './testFixtures';
+
+const input = () => screen.getByRole('textbox', { name: '질문' });
+const sendButton = () => screen.getByRole('button', { name: '보내기' });
+const withText = { text: '카라가 처져요', attachments: [], hasSelection: false };
+
+test('typing reports the new draft text', async () => {
+  const { props } = renderPanel();
+  await userEvent.type(input(), '가');
+  expect(props.onDraftTextChange).toHaveBeenCalledWith('가');
+});
+
+test('Enter sends the question', () => {
+  const { props } = renderPanel({ draft: withText });
+  fireEvent.keyDown(input(), { key: 'Enter' });
+  expect(props.onSend).toHaveBeenCalledTimes(1);
+});
+
+test('Shift+Enter is left to the textarea as a line break', () => {
+  const { props } = renderPanel({ draft: withText });
+  const wasNotPrevented = fireEvent.keyDown(input(), { key: 'Enter', shiftKey: true });
+  expect(wasNotPrevented).toBe(true);
+  expect(props.onSend).not.toHaveBeenCalled();
+});
+
+test('Enter while Hangul is being composed does not send', () => {
+  const { props } = renderPanel({ draft: withText });
+  fireEvent.keyDown(input(), { key: 'Enter', isComposing: true });
+  fireEvent.keyDown(input(), { key: 'Enter', keyCode: 229 });
+  expect(props.onSend).not.toHaveBeenCalled();
+});
+
+test('a blank question cannot be sent', () => {
+  const { props } = renderPanel({ draft: { ...withText, text: '  \n ' } });
+  expect(sendButton()).toBeDisabled();
+  fireEvent.keyDown(input(), { key: 'Enter' });
+  expect(props.onSend).not.toHaveBeenCalled();
+});
+
+test('nothing can be sent while a request is running', () => {
+  const question = { text: '질문', attachments: [], selectionLabels: [] };
+  const { props } = renderPanel({ draft: withText, view: { step: 'analyzing', question } });
+  expect(sendButton()).toBeDisabled();
+  fireEvent.keyDown(input(), { key: 'Enter' });
+  expect(props.onSend).not.toHaveBeenCalled();
+});
+
+test('the send button sends a written question', async () => {
+  const { props } = renderPanel({ draft: withText });
+  await userEvent.click(sendButton());
+  expect(props.onSend).toHaveBeenCalledTimes(1);
+});
+
+test('the selection chip appears only with a selection and can be removed', async () => {
+  const { props, update } = renderPanel();
+  expect(screen.queryByText('선택 영역')).not.toBeInTheDocument();
+  update({ draft: { ...withText, hasSelection: true } });
+  await userEvent.click(screen.getByRole('button', { name: '선택 영역 삭제' }));
+  expect(props.onRemoveSelection).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['파일 업로드', 'files'],
+  ['폴더 첨부', 'folder'],
+])('the attach menu item %s asks for %s and closes the menu', async (label, source) => {
+  const { props } = renderPanel();
+  await userEvent.click(screen.getByRole('button', { name: '첨부' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: new RegExp(label) }));
+  expect(props.onAttach).toHaveBeenCalledWith(source);
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+});
+
+test('the attach menu moves with the arrow keys and Escape returns focus to the button', async () => {
+  renderPanel();
+  const trigger = screen.getByRole('button', { name: '첨부' });
+  await userEvent.click(trigger);
+  expect(screen.getByRole('menuitem', { name: /파일 업로드/ })).toHaveFocus();
+  await userEvent.keyboard('{ArrowDown}');
+  expect(screen.getByRole('menuitem', { name: /폴더 첨부/ })).toHaveFocus();
+  await userEvent.keyboard('{ArrowDown}');
+  expect(screen.getByRole('menuitem', { name: /파일 업로드/ })).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+});
+
+test('the attach menu closes on a click outside', async () => {
+  renderPanel();
+  await userEvent.click(screen.getByRole('button', { name: '첨부' }));
+  await userEvent.click(document.body);
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+});
+
+test('an attachment can be removed', async () => {
+  const { props } = renderPanel({ draft: { ...withText, attachments: [photo, drawing] } });
+  await userEvent.click(screen.getByRole('button', { name: 'SAMPLE.dxf 삭제' }));
+  expect(props.onRemoveAttachment).toHaveBeenCalledWith('dxf');
+});
+
+test('an image attachment opens a larger preview that Escape closes', async () => {
+  renderPanel({ draft: { ...withText, attachments: [photo] } });
+  const chip = screen.getByRole('button', { name: '착용 사진 미리보기' });
+  await userEvent.click(chip);
+  const dialog = screen.getByRole('dialog', { name: '착용 사진' });
+  expect(screen.getByRole('img', { name: '착용 사진' })).toHaveAttribute('src', photo.thumbnail);
+  expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(chip).toHaveFocus();
+});
+
+test('a file without a picture has no preview', () => {
+  renderPanel({ draft: { ...withText, attachments: [drawing] } });
+  expect(screen.queryByRole('button', { name: /미리보기/ })).not.toBeInTheDocument();
+});

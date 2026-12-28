@@ -1,0 +1,52 @@
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-left: 1px solid var(--separator);
+  background: var(--sidebar);
+}
+
+.header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 52px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--separator); }
+.title { margin: 0; overflow: hidden; font-size: 14px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.actions { display: flex; flex: none; gap: 4px; }
+.iconButton { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 7px; }
+.iconButton:hover:not(:disabled) { background: var(--control); }
+.iconButton:disabled { opacity: 0.45; }
+.iconSlot { display: flex; align-items: center; justify-content: center; width: 17px; height: 17px; }
+
+.history {
+  position: absolute;
+  top: 48px;
+  right: 12px;
+  z-index: 10;
+  width: 268px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--window);
+  box-shadow: 0 8px 24px #00000080;
+}
+.historyEmpty { margin: 0; padding: 7px 10px; color: var(--secondary); }
+.historyItem { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 7px; text-align: left; }
+.historyItem:hover, .historyItem:focus-visible { background: var(--control); }
+.historyTitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.historyDate { flex: none; color: var(--secondary); font-size: 12px; }
+
+.resize { position: absolute; top: 0; bottom: 0; left: 0; z-index: 5; display: flex; align-items: center; width: 14px; padding-left: 3px; cursor: col-resize; touch-action: none; }
+.grip { position: relative; width: 11px; height: 28px; border-radius: 6px; background: #ffffff0a; }
+.grip::after { content: ''; position: absolute; top: 3px; left: 4.75px; width: 1.5px; height: 22px; border-radius: 1px; background: #ffffff66; }
+
+.conversation { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 20px 0; }
+.inputArea { flex: none; padding: 10px 16px 16px; }
+
+.measures + .measures { margin-top: 20px; }
+.measures dl { margin: 4px 0 0; }
+.sectionTitle { margin: 0; font-size: 14px; font-weight: 600; }
+.measureRow { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; }
+.measureRow dt { color: var(--secondary); }
+.measureRow dd { margin: 0; }

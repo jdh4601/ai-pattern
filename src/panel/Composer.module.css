@@ -1,0 +1,66 @@
+.box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 18px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--input);
+}
+.filled { gap: 10px; border-color: var(--border-strong); }
+.box:focus-within { border-color: var(--border-strong); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; max-height: 92px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.chip { position: relative; max-width: 100%; }
+.chipBody { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9px; background: var(--control); font-size: 12px; font-weight: 500; }
+.chipName { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumbnail { width: 18px; height: 18px; object-fit: cover; border-radius: 4px; }
+/* The approved screen has no remove mark, so it appears over the chip on hover or keyboard focus. */
+.chipRemove { position: absolute; top: 0; right: 0; width: 16px; height: 16px; border-radius: 8px; background: var(--dark); font-size: 12px; line-height: 16px; opacity: 0; }
+.chip:hover .chipRemove, .chip:focus-within .chipRemove { opacity: 1; }
+
+.line { display: flex; align-items: flex-start; gap: 2px; }
+.selection { flex: none; display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; background: var(--change-fill); color: var(--change); font-size: 13px; font-weight: 500; }
+.selectionRemove { display: flex; }
+.input {
+  flex: 1;
+  min-width: 0;
+  field-sizing: content;
+  max-height: 140px;
+  padding: 3px 0 0 2px;
+  border: 0;
+  background: none;
+  resize: none;
+  font-size: 13px;
+  user-select: text;
+}
+.box:not(.filled) .input { font-size: 14px; padding: 0; }
+.input::placeholder { color: var(--secondary); }
+.input:focus-visible { outline: none; }
+
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.footerStart { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.hint { overflow: hidden; color: var(--secondary); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
+.send { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 14px; background: var(--control); }
+.sendActive { background: var(--label); }
+
+.attach { position: relative; flex: none; }
+.attachButton { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 13px; background: var(--control); }
+.menu {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: -15px;
+  z-index: 10;
+  width: 282px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--window);
+  box-shadow: 0 8px 24px #00000080;
+}
+.menuItem { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 7px; text-align: left; }
+.menuItem:hover, .menuItem:focus { background: var(--control); }
+.menuIcon { display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; }
+.menuLabel { flex: 1; font-weight: 500; }
+.menuHint { color: var(--secondary); font-size: 12px; }
