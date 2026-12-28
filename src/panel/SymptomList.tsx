@@ -36,9 +36,13 @@ function SymptomCard({ symptom, onChoose }: SymptomCardProps) {
         onClick={() => setOpen(!isOpen)}
       >
         <span className={styles.body}>
-          <strong className={styles.name}>{title}</strong>
+          <span className={styles.titleRow}>
+            <strong className={styles.name}>{title}</strong>
+            <span className={styles.tag}>자동 수정 미지원</span>
+          </span>
           <span className={styles.summary}>{summary}</span>
         </span>
+        <span className={styles.toggle} aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
       </button>
       {isOpen && (
         <div id={detailsId} className={styles.details}>
