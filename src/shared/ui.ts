@@ -23,7 +23,8 @@ export interface PatternCanvasProps {
 }
 /** Leaves the first 80px free for the native window buttons and is the window drag region. */
 export interface ToolbarProps { styleName: string; size: string; tool: Tool; onToolChange(tool: Tool): void }
-export interface StatusBarProps { tool: Tool; snapMode: SnapMode; onSnapModeChange(mode: SnapMode): void }
+/** `message` replaces the tool hint, for example while a solution is shown. */
+export interface StatusBarProps { tool: Tool; message: string | null; snapMode: SnapMode; onSnapModeChange(mode: SnapMode): void }
 /** The 400x168 close-up inside a solution. Fills its container. */
 export interface SolutionDrawingProps { preview: SolutionPreview }
 

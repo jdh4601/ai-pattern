@@ -6,24 +6,24 @@ import { StatusBar } from './StatusBar';
 describe('StatusBar', () => {
   it('shows tool-specific Korean guidance text and unit label', () => {
     const { rerender } = render(
-      <StatusBar tool="ask" snapMode="endpoint" onSnapModeChange={jest.fn()} />,
+      <StatusBar message={null} tool="ask" snapMode="endpoint" onSnapModeChange={jest.fn()} />,
     );
     expect(screen.getByText('묻기: 문제가 있는 부분을 드래그하세요')).toBeInTheDocument();
     expect(screen.getByText('cm')).toBeInTheDocument();
 
-    rerender(<StatusBar tool="length" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
+    rerender(<StatusBar message={null} tool="length" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
     expect(screen.getByText(/길이:/)).toBeInTheDocument();
 
-    rerender(<StatusBar tool="tape" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
+    rerender(<StatusBar message={null} tool="tape" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
     expect(screen.getByText(/줄자:/)).toBeInTheDocument();
 
-    rerender(<StatusBar tool="select" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
+    rerender(<StatusBar message={null} tool="select" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
     expect(screen.getByText(/선택:/)).toBeInTheDocument();
   });
 
   it('renders accessible F1~F4 snap buttons with aria-pressed and invokes onSnapModeChange', () => {
     const onSnapModeChange = jest.fn();
-    render(<StatusBar tool="tape" snapMode="intersection" onSnapModeChange={onSnapModeChange} />);
+    render(<StatusBar message={null} tool="tape" snapMode="intersection" onSnapModeChange={onSnapModeChange} />);
 
     const f1 = screen.getByRole('button', { name: 'F1 끝점' });
     const f2 = screen.getByRole('button', { name: 'F2 임의점' });
@@ -39,5 +39,11 @@ describe('StatusBar', () => {
     expect(onSnapModeChange).toHaveBeenCalledWith('endpoint');
     fireEvent.click(f4);
     expect(onSnapModeChange).toHaveBeenCalledWith('midpoint');
+  });
+
+  it('shows the message of the current step instead of the tool hint', () => {
+    render(<StatusBar tool="ask" message="적용되었습니다" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
+    expect(screen.getByText('적용되었습니다')).toBeInTheDocument();
+    expect(screen.queryByText(/^묻기/)).toBeNull();
   });
 });

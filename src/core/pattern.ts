@@ -59,6 +59,8 @@ function place(pieces: PatternPiece[]): PiecePlacement[] {
     let gap = i === 0 ? 0 : 30;
     if (previous === 'front' && piece.role === 'back') gap = 53.4;
     if (previous === 'back' && piece.role === 'collar') gap = 58.3;
+    // Keeps the small parts out of the opening view, which shows the front, back and collar.
+    if (previous === 'collar') gap = 100;
     const x = right + gap;
     let y = 0;
     if (piece.role === 'front' && back) y = back.height - height;

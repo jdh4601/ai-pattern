@@ -22,6 +22,8 @@ describe('asking', () => {
     expect(symptoms.step).toMatchObject({ name: 'symptoms', question: { text: '카라가 처져요', selectionLabels: ['앞목둘레'] } });
     expect(symptoms.draft.text).toBe('');
     expect(symptoms.title).toBe('카라 처짐');
+    expect(symptoms.selection.edges).toEqual([]);
+    expect(symptoms.step).toMatchObject({ question: { edges } });
   });
 
   test('a failure returns to the previous step, keeps the draft and shows the error', () => {

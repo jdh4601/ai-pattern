@@ -16,10 +16,10 @@ const SNAP_ITEMS: readonly { readonly mode: SnapMode; readonly keyLabel: string;
   { mode: 'midpoint', keyLabel: 'F4', label: '중점' },
 ];
 
-export function StatusBar({ tool, snapMode, onSnapModeChange }: StatusBarProps) {
+export function StatusBar({ tool, message, snapMode, onSnapModeChange }: StatusBarProps) {
   return (
     <footer className={styles.bar} aria-label="상태 표시줄">
-      <p className={styles.hint}>{TOOL_HINTS[tool]}</p>
+      <p className={styles.hint}>{message ?? TOOL_HINTS[tool]}</p>
       <div className={styles.controls} role="group" aria-label="점 맞춤 방식">
         {SNAP_ITEMS.map((item) => {
           const isActive = snapMode === item.mode;

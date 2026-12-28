@@ -102,6 +102,7 @@ function settle(state: AppState, action: Extract<AppAction, { type: 'analyzed' |
       ...state,
       title: action.analysis.conversationTitle,
       draft: withoutSent(state.draft, step.question),
+      selection: state.selection.edges === step.question.edges ? NO_SELECTION : state.selection,
       step: { name: 'symptoms', question: step.question, analysis: action.analysis },
     };
   }

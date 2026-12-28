@@ -7,12 +7,17 @@ import type { DesktopApi } from '../shared/desktop';
 import type { SnapMode } from '../shared/pattern';
 import type { Tool } from '../shared/ui';
 import { Dialogs } from './Dialogs';
+import type { Step } from './state';
 import { useWorkspace } from './useWorkspace';
 import { toPanelView } from './view';
 
 import styles from './App.module.css';
 
 const DEFAULT_PANEL_WIDTH = 440;
+const STATUS_MESSAGES: Readonly<Partial<Record<Step['name'], string>>> = {
+  solutions: '주황색 선이 바뀐 모양입니다',
+  applied: '변경한 패턴이 적용되었습니다',
+};
 
 export function App({ desktop }: { desktop: DesktopApi }) {
   const workspace = useWorkspace(desktop, patternEngine);
@@ -42,7 +47,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                 onSnapModeChange={setSnapMode}
               />
             </div>
-            <StatusBar tool={tool} snapMode={snapMode} onSnapModeChange={setSnapMode} />
+            <StatusBar tool={tool} message={STATUS_MESSAGES[step.name] ?? null} snapMode={snapMode} onSnapModeChange={setSnapMode} />
           </section>
           {isPanelOpen ? (
             <div className={styles.panel} style={{ width: panelWidth }}>
