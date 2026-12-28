@@ -1,4 +1,4 @@
-import type { AiError, AttachmentInfo, SymptomAnalysis } from '../shared/ai';
+import type { AiError, AttachmentInfo, ConversationTurn, SymptomAnalysis } from '../shared/ai';
 import type { EdgeRef, PatternSession } from '../shared/pattern';
 import type { PatternSelection, SentQuestion, SolutionCard } from '../shared/ui';
 
@@ -13,6 +13,7 @@ interface SolutionsStep {
   name: 'solutions';
   question: AskedQuestion;
   analysis: SymptomAnalysis;
+  summary: string;
   cards: readonly SolutionCard[];
   index: number;
 }
@@ -31,13 +32,20 @@ type PendingStep = {
 };
 export type Step = SettledStep | PendingStep;
 
-interface HistoryEntry { session: PatternSession; step: SettledStep; title: string; conversationId: string | null }
+interface HistoryEntry {
+  session: PatternSession;
+  step: SettledStep;
+  title: string;
+  conversationId: string | null;
+  turns: readonly ConversationTurn[];
+}
 
 export interface AppState {
   document: { id: string; fileName: string; session: PatternSession } | null;
   title: string;
   /** null until the first question is sent. */
   conversationId: string | null;
+  turns: readonly ConversationTurn[];
   step: Step;
   selection: PatternSelection;
   draft: { text: string; attachments: readonly AttachmentInfo[] };
@@ -56,7 +64,7 @@ export type AppAction =
   | { type: 'send'; requestId: string; conversationId: string; selectionLabels: readonly string[] }
   | { type: 'analyzed'; requestId: string; analysis: SymptomAnalysis }
   | { type: 'propose'; requestId: string }
-  | { type: 'proposed'; requestId: string; cards: readonly SolutionCard[] }
+  | { type: 'proposed'; requestId: string; summary: string; cards: readonly SolutionCard[] }
   | { type: 'ai-failed'; requestId: string; error: AiError }
   | { type: 'solution-index'; index: number }
   | { type: 'restored'; conversationId: string; title: string; step: SettledStep }
@@ -66,6 +74,7 @@ const NO_SELECTION: PatternSelection = { area: null, edges: [] };
 const NEW_CONVERSATION = {
   title: '새 대화',
   conversationId: null,
+  turns: [],
   step: { name: 'compose' },
   selection: NO_SELECTION,
   draft: { text: '', attachments: [] },
@@ -112,26 +121,42 @@ function settle(state: AppState, action: Extract<AppAction, { type: 'analyzed' |
     };
   }
   if (action.type === 'analyzed') {
+    const turn: ConversationTurn = {
+      question: step.question.text,
+      heading: action.analysis.heading,
+      intro: action.analysis.intro,
+    };
     return {
       ...state,
       title: action.analysis.conversationTitle,
+      turns: [...state.turns, turn].slice(-6),
       step: { name: 'symptoms', question: step.question, analysis: action.analysis },
     };
   }
   if (step.previous.name !== 'symptoms') return state;
-  return { ...state, step: { ...step.previous, name: 'solutions', cards: action.cards, index: 0 } };
+  return {
+    ...state,
+    step: { ...step.previous, name: 'solutions', summary: action.summary, cards: action.cards, index: 0 },
+  };
 }
 
 function apply(state: AppState): AppState {
   const { document, step } = state;
   const card = step.name === 'solutions' ? step.cards[step.index] : undefined;
   if (!document || step.name !== 'solutions' || !card || card.preview.before !== document.session) return state;
+  const lastTurn = state.turns.at(-1);
+  const turns = lastTurn
+    ? [...state.turns.slice(0, -1), { ...lastTurn, appliedTitle: card.title }]
+    : state.turns;
   return {
     ...state,
     document: { ...document, session: card.preview.after },
     selection: NO_SELECTION,
+    turns,
     step: { name: 'applied', from: step },
-    past: [...state.past, { session: document.session, step, title: state.title, conversationId: state.conversationId }],
+    past: [...state.past, {
+      session: document.session, step, title: state.title, conversationId: state.conversationId, turns: state.turns,
+    }],
     future: [],
   };
 }
@@ -142,7 +167,9 @@ function travel(state: AppState, direction: 'undo' | 'redo'): AppState {
   const target = source.at(-1);
   if (!document || !target || isPending(step)) return state;
   const rest = source.slice(0, -1);
-  const current = { session: document.session, step, title: state.title, conversationId: state.conversationId };
+  const current = {
+    session: document.session, step, title: state.title, conversationId: state.conversationId, turns: state.turns,
+  };
   return {
     ...state,
     document: { ...document, session: target.session },
@@ -151,6 +178,7 @@ function travel(state: AppState, direction: 'undo' | 'redo'): AppState {
     step: target.step,
     title: target.title,
     conversationId: target.conversationId,
+    turns: target.turns,
     past: direction === 'undo' ? rest : [...state.past, current],
     future: direction === 'undo' ? [...state.future, current] : rest,
   };
@@ -178,7 +206,7 @@ export function reduce(state: AppState, action: AppAction): AppState {
     case 'ai-failed': return settle(state, action);
     case 'solution-index':
       if (step.name !== 'solutions') return state;
-      return { ...state, step: { ...step, index: Math.min(Math.max(action.index, 0), step.cards.length - 1) } };
+      return { ...state, step: { ...step, index: Math.min(Math.max(action.index, 0), Math.max(0, step.cards.length - 1)) } };
     case 'back':
       if (step.name !== 'solutions') return state;
       return { ...state, step: { name: 'symptoms', question: step.question, analysis: step.analysis } };

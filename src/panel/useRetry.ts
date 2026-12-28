@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import type { PanelProps } from '../shared/ui';
 
 /**
- * The contract has no retry callback. A failed proposal returns to the symptom step with the
- * sent question already cleared from the draft, so it has to be asked through onChooseSymptom.
+ * A failed proposal returns to the diagnosis step with the sent question already cleared from
+ * the draft, so retry re-requests solutions for the first modifiable diagnosis item.
  */
 export function useRetry({ view, draft, onSend, onChooseSymptom }: PanelProps): (() => void) | null {
   const { step } = view;
@@ -16,6 +16,9 @@ export function useRetry({ view, draft, onSend, onChooseSymptom }: PanelProps): 
 
   const hasText = draft.text.trim() !== '';
   if (hasText) return onSend;
-  if (step === 'symptoms' && lastRequest !== 'analyzing') return () => onChooseSymptom('seam-wavy');
+  if (step === 'symptoms' && lastRequest !== 'analyzing') {
+    const modifiable = view.analysis.symptoms.find(({ canModify }) => canModify);
+    if (modifiable) return () => onChooseSymptom(modifiable.id);
+  }
   return null;
 }

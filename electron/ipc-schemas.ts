@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-import { SYMPTOM_IDS } from '../src/shared/ai';
 import type { PatternContext, SolutionRequest, SymptomAnalysis } from '../src/shared/ai';
 import type { DesktopApi } from '../src/shared/desktop';
 import type { Measurements } from '../src/shared/pattern';
@@ -16,6 +15,13 @@ const measurements = z.object({
   frontNeckWidth: mm, backNeckWidth: mm, frontShoulder: mm, backShoulder: mm, armholeTotal: mm,
 }) satisfies z.ZodType<Measurements>;
 
+const turn = z.object({
+  question: z.string(),
+  heading: z.string(),
+  intro: z.string(),
+  appliedTitle: z.string().optional(),
+});
+
 const context = z.object({
   question: z.string(),
   styleName: z.string(),
@@ -24,15 +30,24 @@ const context = z.object({
   selection: z.array(z.object({ label: z.string(), mm })),
   measurements,
   attachmentIds: z.array(id),
+  history: z.array(turn).optional(),
 }) satisfies z.ZodType<PatternContext>;
 
 const analysis = z.object({
   conversationTitle: z.string(),
-  symptoms: z.array(z.object({ id: z.enum(SYMPTOM_IDS), reason: z.string() })),
+  heading: z.string(),
+  intro: z.string(),
+  symptoms: z.array(z.object({
+    id: z.string().min(1),
+    title: z.string(),
+    summary: z.string(),
+    checkPoint: z.string(),
+    canModify: z.boolean(),
+  })),
   evidence: z.array(z.object({ attachmentId: z.string(), note: z.string() })),
 }) satisfies z.ZodType<SymptomAnalysis>;
 
-const solutionRequest = context.extend({ symptomId: z.literal('seam-wavy'), analysis }) satisfies z.ZodType<SolutionRequest>;
+const solutionRequest = context.extend({ symptomId: z.string().min(1), analysis }) satisfies z.ZodType<SolutionRequest>;
 
 const nothing = z.tuple([]);
 

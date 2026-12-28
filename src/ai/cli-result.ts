@@ -49,9 +49,11 @@ export const readLine = (outcome: CliOutcome, line: string): CliOutcome => {
 
   const agent = agentMessageEvent.safeParse(message);
   if (agent.success) {
-    const isFinal = agent.data.item.phase === 'final_answer';
+    const { phase, text } = agent.data.item;
+    if (phase === 'commentary') return outcome;
+    const isFinal = phase === 'final_answer';
     if (!isFinal && outcome.hasFinalAnswer) return outcome;
-    return { ...outcome, text: agent.data.item.text, hasFinalAnswer: outcome.hasFinalAnswer || isFinal };
+    return { ...outcome, text, hasFinalAnswer: outcome.hasFinalAnswer || isFinal };
   }
   if (turnCompletedEvent.safeParse(message).success) return { ...outcome, completed: true };
 
@@ -104,12 +106,12 @@ export const CLI_ERRORS = {
 const BY_MESSAGE: readonly (readonly [RegExp, AiError])[] = [
   [/not logged in|codex login|please log ?in|unauthorized|invalid_api_key|authentication|token expired|sign in|"status"\s*:\s*401/i, CLI_ERRORS.loggedOut],
   [/insufficient_quota|billing|payment required|"status"\s*:\s*402/i, CLI_ERRORS.noCredit],
+  [/payload too large|request too large|image.*too large|invalid_image|image format.*not supported|"status"\s*:\s*413/i, CLI_ERRORS.tooLarge],
+  [/context_length_exceeded|maximum context length|context token limit|prompt is too long|token limit/i, CLI_ERRORS.tooLong],
+  [/unable to connect|connection|network|timed? ?out|fetch failed|overloaded|ECONN|ENOTFOUND|stream disconnected|transport|"status"\s*:\s*5\d\d/i, aiError('connection-failed', CONNECTION_FAILED)],
   [/rate limit|usage limit|too many requests|limit reached|resets|"status"\s*:\s*429/i, CLI_ERRORS.usageLimit],
   [/model_not_found|does not exist|not supported|permission|"status"\s*:\s*(403|404)/i, CLI_ERRORS.unavailable],
-  [/refus|safety policy|content_policy|policy violation/i, aiError('refused')],
-  [/payload too large|request too large|image.*too large|invalid_image|"status"\s*:\s*413/i, CLI_ERRORS.tooLarge],
-  [/context_length_exceeded|maximum context length|prompt is too long|token limit/i, CLI_ERRORS.tooLong],
-  [/unable to connect|connection|network|timed? ?out|fetch failed|overloaded|ECONN|ENOTFOUND|stream disconnected|transport|"status"\s*:\s*5\d\d/i, aiError('connection-failed', CONNECTION_FAILED)],
+  [/\brefus(?:ed|al|ing)\b|safety policy|content_policy|policy violation/i, aiError('refused')],
 ];
 
 export const mapErrorMessage = (message: string): AiError | undefined =>

@@ -7,7 +7,7 @@ import { app, nativeImage, safeStorage } from 'electron';
 import { createAdvisor, createCliAdvisor } from '../src/ai/advisor';
 import { createApiClient } from '../src/ai/api';
 import type { ReadAttachment } from '../src/ai/attachments';
-import { findCodex, searchDirectories } from '../src/ai/cli-path';
+import { findAgy, findCodex, searchDirectories } from '../src/ai/cli-path';
 import type { PatternAdvisor } from '../src/shared/ai';
 import { chooseAdvisor, createAiService } from './ai-service';
 import type { AiService } from './ai-service';
@@ -38,10 +38,13 @@ const createApi = (readAttachment: ReadAttachment) => (apiKey: string): PatternA
 const createCli = (readAttachment: ReadAttachment, userData: string) => async (): Promise<PatternAdvisor> => {
   const workingDirectory = path.join(userData, 'codex-cli');
   await mkdir(workingDirectory, { recursive: true });
+  const dirs = searchDirectories(process.env, homedir());
   // Only for end-to-end tests. An installed app must not run a program named by its environment.
-  const override = app.isPackaged ? undefined : process.env.AI_PATTERN_CODEX_PATH;
-  const executable = override ?? await findCodex(searchDirectories(process.env, homedir()));
-  return createCliAdvisor({ executable, workingDirectory, env: process.env, readAttachment });
+  const codexOverride = app.isPackaged ? undefined : process.env.AI_PATTERN_CODEX_PATH;
+  const agyOverride = app.isPackaged ? undefined : process.env.AI_PATTERN_AGY_PATH;
+  const executable = codexOverride ?? await findCodex(dirs);
+  const agyExecutable = agyOverride === '' ? null : (agyOverride ?? await findAgy(dirs));
+  return createCliAdvisor({ executable, agyExecutable, workingDirectory, env: process.env, readAttachment });
 };
 
 export interface Services { handlers: DesktopHandlers; ai: AiService }

@@ -6,9 +6,10 @@
 .card { border: 1px solid var(--card-border); border-radius: 10px; background: var(--card); }
 .choice { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; border-radius: 10px; text-align: left; }
 .choice:hover { background: var(--card); }
-.body { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.body { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
 .name { font-weight: 600; }
-.check { color: var(--secondary); font-size: 13px; }
+.summary { color: var(--label); font-size: 13px; line-height: 1.45; }
+.check { color: var(--secondary); font-size: 12px; line-height: 1.4; }
 .arrow { color: var(--secondary); font-size: 20px; font-weight: 500; }
 .details { padding: 8px 14px 10px; border-top: 1px solid var(--card-border); font-size: 13px; }
 .details p { margin: 0; }

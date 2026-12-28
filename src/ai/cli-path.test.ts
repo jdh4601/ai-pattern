@@ -2,16 +2,17 @@ import { chmod, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { findCodex, searchDirectories } from './cli-path';
+import { findAgy, findCodex, searchDirectories } from './cli-path';
 
 const makeDirectory = () => mkdtemp(path.join(tmpdir(), 'cli-path-'));
-const addCodex = async (directory: string, mode = 0o755): Promise<string> => {
+const addBinary = async (directory: string, name: string, mode = 0o755): Promise<string> => {
   await mkdir(directory, { recursive: true });
-  const file = path.join(directory, 'codex');
+  const file = path.join(directory, name);
   await writeFile(file, '');
   await chmod(file, mode);
   return file;
 };
+const addCodex = (directory: string, mode = 0o755): Promise<string> => addBinary(directory, 'codex', mode);
 
 it('looks in PATH first, then in the usual install folders', () => {
   expect(searchDirectories({ PATH: '/usr/bin:/bin' }, '/Users/me')).toEqual([
@@ -37,4 +38,11 @@ it('skips folders and files that cannot be run', async () => {
 
 it('returns null when nothing is found', async () => {
   expect(await findCodex([await makeDirectory()])).toBeNull();
+  expect(await findAgy([await makeDirectory()])).toBeNull();
+});
+
+it('finds an executable agy binary for Gemini 4 Neon fallback', async () => {
+  const dir = await makeDirectory();
+  const executable = await addBinary(dir, 'agy');
+  expect(await findAgy([dir])).toBe(executable);
 });
