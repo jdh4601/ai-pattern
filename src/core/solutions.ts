@@ -87,7 +87,11 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
   const measurements = measureGarment(pattern.value);
   if (!next.ok || !measurements.ok ||
       !preserved(adjustment, measurementsBefore, measurements.value, garment.value, next.value)) return invalid;
-  const after = { source: serializeDxf(result.value), options: before.options, pattern: pattern.value, measurements };
+  // Keep unchanged hems and the collar centre fixed when overlaying the two versions.
+  const after = {
+    source: serializeDxf(result.value), options: before.options, measurements,
+    pattern: { ...pattern.value, placements: before.pattern.placements },
+  };
   return ok({
     adjustment, before, after, measurementsBefore, measurementsAfter: measurements.value,
     changedEdges: changes(before.pattern, after.pattern),

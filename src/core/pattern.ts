@@ -35,17 +35,36 @@ function makePiece(block: Block, role: PieceRole | null, factor: number): Patter
   };
 }
 
+function orientedBounds(piece: PatternPiece) {
+  // upDirection points outwards from the collar attachment edge.
+  const up = upDirection(piece);
+  const right = piece.role === 'collar' ? up : { x: up.y, y: -up.x };
+  const down = { x: right.y, y: -right.x };
+  const xs = piece.outline.map(p => dot(p, right));
+  const ys = piece.outline.map(p => dot(p, down));
+  const left = Math.min(...xs), top = Math.min(...ys);
+  return {
+    piece, left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top,
+    axes: { a: right.x, b: down.x, c: right.y, d: down.y },
+  };
+}
+
 function place(pieces: PatternPiece[]): PiecePlacement[] {
   const rank = (piece: PatternPiece) => ({ front: 0, back: 1, collar: 2, other: 3 })[piece.role ?? 'other'];
-  let left = 0;
-  return [...pieces].sort((p, q) => rank(p) - rank(q)).map(p => {
-    const up = upDirection(p);
-    const right = { x: up.y, y: -up.x };
-    const xs = p.outline.map(point => dot(point, right));
-    const top = Math.max(...p.outline.map(point => dot(point, up)));
-    const matrix = { a: right.x, b: -up.x, c: right.y, d: -up.y, e: left - Math.min(...xs), f: top };
-    left = Math.max(...xs) + matrix.e + 30;
-    return { pieceId: p.id, matrix };
+  const boxes = [...pieces].sort((p, q) => rank(p) - rank(q)).map(orientedBounds);
+  const back = boxes.find(box => box.piece.role === 'back');
+  let right = 0;
+  return boxes.map(({ piece, axes, left, top, width, height }, i) => {
+    const previous = boxes[i - 1]?.piece.role;
+    let gap = i === 0 ? 0 : 30;
+    if (previous === 'front' && piece.role === 'back') gap = 53.4;
+    if (previous === 'back' && piece.role === 'collar') gap = 58.3;
+    const x = right + gap;
+    let y = 0;
+    if (piece.role === 'front' && back) y = back.height - height;
+    if (piece.role === 'collar') y = 58.3;
+    right = x + width;
+    return { pieceId: piece.id, matrix: { ...axes, e: x - left, f: y - top } };
   });
 }
 
