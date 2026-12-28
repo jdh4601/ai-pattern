@@ -201,6 +201,9 @@ test('mismatchWarning distinguishes collar excess vs shortage and respects the 0
   expect(mismatchWarning(m(450, 440), m(450.1, 440))).toBeNull();
   expect(mismatchWarning(m(450, 440), m(445, 440))).toBeNull();
 
+  // A change that the table cannot show would only confuse.
+  expect(mismatchWarning(m(450, 440), m(450.2, 440))).toBeNull();
+
   const excess = mismatchWarning(m(440, 460), m(430, 460));
   expect(excess).toContain('남게 됩니다');
   expect(excess).toContain('-2.0cm → -3.0cm');

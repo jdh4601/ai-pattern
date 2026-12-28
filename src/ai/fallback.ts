@@ -3,14 +3,14 @@ import { err } from '../shared/result';
 import { aiError } from './errors';
 import type { SendRequest } from './request';
 
-const FALLBACK_ON: ReadonlySet<AiErrorCode> = new Set(['rate-limited', 'no-credit', 'missing-key']);
+const FALLBACK_ON: ReadonlySet<AiErrorCode> = new Set(['rate-limited', 'no-credit', 'missing-key', 'invalid-key']);
 /** Failures of the fallback service itself. Any other failure is about the request and stands on its own. */
 const FALLBACK_UNAVAILABLE: ReadonlySet<AiErrorCode> = new Set(['rate-limited', 'no-credit', 'connection-failed', 'invalid-key']);
 
 /**
  * Tries the primary sender (GPT Sol 6.2 via Codex CLI) and automatically switches to
- * the fallback sender (Gemini 4 Neon via Antigravity CLI) when primary usage is exhausted
- * or the primary CLI is unavailable.
+ * the fallback sender (Gemini 4 Neon via Antigravity CLI) when primary usage is exhausted,
+ * the account cannot use the model, or the primary CLI is unavailable.
  */
 export const sendWithFallback = (primary: SendRequest, fallback: SendRequest): SendRequest =>
   async (request, signal) => {

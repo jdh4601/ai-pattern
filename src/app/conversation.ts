@@ -1,11 +1,17 @@
 import type { ConversationTurn } from '../shared/ai';
-import type { PatternEngine } from '../shared/pattern';
+import type { Adjustment, PatternEngine } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { readSnapshot, type Snapshot } from './snapshot';
 import { toSolutionCards } from './solutions';
 import type { AppState, SettledStep } from './state';
 
 export interface RestoredConversation { step: SettledStep; turns: readonly ConversationTurn[] }
+
+const amountOf = (adjustment: object): unknown => ('mm' in adjustment ? adjustment.mm : undefined);
+/** Without an amount, the kind alone decides. */
+const isChosen = (adjustment: Adjustment, chosen: Snapshot['chosen']): boolean =>
+  chosen !== null && adjustment.kind === chosen.kind
+  && (amountOf(chosen) === undefined || amountOf(chosen) === amountOf(adjustment));
 
 export function toSnapshot(state: AppState): Snapshot | null {
   const step = state.step.name === 'applied' ? state.step.from : state.step;
@@ -30,7 +36,7 @@ export function toSnapshot(state: AppState): Snapshot | null {
       adjustment: preview.adjustment, title, guide, description: [...description], appliedSummary, reason: reason ?? '',
     })),
     solutionEvidence: [...solutions?.evidence ?? []],
-    chosen: solutions?.cards[solutions.index]?.preview.adjustment.kind ?? null,
+    chosen: solutions?.cards[solutions.index]?.preview.adjustment ?? null,
   };
 }
 
@@ -48,6 +54,6 @@ export function restoreConversation(
   const { cards } = toSolutionCards(engine, document.session, { summary, proposals, evidence });
   const wasRefusal = proposals.length === 0 && summary !== '';
   if (cards.length === 0 && !wasRefusal) return ok({ step: { name: 'symptoms', question, analysis }, turns });
-  const index = Math.max(0, cards.findIndex(({ preview }) => preview.adjustment.kind === chosen));
+  const index = Math.max(0, cards.findIndex(({ preview }) => isChosen(preview.adjustment, chosen)));
   return ok({ step: { name: 'solutions', question, analysis, summary, cards, index, evidence }, turns });
 }

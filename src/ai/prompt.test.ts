@@ -24,6 +24,11 @@ describe('describeQuestion', () => {
   });
 });
 
+it('never shows a negative zero', () => {
+  const measurements = { ...context.measurements, neckTotal: 440, collarLength: 440.01 };
+  expect(describeQuestion({ ...context, measurements })).not.toContain('-0.0');
+});
+
 describe('describeSolutionRequest', () => {
   it('names the chosen diagnosis', () => {
     const [first] = analysisReply.symptoms;

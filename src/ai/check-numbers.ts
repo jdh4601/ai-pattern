@@ -35,7 +35,7 @@ const checkDescription = (lines: readonly string[], known: KnownNumbers): readon
   return kept.length > 0 ? kept : lines.slice(0, 1).map((line) => withoutUnsupportedNumbers(line, known));
 };
 
-const checkProposal = (proposal: SolutionProposal, common: KnownNumbers): SolutionProposal => {
+const checkProposal = (proposal: SolutionProposal, common: KnownNumbers, amounts: KnownNumbers): SolutionProposal => {
   const known = [...common, ...readKnownNumbers(amountsOf(proposal.adjustment))];
   const check = (text: string): string => withoutUnsupportedNumbers(text, known);
   return {
@@ -44,15 +44,16 @@ const checkProposal = (proposal: SolutionProposal, common: KnownNumbers): Soluti
     guide: check(proposal.guide),
     description: checkDescription(proposal.description, known),
     appliedSummary: check(proposal.appliedSummary),
-    reason: hideUnsupportedNumbers(proposal.reason, known),
+    // Only the reason compares the proposal with the others.
+    reason: hideUnsupportedNumbers(proposal.reason, [...common, ...amounts]),
   };
 };
 
 export const checkAdvice = (advice: SolutionAdvice, known: KnownNumbers): SolutionAdvice => {
-  const amounts = advice.proposals.map(({ adjustment }) => amountsOf(adjustment)).join('\n');
+  const amounts = readKnownNumbers(advice.proposals.map(({ adjustment }) => amountsOf(adjustment)).join('\n'));
   return {
     ...advice,
-    summary: withoutUnsupportedNumbers(advice.summary, [...known, ...readKnownNumbers(amounts)]),
-    proposals: advice.proposals.map((proposal) => checkProposal(proposal, known)),
+    summary: withoutUnsupportedNumbers(advice.summary, [...known, ...amounts]),
+    proposals: advice.proposals.map((proposal) => checkProposal(proposal, known, amounts)),
   };
 };

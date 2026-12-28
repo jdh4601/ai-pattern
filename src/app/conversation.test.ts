@@ -95,8 +95,20 @@ test('names of lost attachments survive being saved again', () => {
   expect(restored.ok && restored.value.step).toMatchObject({ question: { lostAttachments: ['사진.png'] } });
 });
 
+const calculated = { preview: (_: PatternSession, a: Adjustment) => ok({ ...preview, adjustment: a }) };
+
+test('reopens at the amount that was on screen, and accepts records that only name its kind', () => {
+  const cardWith = (mm: number) => ({ ...solutions.cards[0]!, preview: { ...preview, adjustment: { kind: 'narrow-neck' as const, mm } } });
+  const saved = roundTrip({ ...initialState, document, step: { ...solutions, cards: [cardWith(3), cardWith(2)], index: 1 } });
+  const indexOf = (record: unknown) => {
+    const restored = restoreConversation(calculated, document, record);
+    return restored.ok && restored.value.step.name === 'solutions' ? restored.value.step.index : restored;
+  };
+  expect(indexOf(saved)).toBe(1);
+  expect(indexOf({ ...(saved as object), chosen: 'narrow-neck' })).toBe(0);
+});
+
 describe('a conversation saved by version 1', () => {
-  const calculated = { preview: (_: PatternSession, a: Adjustment) => ok({ ...preview, adjustment: a }) };
   const saved = {
     version: 1, fileName: 'polo.dxf', edges, question: { text: question.text, selectionLabels: ['앞목둘레'], attachmentNames: ['사진.png'] },
     analysis: {

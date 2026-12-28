@@ -38,7 +38,8 @@ const snapshotSchema = z.object({
     reason: z.string(),
   })),
   solutionEvidence: evidence.default([]),
-  chosen: kind.nullable(),
+  /** The first builds of version 2 saved only the kind, when each kind could appear once. */
+  chosen: z.union([adjustment, kind.transform((only) => ({ kind: only }))]).nullable(),
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 
@@ -109,7 +110,7 @@ const fromV1 = (saved: z.infer<typeof snapshotV1Schema>): Snapshot => {
       return { adjustment: change, ...copy, description: [description], reason };
     }),
     solutionEvidence: [],
-    chosen: chosen ?? proposals[index]?.adjustment.kind ?? null,
+    chosen: chosen ? { kind: chosen } : proposals[index]?.adjustment ?? null,
   };
 };
 

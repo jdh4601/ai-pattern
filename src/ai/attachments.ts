@@ -57,16 +57,26 @@ const KIND_LABELS: Readonly<Record<AttachmentContent['kind'], string>> = {
   image: '이미지', pdf: 'PDF', text: '텍스트', dxf: 'DXF 치수 요약',
 };
 
+const LABEL_ID = /^첨부 자료 id=("(?:[^"\\]|\\.)*")/;
+
+/** Precedes every attachment, so that the model can refer to it. */
+const labelOf = (id: string, { name, kind }: AttachmentContent): string =>
+  `첨부 자료 id=${JSON.stringify(id)} 이름=${JSON.stringify(name)} 종류=${KIND_LABELS[kind]}`;
+
+/** Reads the id back from a label. null for any other text. */
+export const idFromLabel = (label: string): string | null => {
+  const id = LABEL_ID.exec(label)?.[1];
+  return id === undefined ? null : JSON.parse(id) as string;
+};
+
 const readOne = async (id: string, read: ReadAttachment): Promise<Result<SentAttachments, AiError>> => {
   try {
     const result = await read(id);
     if (!result.ok) return unreadable(result.error.message);
-    const { name, kind } = result.value;
-    if (isEmpty(result.value)) return unreadable(`${name}: 내용이 비어 있습니다.`);
-    const label = `첨부 자료 id=${JSON.stringify(id)} 이름=${JSON.stringify(name)} 종류=${KIND_LABELS[kind]}`;
+    if (isEmpty(result.value)) return unreadable(`${result.value.name}: 내용이 비어 있습니다.`);
     const text = textOf(result.value);
     return ok({
-      blocks: [{ type: 'text', text: label }, toContentBlock(result.value)],
+      blocks: [{ type: 'text', text: labelOf(id, result.value) }, toContentBlock(result.value)],
       texts: new Map(text === null ? [] : [[id, text]]),
     });
   } catch {

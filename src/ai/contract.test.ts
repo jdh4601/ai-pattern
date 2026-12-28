@@ -1,3 +1,4 @@
+import type { SolutionProposal as Proposal } from '../shared/ai';
 import { parseAnalysis, parseAdvice, ANALYSIS_FORMAT, ADVICE_FORMAT } from './contract';
 import { adviceReply, analysisReply } from './testing';
 
@@ -17,10 +18,6 @@ describe('parseAnalysis', () => {
   it.each([
     ['text that is not JSON', '{"conversationTitle": "카'],
     ['empty symptoms', json({ ...analysisReply, symptoms: [] })],
-    ['more than 5 symptoms', json({
-      ...analysisReply,
-      symptoms: Array.from({ length: 6 }, (_, i) => ({ ...analysisReply.symptoms[0]!, id: `s-${i}` })),
-    })],
     ['duplicate symptom ids', json({
       ...analysisReply,
       symptoms: [analysisReply.symptoms[0]!, analysisReply.symptoms[0]!],
@@ -70,10 +67,35 @@ describe('parseAdvice', () => {
     ['a negative amount', json(withFirstAmount(-3))],
     ['a text amount', json(withFirstAmount('7mm'))],
     ['an infinite amount', json(withFirstAmount(12345)).replace('12345', '1e999')],
-    ['a repeated kind', json({ ...adviceReply, proposals: [adviceReply.proposals[0]!, adviceReply.proposals[0]!] })],
     ['blank summary', json({ ...adviceReply, summary: ' ' })],
   ])('rejects %s', (_name, text) => {
     expect(parseAdvice(text, []).ok).toBe(false);
+  });
+});
+
+describe('a usable reply that offers too much', () => {
+  const [raise, narrow, match] = adviceReply.proposals as [Proposal, Proposal, Proposal];
+  const withAmount = (mm: number) => ({ ...narrow, adjustment: { kind: 'narrow-neck' as const, mm } });
+  const adjustmentsOf = (...proposals: readonly Proposal[]) => {
+    const reply = parseAdvice(json({ ...adviceReply, proposals }), []);
+    return reply.ok ? reply.value.proposals.map(({ adjustment }) => adjustment) : reply.error;
+  };
+
+  it('may offer one kind with different amounts, to compare them', () => {
+    expect(adjustmentsOf(withAmount(3), withAmount(2), match)).toEqual([
+      { kind: 'narrow-neck', mm: 3 }, { kind: 'narrow-neck', mm: 2 }, { kind: 'match-collar' },
+    ]);
+  });
+
+  it('drops a proposal that repeats an earlier one', () => {
+    expect(adjustmentsOf(withAmount(3), match, withAmount(3), match)).toEqual([{ kind: 'narrow-neck', mm: 3 }, { kind: 'match-collar' }]);
+  });
+
+  it('keeps the best three solutions and the best five diagnoses', () => {
+    expect(adjustmentsOf(raise, narrow, match, withAmount(2))).toEqual([raise, narrow, match].map(({ adjustment }) => adjustment));
+    const symptoms = Array.from({ length: 7 }, (_, i) => ({ ...analysisReply.symptoms[0]!, id: `s-${i}` }));
+    const reply = parseAnalysis(json({ ...analysisReply, symptoms }), []);
+    expect(reply.ok && reply.value.symptoms.map(({ id }) => id)).toEqual(['s-0', 's-1', 's-2', 's-3', 's-4']);
   });
 });
 
@@ -82,7 +104,7 @@ describe('limits of the schema', () => {
   const describedBy = (description: readonly string[]) =>
     json({ ...adviceReply, proposals: [{ ...adviceReply.proposals[0]!, description }] });
 
-  it.each([[0, false], [1, true], [5, true], [6, false]])('with %i diagnoses is accepted: %s', (count, accepted) => {
+  it.each([[0, false], [1, true], [5, true]])('with %i diagnoses is accepted: %s', (count, accepted) => {
     expect(parseAnalysis(json({ ...analysisReply, symptoms: symptoms(count) }), []).ok).toBe(accepted);
   });
 

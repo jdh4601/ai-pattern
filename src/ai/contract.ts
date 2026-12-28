@@ -12,6 +12,9 @@ const hasEachOnce = (actual: readonly string[], expected: readonly string[]): bo
 
 const hasUnique = (items: readonly string[]): boolean => new Set(items).size === items.length;
 
+const MAX_SYMPTOMS = 5;
+const MAX_PROPOSALS = 3;
+
 const text = z.string().trim().min(1);
 const amount = z.number().positive().describe('조정량. 단위는 mm이고 0보다 커야 한다.');
 
@@ -36,7 +39,7 @@ const analysisSchema = z.object({
   intro: text.describe('사용자의 질문과 현재 DXF 치수를 종합한 핵심 답변 1~2문장. 불가능하거나 모순된 요청이면 이유를 바로 설명한다.'),
   symptoms: z
     .array(symptomItem)
-    .refine((items) => items.length >= 1 && items.length <= 5, '진단 항목은 1개에서 5개 사이여야 합니다')
+    .refine((items) => items.length >= 1, '진단 항목이 하나 이상 있어야 합니다')
     .refine((items) => hasUnique(items.map(({ id }) => id)), '진단 항목 id는 서로 달라야 합니다')
     .describe('질문과 패턴에 맞는 동적 진단 항목 1~5개를 관련도가 높은 순서로 적는다.'),
   evidence,
@@ -62,9 +65,7 @@ const adviceSchema = z.object({
   summary: text.describe('제안 전략 요약. 안전하게 적용할 수정안이 없으면(proposals가 빈 배열) 왜 자동 수정이 불가능한지와 대안을 설명한다.'),
   proposals: z
     .array(proposalItem)
-    .refine((items) => items.length <= 3, '해결안은 최대 3개까지 제안할 수 있습니다')
-    .refine((items) => hasUnique(items.map(({ adjustment }) => adjustment.kind)), '같은 종류의 해결안은 한 번씩만 제안해야 합니다')
-    .describe('현재 패턴과 질문 조건에 실제로 적합하고 정합성에 맞는 해결안 0~3개를 추천 순서대로 적는다. 모순·불가능 요청이면 빈 배열을 반환한다.'),
+    .describe('현재 패턴과 질문 조건에 실제로 적합하고 정합성에 맞는 해결안 0~3개를 추천 순서대로 적는다. 같은 종류는 조정량을 비교할 때만 되풀이한다. 모순·불가능 요청이면 빈 배열을 반환한다.'),
   evidence,
 });
 
@@ -102,8 +103,16 @@ const parseReply = <T extends { evidence: { attachmentId: string }[] }>(
 };
 
 /** The error is a short Korean description of what was wrong with the reply. */
-export const parseAnalysis = (source: string, attachmentIds: readonly string[]): Result<SymptomAnalysis, string> =>
-  parseReply(analysisSchema, source, attachmentIds);
+export const parseAnalysis = (source: string, attachmentIds: readonly string[]): Result<SymptomAnalysis, string> => {
+  const reply = parseReply(analysisSchema, source, attachmentIds);
+  return reply.ok ? ok({ ...reply.value, symptoms: reply.value.symptoms.slice(0, MAX_SYMPTOMS) }) : reply;
+};
 
-export const parseAdvice = (source: string, attachmentIds: readonly string[]): Result<SolutionAdvice, string> =>
-  parseReply(adviceSchema, source, attachmentIds);
+/** Too many or repeated proposals are cut, best first, because the user waited a long time for the others. */
+export const parseAdvice = (source: string, attachmentIds: readonly string[]): Result<SolutionAdvice, string> => {
+  const reply = parseReply(adviceSchema, source, attachmentIds);
+  if (!reply.ok) return reply;
+  const keys = reply.value.proposals.map(({ adjustment }) => JSON.stringify(adjustment));
+  const proposals = reply.value.proposals.filter((_, i) => keys.indexOf(keys[i]!) === i).slice(0, MAX_PROPOSALS);
+  return ok({ ...reply.value, proposals });
+};

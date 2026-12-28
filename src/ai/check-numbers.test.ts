@@ -70,6 +70,12 @@ describe('checkAdvice', () => {
     expect(checkAdvice(reply, known)).toEqual(reply);
   });
 
+  it('may compare the amounts of the proposals in a reason, but not in what the proposal itself does', () => {
+    const reason = '6.5mm 안보다 변화가 작습니다.';
+    const { proposals } = checkAdvice({ ...advice, proposals: [narrow(6.5, '안내'), { ...narrow(3, '안내'), reason, title: '목너비 6.5mm 줄이기' }] }, known);
+    expect(proposals[1]).toMatchObject({ reason, title: '목너비 (수치 미확인) 줄이기' });
+  });
+
   it('does not accept the amount of another proposal', () => {
     const { proposals } = checkAdvice({ ...advice, proposals: [proposal, narrow(3, '목너비를 5mm 줄입니다.')] }, known);
     expect(proposals[1]?.guide).toBe('목너비를 (수치 미확인) 줄입니다.');

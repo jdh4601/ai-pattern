@@ -15,6 +15,7 @@ const COMMON_RULES = `${loadPatternRules()}
 - 한국어 존댓말로 패턴사가 바로 이해할 수 있게 구체적이고 다양하게 쓴다. 고정된 틀에 맞춘 반복 문구를 쓰지 말고 이 패턴과 질문에 특화된 문장을 작성한다.
 - 앱이 전달한 현재 DXF 치수(mm/cm), 선택한 선 길이, 사용자 질문과 첨부 자료에 실제로 적힌 수치는 정확히 인용할 수 있다.
 - 아직 계산되지 않은 수정 후 예상 치수(예: "수정하면 목둘레가 OOcm가 됩니다")는 절대 지어내지 않는다. 수정 전·후 표는 앱의 기하 엔진이 직접 계산한다.
+- 직접 더하거나 빼서 만든 치수와 비율(%)은 쓰지 않는다. 단위만 바꾼 값(mm·cm·inch)은 쓸 수 있다.
 - note에는 자료에 실제로 적혀 있거나 보이는 숫자만 단위를 바꾸지 않고 적힌 그대로 인용한다.
 - 자료에서 확인하지 못한 내용은 확인한 것처럼 쓰지 않는다.`;
 
@@ -34,6 +35,8 @@ export const SOLUTION_SYSTEM = `${COMMON_RULES}
 - match-collar: 카라 양 끝을 늘리거나 줄여 목둘레에 맞춘다. 몸판과 카라 폭은 유지된다. 조정량은 앱이 계산한다.
 
 제안 원칙
+- 추천 순서는 배열 순서와 같아야 한다. summary와 reason에서 다른 순서를 말하지 않는다.
+- 같은 종류의 수정은 사용자가 여러 조정량을 비교하거나 정도를 조절하려고 할 때만 조정량을 달리해 되풀이한다.
 - 세 가지를 억지로 다 채우지 않는다. 사용자 조건(예: "몸판 유지")에 어긋나거나 패턴을 악화시키는 안은 제외한다.
 - 물리적 한계를 넘거나 수학적으로 모순되는 요청이라면 proposals를 빈 배열([])로 반환하고, summary에 불가능한 이유와 현실적인 대안을 명확히 설명한다.
 - 각 해결안의 title, guide, description(1~3줄), appliedSummary, reason은 현재 패턴의 부호(카라가 짧은지 긴지)와 사용자 질문 맥락에 맞춰 직접 작성한다.
@@ -52,7 +55,7 @@ const MEASUREMENT_LABELS: Readonly<Record<keyof Measurements, string>> = {
   armholeTotal: '암홀 전체',
 };
 
-const formatMm = (mm: number): string => `${mm.toFixed(1)}mm`;
+const formatMm = (mm: number): string => `${mm.toFixed(1).replace(/^-(0\.0)$/, '$1')}mm`;
 
 export const describeMeasurements = (measurements: Measurements): Record<string, string> => ({
   ...Object.fromEntries(

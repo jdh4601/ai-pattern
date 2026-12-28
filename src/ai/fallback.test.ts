@@ -19,7 +19,7 @@ describe('sendWithFallback', () => {
     expect(fallback).not.toHaveBeenCalled();
   });
 
-  it.each(['rate-limited', 'no-credit', 'missing-key'] as const)(
+  it.each(['rate-limited', 'no-credit', 'missing-key', 'invalid-key'] as const)(
     'falls back to Gemini when primary fails with %s',
     async (code) => {
       const primary: SendRequest = jest.fn(async () => err(aiError(code, 'gpt exhausted')));
