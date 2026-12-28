@@ -1,11 +1,14 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
+import { patternEngine } from '../core';
 import { garment } from '../core/sample';
 import type { DesktopApi, MenuCommand } from '../shared/desktop';
-import { ok } from '../shared/result';
+import { err, ok } from '../shared/result';
 import { App } from './App';
+
+const actualOpen = patternEngine.open;
 
 function createDesktop() {
   let onMenu: (command: MenuCommand) => void = () => undefined;
@@ -46,4 +49,25 @@ test('starts on an empty grid without a floating open button and opens DXF via t
 
   await triggerMenu('open');
   expect(await screen.findByText('Demo')).toBeInTheDocument();
+});
+
+test('a file that asks for its units and then for a size opens with both choices', async () => {
+  // jsdom has no modal dialogs.
+  HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
+  const { desktop, triggerMenu } = createDesktop();
+  const text = garment();
+  const open = jest.spyOn(patternEngine, 'open').mockImplementation((_source, options) => {
+    if (!options?.units) return err({ code: 'unknown-units', message: '단위를 알려 주세요.' });
+    if (!options.size) return err({ code: 'size-required', message: '사이즈를 골라 주세요.', sizes: ['S', 'M'] });
+    return actualOpen(text);
+  });
+  render(<App desktop={desktop} />);
+  await triggerMenu('open');
+  fireEvent.change(screen.getByRole('combobox', { name: '길이 단위' }), { target: { value: 'inch' } });
+  fireEvent.click(screen.getByRole('button', { name: '열기' }));
+  expect(screen.getByRole('combobox', { name: '사이즈' })).toHaveValue('S');
+  fireEvent.click(screen.getByRole('button', { name: '열기' }));
+  expect(open).toHaveBeenLastCalledWith(text, { units: 'inch', size: 'S' });
+  expect(await screen.findByText('Demo')).toBeInTheDocument();
+  open.mockRestore();
 });

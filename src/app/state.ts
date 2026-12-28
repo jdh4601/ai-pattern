@@ -24,7 +24,7 @@ export type SettledStep =
   | SolutionsStep
   | { name: 'applied'; from: SolutionsStep };
 /** `previous` is restored when the request fails or is cancelled. */
-type PendingStep = {
+export type PendingStep = {
   name: 'analyzing' | 'proposing';
   requestId: string;
   question: AskedQuestion;
@@ -72,7 +72,7 @@ export type AppAction =
   | { type: 'proposed'; requestId: string; summary: string; cards: readonly SolutionCard[]; evidence: readonly AttachmentEvidence[] }
   | { type: 'ai-failed'; requestId: string; error: AiError }
   | { type: 'solution-index'; index: number }
-  | { type: 'restored'; conversationId: string; title: string; step: SettledStep }
+  | { type: 'restored'; conversationId: string; title: string; step: SettledStep; turns: readonly ConversationTurn[] }
   | { type: 'back' | 'apply' | 'undo' | 'redo' | 'new-conversation' };
 
 const NO_SELECTION: PatternSelection = { area: null, edges: [] };
@@ -89,7 +89,7 @@ const NEW_CONVERSATION = {
 
 export const initialState: AppState = { ...NEW_CONVERSATION, document: null, past: [], future: [] };
 
-const isPending = (step: Step): step is PendingStep => step.name === 'analyzing' || step.name === 'proposing';
+export const isPending = (step: Step): step is PendingStep => step.name === 'analyzing' || step.name === 'proposing';
 
 function send(state: AppState, action: Extract<AppAction, { type: 'send' }>): AppState {
   const { step, draft } = state;
@@ -232,7 +232,10 @@ export function reduce(state: AppState, action: AppAction): AppState {
     case 'apply': return apply(state);
     case 'undo':
     case 'redo': return travel(state, action.type);
-    case 'restored': return isPending(step) ? state : { ...state, ...NEW_CONVERSATION, conversationId: action.conversationId, title: action.title, step: action.step };
+    case 'restored': {
+      const { conversationId, title, turns } = action;
+      return isPending(step) ? state : { ...state, ...NEW_CONVERSATION, conversationId, title, turns, step: action.step };
+    }
     case 'new-conversation': return isPending(step) ? state : { ...state, ...NEW_CONVERSATION };
   }
 }

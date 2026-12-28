@@ -1,7 +1,7 @@
 import type { SymptomAnalysis } from '../shared/ai';
-import type { PatternEngine, PatternSession, SolutionPreview } from '../shared/pattern';
+import type { Adjustment, PatternEngine, PatternSession, SolutionPreview } from '../shared/pattern';
 import { err, ok } from '../shared/result';
-import { restoreStep, toSnapshot } from './conversation';
+import { restoreConversation, toSnapshot } from './conversation';
 import { initialState, type AppState } from './state';
 
 const analysis: SymptomAnalysis = {
@@ -13,6 +13,7 @@ const analysis: SymptomAnalysis = {
 };
 const edges = [{ pieceId: 'p', edgeId: '1' }];
 const question = { text: '카라가 처져요', selectionLabels: ['앞목둘레'], attachments: [], edges, lostAttachments: [] };
+const turn = { question: question.text, heading: analysis.heading, intro: analysis.intro };
 const session = { source: 'current' } as PatternSession;
 const adjustment = { kind: 'narrow-neck', mm: 5 } as const;
 const preview = { adjustment, before: session, after: session } as SolutionPreview;
@@ -43,27 +44,102 @@ test('a conversation without an answer is not saved', () => {
 test('solutions are recalculated on the pattern that is open now', () => {
   const saved = roundTrip({ ...initialState, document, step: solutions });
   expect(JSON.stringify(saved)).not.toContain('current');
-  expect(restoreStep(engine, document, saved)).toEqual(ok(solutions));
+  expect(restoreConversation(engine, document, saved)).toEqual(ok({ step: solutions, turns: [turn] }));
   expect(engine.preview).toHaveBeenCalledWith(session, adjustment);
 });
 
 test('an applied solution reopens as a solution, because the open pattern may not include it', () => {
-  const restored = restoreStep(engine, document, roundTrip({ ...initialState, document, step: { name: 'applied', from: solutions } }));
-  expect(restored.ok && restored.value.name).toBe('solutions');
+  const restored = restoreConversation(engine, document, roundTrip({ ...initialState, document, step: { name: 'applied', from: solutions } }));
+  expect(restored.ok && restored.value.step.name).toBe('solutions');
 });
 
 test('solutions that no longer fit fall back to the symptoms', () => {
   const failing = { preview: () => err({ code: 'invalid-geometry', message: '' } as const) };
-  const restored = restoreStep(failing, document, roundTrip({ ...initialState, document, step: solutions }));
-  expect(restored.ok && restored.value.name).toBe('symptoms');
+  const restored = restoreConversation(failing, document, roundTrip({ ...initialState, document, step: solutions }));
+  expect(restored.ok && restored.value.step.name).toBe('symptoms');
 });
 
 test('a conversation about another file asks for that file', () => {
   const saved = roundTrip({ ...initialState, document, step: solutions });
-  const restored = restoreStep(engine, { ...document, fileName: 'tee.dxf' }, saved);
+  const restored = restoreConversation(engine, { ...document, fileName: 'tee.dxf' }, saved);
   expect(!restored.ok && restored.error).toContain('polo.dxf');
 });
 
 test('a damaged record is reported', () => {
-  expect(restoreStep(engine, document, { version: 9 }).ok).toBe(false);
+  expect(restoreConversation(engine, document, { version: 9 }).ok).toBe(false);
+});
+
+test('a reason that was hidden stays empty', () => {
+  const [card] = solutions.cards;
+  const saved = roundTrip({ ...initialState, document, step: { ...solutions, cards: [{ ...card!, reason: null }] } });
+  const restored = restoreConversation(engine, document, saved);
+  expect(restored.ok && restored.value.step).toMatchObject({ cards: [{ reason: null }] });
+});
+
+test('an explained refusal without solutions reopens as it was', () => {
+  const refusal = { ...solutions, summary: '두 길이를 모두 고정할 수는 없습니다.', cards: [] };
+  const restored = restoreConversation(engine, document, roundTrip({ ...initialState, document, step: refusal }));
+  expect(restored).toEqual(ok({ step: refusal, turns: [turn] }));
+});
+
+test('earlier turns are kept, but not what was applied, because the open pattern may not include it', () => {
+  const first = { question: '첫 질문', heading: '첫 진단', intro: '첫 요약' };
+  const turns = [{ ...first, appliedTitle: '목너비 축소', appliedAdjustment: adjustment }, turn];
+  const restored = restoreConversation(engine, document, roundTrip({ ...initialState, document, turns, step: solutions }));
+  expect(restored.ok && restored.value.turns).toEqual([first, turn]);
+});
+
+test('names of lost attachments survive being saved again', () => {
+  const lost = { ...solutions, question: { ...question, lostAttachments: ['사진.png'] } };
+  const restored = restoreConversation(engine, document, roundTrip({ ...initialState, document, step: lost }));
+  expect(restored.ok && restored.value.step).toMatchObject({ question: { lostAttachments: ['사진.png'] } });
+});
+
+describe('a conversation saved by version 1', () => {
+  const calculated = { preview: (_: PatternSession, a: Adjustment) => ok({ ...preview, adjustment: a }) };
+  const saved = {
+    version: 1, fileName: 'polo.dxf', edges, question: { text: question.text, selectionLabels: ['앞목둘레'], attachmentNames: ['사진.png'] },
+    analysis: {
+      conversationTitle: '카라 처짐', evidence: [],
+      symptoms: [{ id: 'seam-wavy', reason: '카라가 짧습니다.' }, { id: 'collar-tip-drops', reason: '' }],
+    },
+    proposals: [{ adjustment: { kind: 'match-collar' }, reason: '' }, { adjustment, reason: '목이 넓습니다.' }],
+    chosen: 'narrow-neck',
+  };
+
+  test('opens with the texts that were shown then', () => {
+    const restored = restoreConversation(calculated, document, saved);
+    expect(restored.ok && restored.value).toMatchObject({
+      turns: [{ question: question.text, heading: '카라 처짐' }],
+      step: {
+        name: 'solutions', index: 1, question: { lostAttachments: ['사진.png'] },
+        analysis: { symptoms: [
+          { id: 'seam-wavy', title: '카라가 붙는 선이 울거나 늘어나요', summary: '카라가 짧습니다.', canModify: true },
+          { id: 'collar-tip-drops', title: '카라 끝만 아래로 떨어져요', canModify: false },
+        ] },
+        cards: [{ title: '카라를 목둘레 길이에 맞추기', reason: null }, { title: '목너비 줄이기, 어깨 끝점 유지', reason: '목이 넓습니다.' }],
+      },
+    });
+    const step = restored.ok ? restored.value.step : null;
+    const texts = step?.name === 'solutions' ? step.analysis.symptoms.flatMap(({ summary, checkPoint }) => [summary, checkPoint]) : [''];
+    expect(texts.every((text) => text !== '')).toBe(true);
+  });
+
+  test('opens when it is the first form, with an index and without attachments', () => {
+    const { chosen: _chosen, question: { attachmentNames: _names, ...asked }, ...rest } = saved;
+    const restored = restoreConversation(calculated, document, { ...rest, question: asked, index: 1 });
+    expect(restored.ok && restored.value.step).toMatchObject({ name: 'solutions', index: 1, question: { lostAttachments: [] } });
+  });
+
+  test('opens as symptoms when no solution had been made', () => {
+    const restored = restoreConversation(engine, document, { ...saved, proposals: [], chosen: null });
+    expect(restored.ok && restored.value.step.name).toBe('symptoms');
+  });
+});
+
+test.each([
+  ['nothing', null], ['a text', 'x'], ['a newer version', { version: 3 }],
+  ['an unknown adjustment', { ...(JSON.parse(JSON.stringify(toSnapshot({ ...initialState, document, step: solutions }))) as object), proposals: [{ adjustment: { kind: 'widen', mm: 1 } }] }],
+])('a record with %s is reported without failing', (_name, saved) => {
+  expect(restoreConversation(engine, document, saved)).toEqual(err('저장된 대화를 읽지 못했습니다.'));
 });

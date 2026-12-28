@@ -47,9 +47,12 @@ function setup() {
   const api = {
     openDxf: jest.fn(async () => ok({ documentId: nextFile, fileName: `${nextFile}.dxf`, text: nextFile })),
     suggestExportName: jest.fn(async (id: string) => `${id}_v2.dxf`),
-    saveDxf: jest.fn(async () => ok({ fileName: 'x', originalFileName: 'y' })),
+    saveDxf: jest.fn(async (): Promise<Result<{ fileName: string; originalFileName: string }, unknown>> => ok({ fileName: 'x', originalFileName: 'y' })),
     pickAttachments: jest.fn(async (): Promise<Result<unknown, unknown>> => ok([{ id: 'photo', name: 'photo.png', kind: 'image', bytes: 1 }])),
     removeAttachment: jest.fn(async () => undefined),
+    hasApiKey: jest.fn(async () => true),
+    setApiKey: jest.fn(async (): Promise<Result<undefined, unknown>> => ok(undefined)),
+    clearApiKey: jest.fn(async (): Promise<Result<undefined, unknown>> => ok(undefined)),
     analyze: jest.fn(async (_id: string, { question }: { question: string }) => ok(analysis(question))),
     propose: jest.fn(async () => ok(proposals(ALL))),
     cancelAi: jest.fn(async () => undefined),
@@ -225,4 +228,169 @@ test('a late proposal for the previous file shows nothing on the new one', async
   await t.openFile('B');
   await act(async () => { slow.resolve(ok(proposals(ALL))); await proposing; });
   expect(t.now().notice).toBeNull();
+});
+
+describe('two clicks before the screen changes', () => {
+  test('send one question', async () => {
+    const t = setup();
+    await t.openFile('A');
+    t.type('질문');
+    await act(async () => { await Promise.all([t.now().send(), t.now().send()]); });
+    expect(t.api.analyze).toHaveBeenCalledTimes(1);
+  });
+
+  test('ask for solutions once', async () => {
+    const t = setup();
+    await t.openFile('A');
+    await t.send('질문');
+    await act(async () => { await Promise.all([t.now().chooseSymptom('neck-tension'), t.now().chooseSymptom('neck-tension')]); });
+    expect(t.api.propose).toHaveBeenCalledTimes(1);
+    expect(stepOf(t).name).toBe('solutions');
+  });
+
+  test('save one file', async () => {
+    const t = await readyToExport();
+    await act(async () => { await Promise.all([t.now().confirmExport(), t.now().confirmExport()]); });
+    expect(t.api.saveDxf).toHaveBeenCalledTimes(1);
+  });
+});
+
+test('opening another file stops the request that is still running', async () => {
+  const t = setup();
+  await t.openFile('A');
+  t.api.analyze.mockReturnValueOnce(new Promise(() => undefined));
+  t.type('질문');
+  act(() => { void t.now().send(); });
+  const { requestId } = stepOf(t) as { requestId: string };
+  await t.openFile('B');
+  expect(t.api.cancelAi).toHaveBeenCalledWith(requestId);
+});
+
+test('a diagnosis that is unknown or cannot be modified asks nothing', async () => {
+  const t = setup();
+  await t.openFile('A');
+  t.api.analyze.mockResolvedValueOnce(ok({ ...analysis('질문'), symptoms: [{ ...analysis('').symptoms[0]!, canModify: false }] }));
+  await t.send('질문');
+  await t.choose();
+  await act(async () => { await t.now().chooseSymptom('unknown'); });
+  expect(t.api.propose).not.toHaveBeenCalled();
+});
+
+test('solutions for a second question carry only the earlier turn as history', async () => {
+  const t = setup();
+  await t.openFile('A');
+  await t.send('첫 질문');
+  await t.solve('둘째 질문');
+  const calls = t.api.propose.mock.calls as unknown as [string, { history?: { question: string }[] }][];
+  expect(calls[0]![1].history?.map(({ question }) => question)).toEqual(['첫 질문']);
+});
+
+test('a follow-up after reopening a conversation knows what was asked before', async () => {
+  const t = setup();
+  await t.openFile('A');
+  await t.send('첫 질문');
+  act(() => t.now().newConversation());
+  await act(async () => { await t.now().openConversation([...t.records.keys()][0]!); });
+  await t.send('그럼 카라는요?');
+  const calls = t.api.analyze.mock.calls as unknown as [string, { history?: { question: string }[] }][];
+  expect(calls.at(-1)![1].history?.map(({ question }) => question)).toEqual(['첫 질문']);
+});
+
+const readyToExport = async () => {
+  const t = setup();
+  await t.openFile('A');
+  await t.solve('질문');
+  t.apply();
+  await t.command('export');
+  return t;
+};
+
+describe('a late or broken answer from the main process', () => {
+  beforeEach(() => { jest.spyOn(console, 'error').mockImplementation(() => undefined); });
+  afterEach(() => { jest.restoreAllMocks(); });
+  const broken = () => Promise.reject(new Error('ipc'));
+
+  test('does not show the finished export of a file that is no longer open', async () => {
+    const t = await readyToExport();
+    const slow = deferred<Result<{ fileName: string; originalFileName: string }, unknown>>();
+    t.api.saveDxf.mockReturnValueOnce(slow.promise);
+    let saving!: Promise<void>;
+    act(() => { saving = t.now().confirmExport(); });
+    await t.openFile('B');
+    await act(async () => { slow.resolve(ok({ fileName: 'A_v2.dxf', originalFileName: 'A.dxf' })); await saving; });
+    expect(t.now().dialog).toBeNull();
+    expect(t.now().notice).toContain('A_v2.dxf');
+  });
+
+  test('lets the user try the export again', async () => {
+    const t = await readyToExport();
+    t.api.saveDxf.mockImplementationOnce(broken);
+    await act(async () => { await t.now().confirmExport(); });
+    expect(t.now().dialog).toMatchObject({ name: 'export', isSaving: false, error: expect.stringContaining('저장') as string });
+  });
+
+  test('shows no error when the save window was cancelled', async () => {
+    const t = await readyToExport();
+    t.api.saveDxf.mockResolvedValueOnce(err({ code: 'cancelled', message: '' }));
+    await act(async () => { await t.now().confirmExport(); });
+    expect(t.now().dialog).toMatchObject({ name: 'export', isSaving: false, error: null });
+  });
+
+  test('lets the user save the API key again', async () => {
+    const t = setup();
+    await t.command('settings');
+    t.api.setApiKey.mockImplementationOnce(broken);
+    await act(async () => { await t.now().saveApiKey('key'); });
+    expect(t.now().dialog).toMatchObject({ name: 'settings', isSaving: false, error: expect.stringContaining('저장') as string });
+    t.api.clearApiKey.mockImplementationOnce(broken);
+    await act(async () => { await t.now().clearApiKey(); });
+    expect(t.now().dialog).toMatchObject({ name: 'settings', isSaving: false, error: expect.stringContaining('삭제') as string });
+  });
+
+  test('does not reopen settings that were closed while saving', async () => {
+    const t = setup();
+    await t.command('settings');
+    const slow = deferred<Result<undefined, unknown>>();
+    t.api.setApiKey.mockReturnValueOnce(slow.promise);
+    let saving!: Promise<void>;
+    act(() => { saving = t.now().saveApiKey('key'); });
+    act(() => t.now().closeDialog());
+    await act(async () => { slow.resolve(err({ code: 'invalid-key', message: '잘못된 키' })); await saving; });
+    expect(t.now().dialog).toBeNull();
+  });
+
+  test.each<[string, (t: Setup) => void, (t: Setup) => Promise<void>]>([
+    ['opening a file', (t) => t.api.openDxf.mockImplementationOnce(broken), (t) => t.command('open')],
+    ['attaching a file', (t) => t.api.pickAttachments.mockImplementationOnce(broken), (t) => act(async () => { await t.now().attach('files'); })],
+    ['opening the settings', (t) => t.api.hasApiKey.mockImplementationOnce(broken), (t) => t.command('settings')],
+    ['loading a conversation', (t) => t.api.loadConversation.mockImplementationOnce(broken), (t) => act(async () => { await t.now().openConversation('c'); })],
+    ['saving a conversation', (t) => t.api.saveConversation.mockImplementationOnce(broken), (t) => t.send('질문')],
+  ])('is reported after %s', async (_name, arrange, action) => {
+    const t = setup();
+    await t.openFile('A');
+    arrange(t);
+    await action(t);
+    expect(t.now().notice).toMatch(/못했습니다/);
+  });
+
+  test('never replaces a newer list of conversations with an older one', async () => {
+    const t = setup();
+    await t.openFile('A');
+    const slow = deferred<ConversationRecord[]>();
+    t.api.listConversations.mockReturnValueOnce(slow.promise);
+    await t.send('첫 질문');
+    await t.send('둘째 질문');
+    const shown = t.now().history;
+    expect(shown).toHaveLength(1);
+    await act(async () => { slow.resolve([]); await slow.promise; });
+    expect(t.now().history).toBe(shown);
+  });
+});
+
+test('while a window is open the menu only opens files and settings', async () => {
+  const t = await readyToExport();
+  for (const command of ['undo', 'redo', 'new-conversation', 'toggle-panel', 'fit-view'] as const) await t.command(command);
+  expect(t.now()).toMatchObject({ dialog: { name: 'export' }, isPanelOpen: true, fitRequest: 0, state: { step: { name: 'applied' } } });
+  await t.command('settings');
+  expect(t.now().dialog).toMatchObject({ name: 'settings' });
 });
