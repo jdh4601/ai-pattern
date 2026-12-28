@@ -56,6 +56,7 @@ const analysis = z.object({
     summary: z.string().max(20_000),
     checkPoint: z.string().max(20_000),
     canModify: z.boolean(),
+    clarification: z.object({ question: z.string().max(4000), options: z.array(z.string().max(4000)).max(10) }).optional(),
   })).max(20),
   evidence: z.array(z.object({ attachmentId: z.string().max(200), note: z.string().max(20_000) })).max(200),
 }) satisfies z.ZodType<SymptomAnalysis>;

@@ -2,7 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 
-import type { SolutionAdvice, SymptomAnalysis } from '../shared/ai';
+import type { DiagnosedSymptom, SolutionAdvice, SymptomAnalysis } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
 
@@ -14,6 +14,7 @@ const hasUnique = (items: readonly string[]): boolean => new Set(items).size ===
 
 const MAX_SYMPTOMS = 5;
 const MAX_PROPOSALS = 3;
+const MAX_OPTIONS = 4;
 
 const text = z.string().trim().min(1);
 const amount = z.number().positive().describe('조정량. 단위는 mm이고 0보다 커야 한다.');
@@ -30,18 +31,21 @@ const symptomItem = z.object({
   title: text.describe('질문과 도면 치수에 맞춘 구체적인 진단 항목 제목.'),
   summary: text.describe('이 항목이 원인인 이유 또는 질문에 대한 전문적인 판단 1~2문장.'),
   checkPoint: text.describe('패턴사가 도면이나 가봉에서 직접 확인할 구체적인 점검 포인트.'),
-  canModify: z.boolean().describe('현재 도면 자동 수정 엔진(앞목 올리기·목너비 줄이기·카라 길이 맞춤·기장 조정)으로 안전하게 수정 가능한 항목일 때만 true.'),
+  canModify: z.boolean().describe('현재 도면 자동 수정 엔진(앞목 올리기·목너비 줄이기·카라 길이 맞춤·기장 조정)으로 안전하게 수정 가능한 항목일 때만 true. clarification이 있으면 답을 들은 뒤 자동 수정할 수 있는지로 정한다.'),
+  clarification: z.object({
+    question: text.describe('사용자에게 되묻는 한 문장. 예: 암홀의 둘레와 깊이 중 어느 치수를 줄일까요?'),
+    options: z.array(text).describe('바로 고를 수 있는 서로 다른 답 2~4개. 각각 짧은 한 문장으로 쓴다.'),
+  }).nullable().default(null).describe('요청을 두 가지 이상으로 해석할 수 있어 답에 따라 수정 방법이 달라질 때만 적는다. 분명하면 null이다.'),
 });
 
 const analysisSchema = z.object({
   conversationTitle: text.describe('대화 목록에 표시할 짧은 제목'),
   heading: text.describe('진단 화면 상단에 표시할 질문 맞춤형 제목 (예: 암홀·소매 불편 원인 진단, 카라 남음 주름 원인 분석)'),
-  intro: text.describe('사용자의 질문과 현재 DXF 치수를 종합한 핵심 답변 1~2문장. 불가능하거나 모순된 요청이면 이유를 바로 설명한다.'),
+  intro: text.describe('질문에 대한 답변 본문. 질문에 맞는 길이와 구성으로 자유롭게 쓴다.'),
   symptoms: z
     .array(symptomItem)
-    .refine((items) => items.length >= 1, '진단 항목이 하나 이상 있어야 합니다')
     .refine((items) => hasUnique(items.map(({ id }) => id)), '진단 항목 id는 서로 달라야 합니다')
-    .describe('질문과 패턴에 맞는 동적 진단 항목 1~5개를 관련도가 높은 순서로 적는다.'),
+    .describe('사용자가 눌러 진행할 항목. 도면을 고칠 수 있거나 되물어야 할 때만 적는다. 답만 필요한 질문이면 빈 배열이다.'),
   evidence,
 });
 
@@ -109,10 +113,16 @@ const parseReply = <T extends { evidence: { attachmentId: string }[] }>(
   return ok(parsed.data);
 };
 
+/** A question without a real choice is left out, because the diagnosis itself is still useful. */
+const withUsableQuestion = ({ clarification, ...symptom }: z.infer<typeof symptomItem>): DiagnosedSymptom => {
+  const options = [...new Set(clarification?.options)].slice(0, MAX_OPTIONS);
+  return clarification && options.length >= 2 ? { ...symptom, clarification: { question: clarification.question, options } } : symptom;
+};
+
 /** The error is a short Korean description of what was wrong with the reply. */
 export const parseAnalysis = (source: string, attachmentIds: readonly string[]): Result<SymptomAnalysis, string> => {
   const reply = parseReply(analysisSchema, source, attachmentIds);
-  return reply.ok ? ok({ ...reply.value, symptoms: reply.value.symptoms.slice(0, MAX_SYMPTOMS) }) : reply;
+  return reply.ok ? ok({ ...reply.value, symptoms: reply.value.symptoms.slice(0, MAX_SYMPTOMS).map(withUsableQuestion) }) : reply;
 };
 
 /** Too many or repeated proposals are cut, best first, because the user waited a long time for the others. */

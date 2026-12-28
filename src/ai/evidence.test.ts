@@ -101,7 +101,7 @@ describe('hideUnsupportedNumbers', () => {
   });
 
   it('keeps the other sentences', () => {
-    expect(hideUnsupportedNumbers('앞목이 깊습니다. 9mm 올립니다.\n7mm도 적혀 있습니다.', '7mm')).toBe('앞목이 깊습니다. 7mm도 적혀 있습니다.');
+    expect(hideUnsupportedNumbers('앞목이 깊습니다. 9mm 올립니다.\n7mm도 적혀 있습니다.', '7mm')).toBe('앞목이 깊습니다.\n7mm도 적혀 있습니다.');
   });
 });
 

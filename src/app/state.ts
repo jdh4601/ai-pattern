@@ -41,6 +41,7 @@ interface HistoryEntry {
   title: string;
   conversationId: string | null;
   turns: readonly ConversationTurn[];
+  log: readonly SettledStep[];
 }
 
 export interface AppState {
@@ -49,6 +50,8 @@ export interface AppState {
   /** null until the first question is sent. */
   conversationId: string | null;
   turns: readonly ConversationTurn[];
+  /** The answered steps before the current one, oldest first, so that they can still be read. */
+  log: readonly SettledStep[];
   step: Step;
   selection: PatternSelection;
   draft: { text: string; attachments: readonly AttachmentInfo[] };
@@ -67,6 +70,7 @@ export type AppAction =
   | { type: 'attached'; attachments: readonly AttachmentInfo[] }
   | { type: 'attachment-removed'; id: string }
   | { type: 'send'; requestId: string; conversationId: string; selectionLabels: readonly string[] }
+  | { type: 'answer'; requestId: string; text: string }
   | { type: 'analyzed'; requestId: string; analysis: SymptomAnalysis }
   | { type: 'propose'; requestId: string; symptomId: SymptomId }
   | { type: 'proposed'; requestId: string; summary: string; cards: readonly SolutionCard[]; evidence: readonly AttachmentEvidence[] }
@@ -80,6 +84,7 @@ const NEW_CONVERSATION = {
   title: '새 대화',
   conversationId: null,
   turns: [],
+  log: [],
   step: { name: 'compose' },
   selection: NO_SELECTION,
   draft: { text: '', attachments: [] },
@@ -108,6 +113,29 @@ function send(state: AppState, action: Extract<AppAction, { type: 'send' }>): Ap
     step: { name: 'analyzing', requestId: action.requestId, question, previous: step, sentSelection: state.selection },
   };
 }
+
+/** Asks again with the lines and files of the first question. The input may already hold something else. */
+function answer(state: AppState, { requestId, text }: Extract<AppAction, { type: 'answer' }>): AppState {
+  const { step } = state;
+  if (step.name !== 'symptoms') return state;
+  const { edges } = step.question;
+  return {
+    ...state,
+    error: null,
+    failedSymptomId: null,
+    step: { name: 'analyzing', requestId, question: { ...step.question, text }, previous: step, sentSelection: { area: null, edges } },
+  };
+}
+
+/** Only the question and the summary of an earlier turn are saved. */
+const toLoggedStep = ({ question, heading, intro }: ConversationTurn): SettledStep => ({
+  name: 'symptoms',
+  question: { text: question, attachments: [], selectionLabels: [], edges: [], lostAttachments: [] },
+  analysis: { conversationTitle: heading, heading, intro, symptoms: [], evidence: [] },
+});
+
+const toHistoryEntry = ({ title, conversationId, turns, log }: AppState, session: PatternSession, settled: SettledStep): HistoryEntry =>
+  ({ session, step: settled, title, conversationId, turns, log });
 
 function restoreDraft(draft: AppState['draft'], question: AskedQuestion): AppState['draft'] {
   if (draft.text !== '' || draft.attachments.length > 0) return draft;
@@ -139,6 +167,7 @@ function settle(state: AppState, action: Extract<AppAction, { type: 'analyzed' |
       ...state,
       title: action.analysis.conversationTitle,
       turns: [...state.turns, turn].slice(-6),
+      log: step.previous.name === 'compose' ? state.log : [...state.log, step.previous],
       step: { name: 'symptoms', question: step.question, analysis: action.analysis },
     };
   }
@@ -163,9 +192,7 @@ function apply(state: AppState): AppState {
     selection: NO_SELECTION,
     turns,
     step: { name: 'applied', from: step },
-    past: [...state.past, {
-      session: document.session, step, title: state.title, conversationId: state.conversationId, turns: state.turns,
-    }],
+    past: [...state.past, toHistoryEntry(state, document.session, step)],
     future: [],
   };
 }
@@ -176,9 +203,7 @@ function travel(state: AppState, direction: 'undo' | 'redo'): AppState {
   const target = source.at(-1);
   if (!document || !target || isPending(step)) return state;
   const rest = source.slice(0, -1);
-  const current = {
-    session: document.session, step, title: state.title, conversationId: state.conversationId, turns: state.turns,
-  };
+  const current = toHistoryEntry(state, document.session, step);
   return {
     ...state,
     document: { ...document, session: target.session },
@@ -189,6 +214,7 @@ function travel(state: AppState, direction: 'undo' | 'redo'): AppState {
     title: target.title,
     conversationId: target.conversationId,
     turns: target.turns,
+    log: target.log,
     past: direction === 'undo' ? rest : [...state.past, current],
     future: direction === 'undo' ? [...state.future, current] : rest,
   };
@@ -212,6 +238,7 @@ export function reduce(state: AppState, action: AppAction): AppState {
     case 'attachment-removed':
       return { ...state, draft: { ...draft, attachments: draft.attachments.filter(({ id }) => id !== action.id) } };
     case 'send': return send(state, action);
+    case 'answer': return answer(state, action);
     case 'propose':
       if (step.name !== 'symptoms') return state;
       return {
@@ -234,7 +261,7 @@ export function reduce(state: AppState, action: AppAction): AppState {
     case 'redo': return travel(state, action.type);
     case 'restored': {
       const { conversationId, title, turns } = action;
-      return isPending(step) ? state : { ...state, ...NEW_CONVERSATION, conversationId, title, turns, step: action.step };
+      return isPending(step) ? state : { ...state, ...NEW_CONVERSATION, conversationId, title, turns, step: action.step, log: turns.slice(0, -1).map(toLoggedStep) };
     }
     case 'new-conversation': return isPending(step) ? state : { ...state, ...NEW_CONVERSATION };
   }

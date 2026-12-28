@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { renderPanel } from './testFixtures';
@@ -217,4 +217,45 @@ test('history closes on an outside click and displays multiple saved conversatio
   expect(screen.getByRole('button', { name: /목둘레 조정.*12월 26일/ })).toBeInTheDocument();
   await userEvent.click(document.body);
   expect(screen.queryByRole('group', { name: '대화 기록' })).not.toBeInTheDocument();
+});
+
+describe('the earlier conversation', () => {
+  const symptoms = [
+    { id: 'a', title: '기장 줄이기', summary: '요약', checkPoint: '확인', canModify: true },
+    { id: 'b', title: '주머니 점검', summary: '요약', checkPoint: '확인', canModify: false },
+  ];
+  const past = [
+    { kind: 'question' as const, question: { text: '처음 질문', attachments: [], selectionLabels: [] } },
+    { kind: 'diagnosis' as const, analysis: { conversationTitle: '', heading: '처음 진단', intro: '처음 요약', symptoms, evidence: [] } },
+    { kind: 'solutions' as const, summary: '제안 요약', cards: [{ title: '첫 수정안', guide: '안내' }] as never },
+  ];
+
+  test('stays readable above the current answer but offers nothing to press', () => {
+    renderPanel({ past, view: { step: 'analyzing', question: { text: '새 질문', attachments: [], selectionLabels: [] } } });
+    const earlier = screen.getByRole('region', { name: '이전 대화' });
+    for (const text of ['처음 질문', '처음 진단', '기장 줄이기', '주머니 점검', '첫 수정안']) expect(within(earlier).getByText(text)).toBeVisible();
+    expect(within(earlier).queryAllByRole('button')).toEqual([]);
+    expect(earlier.compareDocumentPosition(screen.getByText('새 질문'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  test('is left out when there is none', () => {
+    renderPanel();
+    expect(screen.queryByRole('region', { name: '이전 대화' })).not.toBeInTheDocument();
+  });
+
+  test('a new answer is scrolled to, and moving between solutions keeps the position', () => {
+    const tops = jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function top(this: Element) {
+      return { top: this.hasAttribute('data-current') ? 500 : 0 } as DOMRect;
+    });
+    const question = { text: '질문', attachments: [], selectionLabels: [] };
+    const { update } = renderPanel({ past: past.slice(0, 1), view: { step: 'analyzing', question } });
+    const scroller = screen.getByTestId('conversation');
+    expect(scroller.scrollTop).toBe(486);
+    scroller.scrollTop = 10;
+    update({ past: past.slice(0, 1), view: { step: 'analyzing', question: { ...question } } });
+    expect(scroller.scrollTop).toBe(10);
+    update({ past, view: { step: 'analyzing', question } });
+    expect(scroller.scrollTop).toBe(496);
+    tops.mockRestore();
+  });
 });

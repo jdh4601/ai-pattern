@@ -27,12 +27,11 @@ const empty = { text: '', attachments: [], hasSelection: false };
 const retry = () => screen.queryByRole('button', { name: '다시 보내기' });
 
 test.each([
-  ['analyzing', '증상을 확인하고 있어요'],
-  ['proposing', '해결안을 만들고 있어요'],
+  ['analyzing', '생각하는 중'],
+  ['proposing', '해결안을 만드는 중'],
 ] as const)('while %s the panel shows progress and can cancel', async (step, message) => {
   const { props } = renderPanel({ view: { step, question } });
   expect(screen.getByRole('status')).toHaveTextContent(message);
-  expect(screen.getByRole('article', { name: '내 질문' })).toHaveTextContent('카라가 처져요');
   await userEvent.click(screen.getByRole('button', { name: '취소' }));
   expect(props.onCancel).toHaveBeenCalledTimes(1);
 });

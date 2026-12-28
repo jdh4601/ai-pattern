@@ -467,3 +467,19 @@ test('a jacket without neck measurements is shortened, applied and exported', as
   expect(text).not.toBe(jacket());
   expect(patternEngine.open(text).ok).toBe(true);
 });
+
+test('answering the question of an unclear diagnosis asks again with the same context', async () => {
+  const clarification = { question: '둘레와 깊이 중 무엇을 줄일까요?', options: ['둘레', '깊이'] };
+  const unclear = { ...analysis, symptoms: [{ id: 'armhole', title: '암홀', summary: '', checkPoint: '', canModify: true, clarification }] };
+  const { desktop, current, ask } = setup({ analyze: jest.fn(async () => ok(unclear)) as never });
+  await ask();
+  await act(async () => { await current().chooseSymptom('armhole'); });
+  expect(desktop.propose).not.toHaveBeenCalled();
+  await act(async () => { await current().answerSymptom('armhole', '깊이'); });
+  expect(desktop.analyze).toHaveBeenCalledTimes(2);
+  expect(desktop.analyze.mock.calls[1]![1]).toMatchObject({
+    question: '둘레와 깊이 중 무엇을 줄일까요?\n→ 깊이', history: [{ question: '카라가 처져요' }],
+  });
+  await act(async () => { await current().answerSymptom('missing', '깊이'); });
+  expect(desktop.analyze).toHaveBeenCalledTimes(2);
+});

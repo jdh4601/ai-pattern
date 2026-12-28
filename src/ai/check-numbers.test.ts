@@ -91,3 +91,19 @@ describe('checkAdvice', () => {
     expect(checkAdvice(empty, known)).toEqual(empty);
   });
 });
+
+describe('the question of an unclear diagnosis', () => {
+  const symptom = { id: 'a', title: '암홀', summary: '요약', checkPoint: '확인', canModify: false };
+  const checked = (question: string, options: readonly string[]) => checkAnalysis({
+    conversationTitle: '암홀', heading: '암홀', intro: '요약', evidence: [], symptoms: [{ ...symptom, clarification: { question, options } }],
+  }, readKnownNumbers('22mm')).symptoms[0]!.clarification;
+
+  it('keeps answers with known numbers and drops the others', () => {
+    expect(checked('무엇을 줄일까요?', ['둘레 22mm', '깊이 2.2cm', '깊이 37mm'])).toEqual({ question: '무엇을 줄일까요?', options: ['둘레 22mm', '깊이 2.2cm'] });
+  });
+
+  it('is left out when fewer than two answers or no question remain', () => {
+    expect(checked('무엇을 줄일까요?', ['둘레 22mm', '깊이 37mm'])).toBeUndefined();
+    expect(checked('37mm로 줄일까요?', ['예', '아니요'])).toBeUndefined();
+  });
+});
