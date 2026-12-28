@@ -24,7 +24,7 @@
 - Conventional Commits를 사용하고, 마지막 줄에 자기 모델의 `Co-Authored-By`를 적는다.
 - `any` 금지, 불변 데이터, 함수 50줄 이하, 파일 400줄 이하를 목표로 한다. 사용자 입력 오류는 `Result`로 반환한다.
 - 화면 문구는 한국어다. 색만으로 상태를 표시하지 않는다.
-- 실제 패턴은 `/Users/jayden/Developer/ai-pattern/fixtures/private/`에 있다. aip-core와 aip-ai만 읽을 수 있고, 내용이나 좌표를 커밋하지 않는다. 저장소는 비공개지만 이 규칙은 그대로 지킨다.
+- 실제 패턴은 `/Users/jayden/Developer/ai-pattern/fixtures/private/`에 있다. aip-core와 aip-ai만 읽을 수 있고, 내용이나 좌표를 커밋하지 않는다. 저장소가 공개되어 있으므로 반드시 지킨다.
 - 이 파일에 접근하는 테스트는 폴더가 없으면 건너뛴다.
 - 같은 오류가 두 번 반복되면 멈추고 보고한다.
 - 작업을 마치면 `STATUS <이름> <번호>: done|blocked, <요약>, <커밋>`으로 보고한다.
