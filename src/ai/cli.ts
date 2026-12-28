@@ -31,7 +31,7 @@ const DISABLED_FEATURES: readonly string[] = [
  * Environment variables that can redirect the account, provider or endpoint away from the logged-in Codex CLI.
  * `CODEX_HOME` stays because it specifies where the login is kept.
  */
-const OTHER_ACCOUNT = /^(?:OPENAI|CODEX)_/;
+const OTHER_ACCOUNT = /^(?:OPENAI|CODEX|ANTHROPIC|CLAUDE_CODE)_/;
 const KEPT_CODEX_VARS: readonly string[] = ['CODEX_HOME'];
 
 const IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
@@ -78,9 +78,21 @@ const normalizeSchema = (schema: Record<string, unknown>): Record<string, unknow
 
 interface PreparedPayload { prompt: string; schemaPath: string; images: string[] }
 
+const ATTACHMENT_ID_PATTERN = /^첨부 자료 id=("(?:[^"\\]|\\.)*")/;
+
+const attachmentIdFrom = (parts: readonly string[]): string | null => {
+  const match = ATTACHMENT_ID_PATTERN.exec(parts.at(-1) ?? '');
+  if (!match?.[1]) return null;
+  try {
+    return JSON.parse(match[1]) as string;
+  } catch {
+    return null;
+  }
+};
+
 const appendBlock = async (
   block: Anthropic.ContentBlockParam, tempDir: string, parts: string[], images: string[],
-  readPdf: PdfExtractor, signal: AbortSignal | undefined,
+  readPdf: PdfExtractor, onExtractedText: ModelRequest['onExtractedText'], signal: AbortSignal | undefined,
 ): Promise<Result<void, AiError>> => {
   if (block.type === 'text') {
     parts.push(block.text);
@@ -99,13 +111,17 @@ const appendBlock = async (
     return ok(undefined);
   }
   if (block.type === 'document' && block.source.type === 'base64' && block.source.media_type === 'application/pdf') {
+    const attachmentId = attachmentIdFrom(parts);
     const extracted = await readPdf(Buffer.from(block.source.data, 'base64'), tempDir, `pdf-${images.length + 1}`, signal);
     if (!extracted.ok) return extracted;
+    const pageTexts: string[] = [];
     for (const page of extracted.value.pages) {
       images.push(page.imagePath);
       const text = page.text.trim();
+      if (text) pageTexts.push(text);
       parts.push(`[PDF ${page.pageNumber}쪽 — 첨부 이미지 #${images.length}]${text ? `\n${text}` : ''}`);
     }
+    if (attachmentId && pageTexts.length > 0) onExtractedText?.(attachmentId, pageTexts.join('\n'));
     return ok(undefined);
   }
   return err(aiError('attachment-unreadable', '지원하지 않는 첨부 형식입니다.'));
@@ -119,7 +135,7 @@ const preparePayload = async (
   const parts: string[] = [`[시스템 지시]\n${request.system}\n\n[사용자 요청]`];
   const images: string[] = [];
   for (const block of request.content) {
-    const step = await appendBlock(block, tempDir, parts, images, readPdf, signal);
+    const step = await appendBlock(block, tempDir, parts, images, readPdf, request.onExtractedText, signal);
     if (!step.ok) return step;
   }
   return ok({ prompt: `${parts.join('\n\n')}\n`, schemaPath, images });

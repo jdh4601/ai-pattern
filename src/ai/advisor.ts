@@ -36,13 +36,19 @@ const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
   if (!attachments.ok) return attachments;
 
   const { system, format } = task;
-  const reply = await send({ system, format, content: [...attachments.value.blocks, { type: 'text', text: task.prompt }] }, signal);
+  const texts = new Map(attachments.value.texts);
+  const reply = await send({
+    system,
+    format,
+    content: [...attachments.value.blocks, { type: 'text', text: task.prompt }],
+    onExtractedText: (id, text) => { texts.set(id, text); },
+  }, signal);
   if (signal?.aborted) return err(aiError('cancelled'));
   if (!reply.ok) return reply;
 
   const parsed = task.parse(reply.value, task.attachmentIds);
   return parsed.ok
-    ? ok({ ...parsed.value, evidence: checkEvidence(parsed.value.evidence, attachments.value.texts) })
+    ? ok({ ...parsed.value, evidence: checkEvidence(parsed.value.evidence, texts) })
     : err(aiError('invalid-response', `AI 응답의 형식이 맞지 않습니다. 다시 보내 주세요. (${parsed.error})`));
 };
 
