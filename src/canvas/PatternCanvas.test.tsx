@@ -172,3 +172,72 @@ describe('PatternCanvas (Task 2: drag selection and highlighting)', () => {
     expect(onSelect).toHaveBeenCalledWith({ area: null, edges: [] });
   });
 });
+
+describe('PatternCanvas (Task 3: length, tape and F1~F4 snap)', () => {
+  it('switches snap mode on F1~F4 keydown', () => {
+    const onSnapModeChange = jest.fn();
+    render(<PatternCanvas {...makeProps({ onSnapModeChange })} />);
+
+    fireEvent.keyDown(window, { key: 'F1' });
+    fireEvent.keyDown(window, { key: 'F2' });
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.keyDown(window, { key: 'F4' });
+
+    expect(onSnapModeChange.mock.calls).toEqual([
+      ['endpoint'],
+      ['free'],
+      ['intersection'],
+      ['midpoint'],
+    ]);
+  });
+
+  it('measures clicked edge length in cm with one decimal using formatCm', () => {
+    const props = makeProps({ tool: 'length', snapMode: 'endpoint' });
+    render(<PatternCanvas {...props} />);
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+
+    // Collar attach edge is at sheet x=360, y in [40, 480] -> screen x = 82.8 + 360 * 1.08 = 471.6, y = 36 + 200 * 1.08 = 252
+    fireEvent.mouseDown(svg, { button: 0, clientX: 471.6, clientY: 252 });
+    fireEvent.mouseUp(svg, { clientX: 471.6, clientY: 252 });
+
+    expect(screen.getByTestId('measure-readout')).toHaveTextContent('44.0 cm');
+
+    // Escape clears measurement
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('measure-readout')).not.toBeInTheDocument();
+  });
+
+  it('measures distance between two snapped points with the tape tool', () => {
+    const snapPoints = [
+      { x: 0, y: 0 },
+      { x: 30, y: 40 },
+    ];
+    let idx = 0;
+    const snap = jest.fn(() => snapPoints[Math.min(idx, snapPoints.length - 1)]!);
+    const props = makeProps({
+      tool: 'tape',
+      snapMode: 'intersection',
+      engine: { selectEdges: jest.fn(() => []), snap },
+    });
+    render(<PatternCanvas {...props} />);
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+
+    // First point click
+    fireEvent.mouseDown(svg, { button: 0, clientX: 82.8, clientY: 36 });
+    fireEvent.mouseUp(svg, { clientX: 82.8, clientY: 36 });
+    expect(snap).toHaveBeenCalledWith(
+      props.session,
+      expect.objectContaining({ x: expect.any(Number), y: expect.any(Number) }),
+      'intersection',
+      expect.any(Number),
+    );
+
+    // Second point click -> distance from (0,0) to (30,40) is 50mm = 5.0 cm
+    idx = 1;
+    fireEvent.mouseMove(svg, { clientX: 82.8 + 32.4, clientY: 36 + 43.2 });
+    fireEvent.mouseDown(svg, { button: 0, clientX: 82.8 + 32.4, clientY: 36 + 43.2 });
+    fireEvent.mouseUp(svg, { clientX: 82.8 + 32.4, clientY: 36 + 43.2 });
+
+    expect(screen.getByTestId('measure-readout')).toHaveTextContent('5.0 cm');
+  });
+});

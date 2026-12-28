@@ -141,3 +141,43 @@
 .crosshair {
   cursor: crosshair;
 }
+
+.snapMarker {
+  fill: none;
+  stroke: var(--change);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.measuredEdge {
+  fill: none;
+  stroke: var(--change);
+  stroke-width: 2.5;
+  stroke-dasharray: 6 3;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.tapeLine {
+  fill: none;
+  stroke: var(--change);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 3;
+  pointer-events: none;
+}
+
+.measureBadge {
+  position: absolute;
+  transform: translate(-50%, -135%);
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--window);
+  border: 1px solid var(--change);
+  color: var(--label);
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}

@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type WheelEvent } from 'react';
-import type { Point, Rect } from '../shared/pattern';
+import type { Point, Rect, SnapMode } from '../shared/pattern';
 import type { PatternCanvasProps } from '../shared/ui';
+import { findNearestEdge } from './geometry';
+import {
+  EDGE_HIT_PX,
+  isMeasureTool,
+  resolveSnapPoint,
+  snapModeForKey,
+  type LengthMeasurement,
+  type SnapResolution,
+  type TapeMeasurement,
+} from './measure-tools';
+import { MeasureReadoutBadge, MeasureSvgLayer, SnapMarker } from './MeasureOverlay';
 import { PatternLayer } from './PatternLayer';
 import { HorizontalRuler, VerticalRuler } from './Rulers';
 import {
@@ -16,6 +27,7 @@ import {
   computeRulerTicks,
   fitPatternViewport,
   panViewport,
+  screenToSheet,
   type Viewport,
 } from './viewport';
 import styles from './PatternCanvas.module.css';
@@ -76,11 +88,21 @@ function useContainerSize(ref: React.RefObject<HTMLDivElement | null>) {
   return size;
 }
 
-function useCanvasKeys(onReleaseSpace: () => void, onEscape: () => void): boolean {
+function useCanvasKeys(
+  onReleaseSpace: () => void,
+  onEscape: () => void,
+  onSnapModeChange: (mode: SnapMode) => void,
+): boolean {
   const [pressed, setPressed] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const snap = snapModeForKey(e.key);
+      if (snap) {
+        e.preventDefault();
+        onSnapModeChange(snap);
+        return;
+      }
       if (e.key === 'Escape') {
         onEscape();
         return;
@@ -101,7 +123,7 @@ function useCanvasKeys(onReleaseSpace: () => void, onEscape: () => void): boolea
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [onReleaseSpace, onEscape]);
+  }, [onReleaseSpace, onEscape, onSnapModeChange]);
 
   return pressed;
 }
@@ -132,25 +154,39 @@ export function PatternCanvas({
   session,
   engine,
   tool,
+  snapMode,
   selection,
   preview,
   onSelect,
+  onSnapModeChange,
 }: PatternCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const size = useContainerSize(containerRef);
   const [viewport, setViewport] = useState<Viewport>(DEFAULT_VIEWPORT);
   const [panOrigin, setPanOrigin] = useState<Point | null>(null);
   const [dragBox, setDragBox] = useState<DragBox | null>(null);
+  const [hoverSnap, setHoverSnap] = useState<SnapResolution | null>(null);
+  const [lengthMeasure, setLengthMeasure] = useState<LengthMeasurement | null>(null);
+  const [tapeMeasure, setTapeMeasure] = useState<TapeMeasurement | null>(null);
 
   const spacePressed = useCanvasKeys(
     () => setPanOrigin(null),
     () => {
       setDragBox(null);
+      setLengthMeasure(null);
+      setTapeMeasure(null);
       if (selection.edges.length > 0 || selection.area !== null) {
         onSelect(EMPTY_SELECTION);
       }
     },
+    onSnapModeChange,
   );
+
+  useEffect(() => {
+    setLengthMeasure(null);
+    setTapeMeasure(null);
+    setHoverSnap(null);
+  }, [tool]);
 
   const prevPreviewRef = useRef(preview);
   const prevSessionRef = useRef(session);
@@ -164,6 +200,8 @@ export function PatternCanvas({
       setViewport(fitPatternViewport(session.pattern, size.width, size.height));
     }
   }, [preview, session, size.width, size.height]);
+
+  const activeSession = preview ? preview.after : session;
 
   const handleWheel = (e: WheelEvent<SVGSVGElement>) => {
     e.preventDefault();
@@ -183,14 +221,51 @@ export function PatternCanvas({
     );
   };
 
+  const handleMeasureClick = (screenPt: Point) => {
+    const sheetPt = screenToSheet(screenPt, viewport);
+    const resolved = resolveSnapPoint(activeSession, engine, sheetPt, snapMode, viewport.scale);
+    setHoverSnap(resolved);
+
+    if (tool === 'length') {
+      const tolMm = EDGE_HIT_PX / viewport.scale;
+      const hit =
+        findNearestEdge(activeSession, resolved.point, tolMm) ??
+        findNearestEdge(activeSession, sheetPt, tolMm);
+      setLengthMeasure(
+        hit
+          ? {
+              kind: 'length',
+              sheetPoints: hit.sheetPoints,
+              midpoint: hit.midpoint,
+              lengthMm: hit.lengthMm,
+            }
+          : null,
+      );
+      return;
+    }
+
+    if (tool === 'tape') {
+      setTapeMeasure((prev) =>
+        !prev || prev.end !== null
+          ? { kind: 'tape', start: resolved.point, end: null }
+          : { kind: 'tape', start: prev.start, end: resolved.point },
+      );
+    }
+  };
+
   const handleMouseDown = (e: ReactMouseEvent<SVGSVGElement>) => {
     if (spacePressed || e.button === 1) {
       e.preventDefault();
       setPanOrigin({ x: e.clientX, y: e.clientY });
       return;
     }
-    if (e.button === 0 && isDragSelectionTool(tool) && !preview) {
-      const pt = pointerInElement(e.currentTarget, e.clientX, e.clientY);
+    if (e.button !== 0) return;
+    const pt = pointerInElement(e.currentTarget, e.clientX, e.clientY);
+    if (isMeasureTool(tool)) {
+      handleMeasureClick(pt);
+      return;
+    }
+    if (isDragSelectionTool(tool) && !preview) {
       setDragBox({ start: pt, current: pt });
     }
   };
@@ -203,9 +278,14 @@ export function PatternCanvas({
       setViewport((cur) => panViewport(cur, dx, dy));
       return;
     }
+    const pt = pointerInElement(e.currentTarget, e.clientX, e.clientY);
     if (dragBox) {
-      const pt = pointerInElement(e.currentTarget, e.clientX, e.clientY);
       setDragBox({ start: dragBox.start, current: pt });
+      return;
+    }
+    if (isMeasureTool(tool)) {
+      const sheetPt = screenToSheet(pt, viewport);
+      setHoverSnap(resolveSnapPoint(activeSession, engine, sheetPt, snapMode, viewport.scale));
     }
   };
 
@@ -228,7 +308,6 @@ export function PatternCanvas({
     onSelect(edges.length > 0 ? { area, edges } : EMPTY_SELECTION);
   };
 
-  const activePattern = preview ? preview.after.pattern : session.pattern;
   const grid = buildGridPaths(size.width, size.height, viewport);
   const selectedKeys = preview ? undefined : selectedEdgeSet(selection.edges);
   const liveRect =
@@ -241,7 +320,7 @@ export function PatternCanvas({
       ? styles.panning
       : spacePressed
         ? styles.spaceReady
-        : tool === 'ask'
+        : tool === 'ask' || isMeasureTool(tool)
           ? styles.crosshair
           : '',
   ]
@@ -264,6 +343,7 @@ export function PatternCanvas({
           onMouseUp={handleMouseUp}
           onMouseLeave={() => {
             if (panOrigin) setPanOrigin(null);
+            setHoverSnap(null);
           }}
         >
           <g data-part="grid" aria-hidden="true">
@@ -274,7 +354,12 @@ export function PatternCanvas({
             data-part="viewport-stage"
             transform={`translate(${viewport.offsetX}, ${viewport.offsetY}) scale(${viewport.scale})`}
           >
-            <PatternLayer pattern={activePattern} selectedKeys={selectedKeys} />
+            <PatternLayer pattern={activeSession.pattern} selectedKeys={selectedKeys} />
+            <MeasureSvgLayer
+              lengthMeasure={lengthMeasure}
+              tapeMeasure={tapeMeasure}
+              hoverPoint={hoverSnap?.point ?? null}
+            />
             {!preview && selection.area && (
               <SelectionRect
                 rect={selection.area}
@@ -290,7 +375,16 @@ export function PatternCanvas({
               />
             )}
           </g>
+          {isMeasureTool(tool) && hoverSnap?.snapped && (
+            <SnapMarker point={hoverSnap.point} mode={snapMode} viewport={viewport} />
+          )}
         </svg>
+        <MeasureReadoutBadge
+          lengthMeasure={lengthMeasure}
+          tapeMeasure={tapeMeasure}
+          hoverPoint={hoverSnap?.point ?? null}
+          viewport={viewport}
+        />
       </div>
     </div>
   );
