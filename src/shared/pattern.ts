@@ -27,6 +27,8 @@ export interface PatternPiece {
   internalLines: readonly (readonly Point[])[];
   grainline: readonly [Point, Point] | null;
   notches: readonly Point[];
+  /** Set when the grainline shows which way is down, so that the hem can be moved. */
+  canChangeLength?: true;
 }
 
 /** Maps file points to the sheet: x' = a*x + c*y + e, y' = b*x + d*y + f. Sheet y grows down. */
@@ -60,7 +62,9 @@ export interface Measurements {
 export type Adjustment =
   | { kind: 'raise-front-neck'; mm: number }
   | { kind: 'narrow-neck'; mm: number }
-  | { kind: 'match-collar' };
+  | { kind: 'match-collar' }
+  /** Positive makes the named pieces longer and negative shorter. Works without neck measurements. */
+  | { kind: 'change-length'; mm: number; pieceNames: readonly string[] };
 
 export type PatternErrorCode =
   | 'invalid-dxf' | 'unknown-units' | 'size-required' | 'size-not-found'
@@ -93,8 +97,11 @@ export interface SolutionPreview {
   adjustment: Adjustment;
   before: PatternSession;
   after: PatternSession;
-  measurementsBefore: Measurements;
-  measurementsAfter: Measurements;
+  /** null when the neck and collar cannot be measured. Only a length change is possible then. */
+  measurementsBefore: Measurements | null;
+  measurementsAfter: Measurements | null;
+  /** The pieces of a length change in millimetres, and empty for every other change. */
+  pieceLengths: readonly { name: string; before: number; after: number }[];
   changedEdges: readonly EdgeRef[];
   /** Korean notes about notches, seam allowance or the placket. */
   warnings: readonly string[];

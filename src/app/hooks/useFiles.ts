@@ -17,13 +17,16 @@ function withRoles({ options, pattern }: PatternSession, roles: ChosenRoles): Op
   };
 }
 
+const LENGTH_ONLY = '목과 카라는 자동으로 수정할 수 없지만, 기장 수정과 진단은 AI에 요청할 수 있습니다.';
+const NO_CHANGES = '도면을 자동으로 수정할 수는 없지만, AI에 질문해 진단을 받을 수 있습니다.';
+
 /** Asks for roles when they can help, and otherwise says why the drawing cannot be changed. Questions work either way. */
-export function checkMeasurements(screen: Screen, { measurements }: PatternSession): void {
+export function checkMeasurements(screen: Screen, { measurements, pattern }: PatternSession): void {
   const error = measurements.ok ? null : measurements.error;
   const canAssign = error !== null && error.code !== 'unsupported-pattern';
   screen.showDialog(canAssign ? { name: 'pieces', message: error.message } : null);
   if (error && !canAssign) {
-    screen.showNotice(`${error.message} 도면을 자동으로 수정할 수는 없지만, AI에 질문해 진단을 받을 수 있습니다.`);
+    screen.showNotice(`${error.message} ${pattern.pieces.some(({ canChangeLength }) => canChangeLength) ? LENGTH_ONLY : NO_CHANGES}`);
   }
 }
 

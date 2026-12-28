@@ -1,7 +1,24 @@
+const SHORTEN = '기장을 3cm 줄여';
+const shortenAnalysis = {
+  conversationTitle: '재킷 기장 줄이기', heading: '몸판 기장 조정', intro: '앞판, 뒤판, 옆판의 기장을 함께 3cm 줄일 수 있습니다.',
+  symptoms: [{ id: 'shorten-body', title: '몸판 기장 3cm 줄이기', summary: '밑단이 이어지는 세 조각을 함께 줄입니다.', checkPoint: '주머니와 단추 간격을 확인하세요.', canModify: true }],
+  evidence: [],
+};
+const shortenAdvice = {
+  summary: '몸판 세 조각의 기장을 함께 3cm 줄입니다.',
+  proposals: [{
+    adjustment: { kind: 'change-length', mm: -30, pieceNames: ['Body_Front', 'Body_Back', 'Body_Panel'] },
+    title: '몸판 기장 3cm 줄이기', guide: '밑단 모양과 허리 위쪽은 유지합니다', description: ['앞판, 뒤판, 옆판을 함께 줄입니다.'],
+    appliedSummary: '몸판 기장을 3cm 줄였습니다.', reason: '요청하신 양을 그대로 반영했습니다.',
+  }],
+  evidence: [],
+};
+
 /** The same answers for every fake CLI. `prompt` names the attachments and `schema` tells which question was asked. */
 export const replyTo = (prompt, schema) => {
   const attachmentIds = [...prompt.matchAll(/첨부 자료 id="([^"]+)"/g)].map(([, id]) => id);
   const evidence = attachmentIds.map((attachmentId) => ({ attachmentId, note: '메모에서 요청 내용을 확인했습니다.' }));
+  if (prompt.includes(SHORTEN)) return schema.includes('raise-front-neck') ? shortenAdvice : shortenAnalysis;
   return schema.includes('raise-front-neck')
     ? {
         summary: '현재 목둘레가 카라보다 길어 당김을 줄이거나 카라 길이를 맞추는 세 가지 안을 제안합니다.',

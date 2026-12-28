@@ -1,18 +1,21 @@
 import { z } from 'zod';
 
-import type { Adjustment } from '../shared/pattern';
-
 const edges = z.array(z.object({ pieceId: z.string(), edgeId: z.string() }));
 const evidence = z.array(z.object({ attachmentId: z.string(), note: z.string() }));
 const amount = z.number().positive();
 /** The screen needs something to choose from, and finds the choice by its id. */
 const hasUniqueIds = (items: readonly { id: string }[]): boolean =>
   items.length > 0 && new Set(items.map(({ id }) => id)).size === items.length;
-const adjustment = z.discriminatedUnion('kind', [
+const neckAdjustments = [
   z.object({ kind: z.literal('raise-front-neck'), mm: amount }),
   z.object({ kind: z.literal('narrow-neck'), mm: amount }),
   z.object({ kind: z.literal('match-collar') }),
+] as const;
+const adjustment = z.discriminatedUnion('kind', [
+  ...neckAdjustments,
+  z.object({ kind: z.literal('change-length'), mm: z.number().refine((mm) => mm !== 0), pieceNames: z.array(z.string()).min(1) }),
 ]);
+/** The kinds that existed when only the kind was saved. */
 const kind = z.enum(['raise-front-neck', 'narrow-neck', 'match-collar']);
 
 /** Drawings and measurements are left out: they are recalculated from the open pattern. */
@@ -54,7 +57,7 @@ const SYMPTOMS_V1 = {
   'collar-stands-away': { title: '카라 전체가 목에서 떠요', checkPoint: '카라가 붙는 각도와 받침 구조를 확인하세요.' },
   'collar-sags-over-time': { title: '입다 보면 카라가 처져요', checkPoint: '카라 원단을 늘린 뒤 원래 길이로 돌아오는지 확인하세요.' },
 } as const;
-const SOLUTIONS_V1: Readonly<Record<Adjustment['kind'], { title: string; guide: string; description: string; appliedSummary: string }>> = {
+const SOLUTIONS_V1: Readonly<Record<z.infer<typeof kind>, { title: string; guide: string; description: string; appliedSummary: string }>> = {
   'raise-front-neck': {
     title: '앞목 깊이 올리고 카라 줄이기',
     guide: '목둘레와 카라 길이의 차이를 유지하는 안입니다.',
@@ -87,7 +90,7 @@ const snapshotV1Schema = z.object({
     })).refine(hasUniqueIds),
     evidence,
   }),
-  proposals: z.array(z.object({ adjustment, reason: z.string() })),
+  proposals: z.array(z.object({ adjustment: z.discriminatedUnion('kind', neckAdjustments), reason: z.string() })),
   /** The first builds saved a position instead of the kind. */
   chosen: kind.nullable().optional(),
   index: z.number().int().min(0).optional(),

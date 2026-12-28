@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import type { AttachmentEvidence, AttachmentInfo } from '../shared/ai';
 import type { Adjustment, Measurements, SolutionPreview } from '../shared/pattern';
 import type { PanelView, SolutionCard } from '../shared/ui';
+import { measureColumns } from './measureColumns';
 import { drawing, photo, renderPanel } from './testFixtures';
 
 const before: Measurements = {
@@ -24,7 +25,7 @@ function card(
   copy: Partial<Pick<SolutionCard, 'title' | 'guide' | 'description' | 'appliedSummary' | 'reason'>> = {},
   extra: Partial<SolutionPreview> = {},
 ): SolutionCard {
-  const preview = { adjustment, measurementsBefore: before, measurementsAfter: after, warnings: [], ...extra };
+  const preview = { adjustment, measurementsBefore: before, measurementsAfter: after, pieceLengths: [], warnings: [], ...extra };
   return {
     preview: preview as unknown as SolutionPreview,
     title: copy.title ?? `${adjustment.kind} 수정안`,
@@ -240,4 +241,15 @@ test.each([
 test('the applied step has no buttons besides the header and the input', () => {
   renderPanel({ view: { step: 'applied', card: cards.raise } });
   expect(screen.queryByRole('button', { name: /돌아가기|내보내기|적용/ })).not.toBeInTheDocument();
+});
+
+test('a length change lists the changed pieces instead of the neck, also without neck measurements', () => {
+  const length = card({ kind: 'change-length', mm: -30, pieceNames: ['앞판', '뒤판', '옆판'] }, raised, {}, {
+    measurementsBefore: null, measurementsAfter: null,
+    pieceLengths: [{ name: '앞판', before: 767, after: 737 }, { name: '뒤판', before: 768, after: 738 }, { name: '옆판', before: 573, after: 543 }],
+  });
+  expect(measureColumns(length.preview)).toEqual([
+    [{ label: '앞판 기장', before: '76.7', after: '73.7' }, { label: '뒤판 기장', before: '76.8', after: '73.8' }],
+    [{ label: '옆판 기장', before: '57.3', after: '54.3' }],
+  ]);
 });

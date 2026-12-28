@@ -82,3 +82,21 @@ test('a pattern without measurements sends its lines, which may then be quoted',
   expect(text).not.toContain('목둘레 전체');
   expect(knownNumbersSource(unmeasured)).toContain('254.0mm (25.4cm)');
 });
+
+describe('length changes', () => {
+  const jacket = { ...context, measurements: null, lines: [], lengthPieces: [{ label: 'Body_Front', mm: 766.8 }] };
+
+  it('names the pieces that can change and allows nothing else without measurements', () => {
+    const text = describeQuestion(jacket);
+    expect(text).toContain('"세로 길이": "766.8mm (76.7cm)"');
+    expect(text).toContain('기장 조정(change-length)만 할 수 있다');
+    expect(text).not.toContain('canModify는 모두 false');
+    expect(knownNumbersSource(jacket)).toContain('766.8mm');
+  });
+
+  it('tells a follow-up question how far and which way the hem went', () => {
+    const adjustment = { kind: 'change-length', mm: -30, pieceNames: ['Body_Front', 'Body_Back'] } as const;
+    expect(describeQuestion({ ...jacket, history: [{ ...turn, appliedAdjustment: adjustment }] }))
+      .toContain('기장 조정(change-length) 30.0mm 줄이기 (Body_Front, Body_Back)');
+  });
+});

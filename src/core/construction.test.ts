@@ -1,5 +1,5 @@
 import type { EdgeRole, OpenOptions, PatternSession, PieceRole } from '../shared/pattern';
-import { patternEngine as engine } from './index';
+import { neckEngine as engine } from './testing';
 import { parseDxf } from './dxf/document';
 import { length, paths } from './geometry';
 import { fixture, privateTest } from './private-fixtures';
@@ -11,7 +11,10 @@ const raise = { kind: 'raise-front-neck', mm: 5 } as const;
 function rejected(session: PatternSession, code = 'edges-unidentified') {
   expect(session.measurements).toMatchObject({ error: { code } });
   expect(engine.preview(session, match).ok).toBe(false);
-  expect(engine.exportDxf(session).ok).toBe(false);
+  // Its lines can still be saved, and saving changes nothing.
+  const saved = engine.exportDxf(session);
+  if (saved.ok) expect(saved.value).toBe(session.source);
+  else expect(saved.error.code).toBe('verification-failed');
 }
 
 privateTest('raglan sleeve contributions cannot be treated as a set-in sleeve', () => {

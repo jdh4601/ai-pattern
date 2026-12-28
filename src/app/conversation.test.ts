@@ -173,3 +173,10 @@ describe('a damaged record is refused', () => {
     expect(readSnapshot(record)).toBeNull();
   });
 });
+
+test('a saved length change comes back with its pieces and its direction', () => {
+  const length = { kind: 'change-length', mm: -30, pieceNames: ['Body_Front', 'Body_Back'] } as const;
+  const shown = { ...solutions, cards: [{ ...solutions.cards[0]!, preview: { ...preview, adjustment: length } }] };
+  const saved = roundTrip({ ...initialState, document, step: shown, turns: [turn] } as AppState);
+  expect(readSnapshot(saved)).toMatchObject({ proposals: [{ adjustment: length }], chosen: length });
+});

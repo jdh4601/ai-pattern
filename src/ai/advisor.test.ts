@@ -322,3 +322,10 @@ it('never offers a drawing change when the pattern has no measurements', async (
   const result = await advisor.analyze({ ...context, measurements: null, lines: [] });
   expect(result.ok && result.value.symptoms.map(({ canModify }) => canModify)).toEqual([false, false]);
 });
+
+it('keeps an adjustable diagnosis when the length can be changed without measurements', async () => {
+  const { client } = createFakeClient(() => replyWith({ text: JSON.stringify(analysisReply) }));
+  const advisor = createAdvisor({ client, readAttachment: async () => { throw new Error('no attachment'); } });
+  const result = await advisor.analyze({ ...context, measurements: null, lines: [], lengthPieces: [{ label: 'Body_Front', mm: 767 }] });
+  expect(result.ok && result.value.symptoms.map(({ canModify }) => canModify)).toEqual([true, false]);
+});

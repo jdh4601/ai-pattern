@@ -49,7 +49,7 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
 
   const chooseSymptom = async (symptomId: SymptomId) => {
     const { document, step, turns } = latestState();
-    if (!document?.session.measurements.ok || step.name !== 'symptoms') return;
+    if (!document || step.name !== 'symptoms') return;
     const { question, analysis } = step;
     if (!analysis.symptoms.find(({ id }) => id === symptomId)?.canModify) return;
     if (question.lostAttachments.length > 0) {
@@ -57,13 +57,12 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
       return;
     }
     const { session } = document;
-    const { value: measurements } = document.session.measurements;
     const requestId = crypto.randomUUID();
     // The last turn is the question itself.
     const context = toPatternContext(session, question, question.edges, turns.slice(0, -1));
     showNotice(null);
     dispatch({ type: 'propose', requestId, symptomId });
-    const result = await callAi(() => desktop.propose(requestId, { ...context, measurements, symptomId, analysis }));
+    const result = await callAi(() => desktop.propose(requestId, { ...context, symptomId, analysis }));
     if (!result.ok) { dispatch({ type: 'ai-failed', requestId, error: result.error }); return; }
     const now = latestState().step;
     if (now.name !== 'proposing' || now.requestId !== requestId) return;

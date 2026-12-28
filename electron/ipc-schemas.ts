@@ -20,6 +20,7 @@ const adjustment = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('raise-front-neck'), mm: positiveMm }),
   z.object({ kind: z.literal('narrow-neck'), mm: positiveMm }),
   z.object({ kind: z.literal('match-collar') }),
+  z.object({ kind: z.literal('change-length'), mm: mm.refine((value) => value !== 0), pieceNames: z.array(z.string().max(1000)).min(1).max(100) }),
 ]) satisfies z.ZodType<Adjustment>;
 
 const turn = z.object({
@@ -40,6 +41,7 @@ const context = z.object({
   selection: z.array(line).max(500),
   measurements: measurements.nullable(),
   lines: z.array(line).max(500).optional(),
+  lengthPieces: z.array(line).max(500).optional(),
   attachmentIds: z.array(id).max(200),
   history: z.array(turn).max(50).optional(),
 }) satisfies z.ZodType<PatternContext>;
@@ -58,7 +60,7 @@ const analysis = z.object({
   evidence: z.array(z.object({ attachmentId: z.string().max(200), note: z.string().max(20_000) })).max(200),
 }) satisfies z.ZodType<SymptomAnalysis>;
 
-const solutionRequest = context.extend({ measurements, symptomId: z.string().min(1).max(200), analysis }) satisfies z.ZodType<SolutionRequest>;
+const solutionRequest = context.extend({ symptomId: z.string().min(1).max(200), analysis }) satisfies z.ZodType<SolutionRequest>;
 
 const nothing = z.tuple([]);
 
