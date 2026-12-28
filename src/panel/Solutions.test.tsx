@@ -233,6 +233,8 @@ test.each([
   expect(screen.getByText(summaryText)).toBeInTheDocument();
   expect(screen.queryByText(/→/)).not.toBeInTheDocument();
   expect(screen.getAllByTitle(/에서 바뀜$/).map((element) => element.textContent).sort()).toEqual([...changed].sort());
+  expect(screen.getAllByText('변경')).toHaveLength(changed.length);
+  expect(screen.getAllByLabelText(/에서 바뀜$/)).toHaveLength(changed.length);
 });
 
 test('the applied step has no buttons besides the header and the input', () => {

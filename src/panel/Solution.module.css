@@ -24,6 +24,8 @@
 .row dt { color: var(--secondary); word-break: keep-all; }
 .row dd { flex: none; margin: 0; white-space: nowrap; }
 .changed { color: var(--change); }
+.changedValue { display: inline-flex; align-items: center; gap: 4px; }
+.changedMark { padding: 0 4px; border: 1px solid var(--change); border-radius: 4px; background: var(--change-fill); color: var(--change); font-size: 10px; font-weight: 600; line-height: 1.4; }
 
 .footer { display: flex; flex: none; justify-content: flex-end; gap: 8px; padding: 4px 20px; }
 .back, .apply { padding: 7px 16px; border-radius: 8px; font-weight: 500; }
