@@ -1,0 +1,43 @@
+/** @jest-environment jsdom */
+import '@testing-library/jest-dom';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { StatusBar } from './StatusBar';
+
+describe('StatusBar', () => {
+  it('shows tool-specific Korean guidance text and unit label', () => {
+    const { rerender } = render(
+      <StatusBar tool="ask" snapMode="endpoint" onSnapModeChange={jest.fn()} />,
+    );
+    expect(screen.getByText('묻기: 문제가 있는 부분을 드래그하세요')).toBeInTheDocument();
+    expect(screen.getByText('cm')).toBeInTheDocument();
+
+    rerender(<StatusBar tool="length" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
+    expect(screen.getByText(/길이:/)).toBeInTheDocument();
+
+    rerender(<StatusBar tool="tape" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
+    expect(screen.getByText(/줄자:/)).toBeInTheDocument();
+
+    rerender(<StatusBar tool="select" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
+    expect(screen.getByText(/선택:/)).toBeInTheDocument();
+  });
+
+  it('renders accessible F1~F4 snap buttons with aria-pressed and invokes onSnapModeChange', () => {
+    const onSnapModeChange = jest.fn();
+    render(<StatusBar tool="tape" snapMode="intersection" onSnapModeChange={onSnapModeChange} />);
+
+    const f1 = screen.getByRole('button', { name: 'F1 끝점' });
+    const f2 = screen.getByRole('button', { name: 'F2 임의점' });
+    const f3 = screen.getByRole('button', { name: 'F3 교점' });
+    const f4 = screen.getByRole('button', { name: 'F4 중점' });
+
+    expect(f1).toHaveAttribute('aria-pressed', 'false');
+    expect(f2).toHaveAttribute('aria-pressed', 'false');
+    expect(f3).toHaveAttribute('aria-pressed', 'true');
+    expect(f4).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(f1);
+    expect(onSnapModeChange).toHaveBeenCalledWith('endpoint');
+    fireEvent.click(f4);
+    expect(onSnapModeChange).toHaveBeenCalledWith('midpoint');
+  });
+});
