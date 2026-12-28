@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
+import type { AttachmentEvidence, AttachmentInfo } from '../shared/ai';
 import type { SolutionPreview } from '../shared/pattern';
 import type { SolutionCard } from '../shared/ui';
+import { EvidenceDetails } from './EvidenceDetails';
 import { MeasureTable } from './MeasureTable';
 import styles from './Solution.module.css';
 
@@ -9,6 +11,8 @@ interface SolutionViewProps {
   summary: string;
   cards: readonly SolutionCard[];
   index: number;
+  evidence: readonly AttachmentEvidence[];
+  attachments: readonly AttachmentInfo[];
   renderDrawing(preview: SolutionPreview): ReactNode;
   onIndexChange(index: number): void;
 }
@@ -23,17 +27,35 @@ function Pager({ index, count, onIndexChange }: { index: number; count: number; 
   );
 }
 
-export function SolutionView({ summary, cards, index, renderDrawing, onIndexChange }: SolutionViewProps) {
+/** Shown before and after applying so seam, notch or geometry warnings are never hidden by colour alone. */
+export function WarningList({ warnings }: { warnings: readonly string[] }) {
+  const headingId = useId();
+  if (warnings.length === 0) return null;
+  return (
+    <section className={styles.warnings} aria-labelledby={headingId}>
+      <h4 id={headingId} className={styles.sectionTitle}>확인할 점</h4>
+      <ul className={styles.warningList}>
+        {warnings.map((warning) => <li key={warning}>{warning}</li>)}
+      </ul>
+    </section>
+  );
+}
+
+export function SolutionView({ summary, cards, index, evidence, attachments, renderDrawing, onIndexChange }: SolutionViewProps) {
   const card = cards[index];
   if (!card) {
     return (
-      <div className={styles.description}>
-        <p>{summary || '이 패턴에 안전하게 적용할 수 있는 해결안이 없습니다.'}</p>
+      <div className={styles.empty}>
+        <div className={styles.description}>
+          <p>{summary || '이 패턴에 안전하게 적용할 수 있는 해결안이 없습니다.'}</p>
+        </div>
+        <EvidenceDetails evidence={evidence} attachments={attachments} />
       </div>
     );
   }
   return (
     <div>
+      {summary.trim() !== '' && <p className={styles.summary}>{summary}</p>}
       <div className={styles.head}>
         <div className={styles.label}>
           <strong>해결안</strong>
@@ -49,6 +71,10 @@ export function SolutionView({ summary, cards, index, renderDrawing, onIndexChan
       </div>
       <h4 className={`${styles.sectionTitle} ${styles.values}`}>계산한 값 (cm)</h4>
       <MeasureTable preview={card.preview} showsBefore />
+      <WarningList warnings={card.preview.warnings} />
+      <div className={styles.evidenceWrap}>
+        <EvidenceDetails evidence={evidence} attachments={attachments} />
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import collapseIcon from '../shared/icons/collapse-panel.svg';
 import historyIcon from '../shared/icons/history.svg';
@@ -27,10 +27,15 @@ export function PanelHeader(props: PanelHeaderProps) {
   const [isOpen, setOpen] = useState(false);
   const historyRef = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
-  useOutsideClose(historyRef, isOpen, close);
+  const showHistory = isOpen && !props.isPending;
+  useOutsideClose(historyRef, showHistory, close);
+
+  useEffect(() => {
+    if (props.isPending) setOpen(false);
+  }, [props.isPending]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== 'Escape' || !isOpen) return;
+    if (event.key !== 'Escape' || !showHistory) return;
     // Tells the drawing that this Escape is used up, so it keeps the selection.
     event.preventDefault();
     close();
@@ -43,9 +48,9 @@ export function PanelHeader(props: PanelHeaderProps) {
       <div className={styles.actions}>
         <IconButton label="새 대화" icon={newIcon} disabled={props.isPending} onClick={props.onNewConversation} />
         <div ref={historyRef} onKeyDown={handleKeyDown}>
-          <IconButton label="대화 기록" icon={historyIcon} expanded={isOpen} disabled={props.isPending}
+          <IconButton label="대화 기록" icon={historyIcon} expanded={showHistory} disabled={props.isPending}
             onClick={() => setOpen(!isOpen)} />
-          {isOpen && <HistoryList history={props.history} onOpen={(id) => { close(); props.onOpenConversation(id); }} />}
+          {showHistory && <HistoryList history={props.history} onOpen={(id) => { close(); props.onOpenConversation(id); }} />}
         </div>
         <IconButton label="창 접기" icon={collapseIcon} onClick={props.onCollapse} />
       </div>

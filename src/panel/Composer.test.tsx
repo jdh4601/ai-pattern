@@ -119,3 +119,52 @@ test('a file without a picture has no preview', () => {
   renderPanel({ draft: { ...withText, attachments: [drawing] } });
   expect(screen.queryByRole('button', { name: /미리보기/ })).not.toBeInTheDocument();
 });
+
+test('follow-up steps show the follow-up placeholder and block sending while proposing', () => {
+  const question = { text: '질문', attachments: [], selectionLabels: [] };
+  const { props, update } = renderPanel({
+    draft: withText,
+    view: { step: 'proposing', question },
+  });
+  expect(input()).toHaveAttribute('placeholder', '이어서 물어보세요');
+  expect(sendButton()).toBeDisabled();
+  fireEvent.keyDown(input(), { key: 'Enter' });
+  expect(props.onSend).not.toHaveBeenCalled();
+
+  update({ view: { step: 'solutions', question, summary: '요약', cards: [], index: 0, evidence: [] } });
+  expect(input()).toHaveAttribute('placeholder', '이어서 물어보세요');
+});
+
+test('composer hint switches when a selection or attachment is present', () => {
+  const { update } = renderPanel();
+  expect(screen.getByText('도면을 드래그하거나 파일을 넣어 보세요')).toBeInTheDocument();
+  update({ draft: { text: '', attachments: [], hasSelection: true } });
+  expect(screen.getByText('드래그한 부분이나 파일을 더 넣을 수 있습니다')).toBeInTheDocument();
+  update({ draft: { text: '', attachments: [drawing], hasSelection: false } });
+  expect(screen.getByText('드래그한 부분이나 파일을 더 넣을 수 있습니다')).toBeInTheDocument();
+});
+
+test('attach menu cycles with ArrowUp, closes on Tab, and toggles off on trigger re-click', async () => {
+  renderPanel();
+  const trigger = screen.getByRole('button', { name: '첨부' });
+  await userEvent.click(trigger);
+  expect(screen.getByRole('menuitem', { name: /파일 업로드/ })).toHaveFocus();
+  await userEvent.keyboard('{ArrowUp}');
+  expect(screen.getByRole('menuitem', { name: /폴더 첨부/ })).toHaveFocus();
+  await userEvent.keyboard('{Tab}');
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+  await userEvent.click(trigger);
+  expect(screen.getByRole('menu')).toBeInTheDocument();
+  await userEvent.click(trigger);
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+});
+
+test('image preview dialog closes automatically if its attachment is removed from props', async () => {
+  const { update } = renderPanel({ draft: { ...withText, attachments: [photo] } });
+  await userEvent.click(screen.getByRole('button', { name: '착용 사진 미리보기' }));
+  expect(screen.getByRole('dialog', { name: '착용 사진' })).toBeInTheDocument();
+
+  update({ draft: { ...withText, attachments: [] } });
+  expect(screen.queryByRole('dialog', { name: '착용 사진' })).not.toBeInTheDocument();
+});

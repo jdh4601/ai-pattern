@@ -31,8 +31,15 @@ function Conversation(props: PanelProps) {
       {(view.step === 'analyzing' || view.step === 'proposing') && <PendingStatus step={view.step} onCancel={props.onCancel} />}
       {view.step === 'symptoms' && <SymptomList analysis={view.analysis} attachments={view.question.attachments} onChoose={props.onChooseSymptom} />}
       {view.step === 'solutions' && (
-        <SolutionView summary={view.summary} cards={view.cards} index={view.index} renderDrawing={props.renderDrawing}
-          onIndexChange={props.onSolutionIndexChange} />
+        <SolutionView
+          summary={view.summary}
+          cards={view.cards}
+          index={view.index}
+          evidence={view.evidence}
+          attachments={view.question.attachments}
+          renderDrawing={props.renderDrawing}
+          onIndexChange={props.onSolutionIndexChange}
+        />
       )}
     </div>
   );
