@@ -1,0 +1,28 @@
+import type Anthropic from '@anthropic-ai/sdk';
+
+import { err, ok } from '../shared/result';
+import { aiError, errorForStopReason, toAiError } from './errors';
+import type { SendRequest } from './request';
+
+const MODEL = 'claude-opus-5-6';
+/** Covers thinking and output that the API discards while enforcing the schema. */
+const MAX_TOKENS = 32_000;
+
+export interface ApiClient { messages: Pick<Anthropic['messages'], 'stream'> }
+
+export const sendWithApi = (client: ApiClient): SendRequest => async ({ system, content, format }, signal) => {
+  try {
+    const message = await client.messages.stream({
+      model: MODEL,
+      max_tokens: MAX_TOKENS,
+      system,
+      messages: [{ role: 'user', content }],
+      output_config: { effort: 'medium', format },
+    }, { signal }).finalMessage();
+    const error = errorForStopReason(message.stop_reason);
+    if (error) return err(error);
+    return ok(message.content.findLast((block) => block.type === 'text')?.text ?? '');
+  } catch (error) {
+    return err(signal?.aborted ? aiError('cancelled') : toAiError(error));
+  }
+};

@@ -1,18 +1,23 @@
 /**
- * Calls the real Claude API twice (analysis, then solutions) and prints the results. This costs money.
+ * Asks the real Claude twice (analysis, then solutions) and prints the results.
  *
  *   npx tsx scripts/try-ai.ts "카라 다는 선이 울어요" photo.jpg order.pdf memo.txt
+ *   npx tsx scripts/try-ai.ts --cli "카라 다는 선이 울어요" photo.jpg
  *
- * The SDK finds the credentials (ANTHROPIC_API_KEY or an `ant auth login` profile). They are never printed.
+ * Without `--cli` it calls the API, which costs money. The SDK finds the credentials (ANTHROPIC_API_KEY or an
+ * `ant auth login` profile) and they are never printed. With `--cli` it uses the Claude CLI that is logged in on
+ * this Mac, which counts towards the usage limit of that account.
  */
-import { readFile } from 'node:fs/promises';
-import { basename, extname } from 'node:path';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { basename, extname, join } from 'node:path';
 
 import Anthropic from '@anthropic-ai/sdk';
 
-import { createAdvisor } from '../src/ai/advisor';
+import { createAdvisor, createCliAdvisor } from '../src/ai/advisor';
 import type { AttachmentContent, ReadAttachment } from '../src/ai/attachments';
-import type { AiError, PatternContext } from '../src/shared/ai';
+import { findClaude, searchDirectories } from '../src/ai/cli-path';
+import type { AiError, PatternAdvisor, PatternContext } from '../src/shared/ai';
 import { err, ok } from '../src/shared/result';
 import type { Result } from '../src/shared/result';
 
@@ -49,10 +54,19 @@ const report = <T>(title: string, startedAt: number, result: Result<T, AiError>)
   console.log(JSON.stringify(result.ok ? result.value : result.error, null, 2));
 };
 
+const connect = async (useCli: boolean, readAttachment: ReadAttachment): Promise<PatternAdvisor> => {
+  if (!useCli) return createAdvisor({ client: new Anthropic(), readAttachment });
+  const executable = await findClaude(searchDirectories(process.env, homedir()));
+  const workingDirectory = await mkdtemp(join(tmpdir(), 'try-ai-'));
+  return createCliAdvisor({ executable, workingDirectory, env: process.env, readAttachment });
+};
+
 const main = async (): Promise<void> => {
-  const [question, ...files] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const [question, ...files] = args.filter((arg) => arg !== '--cli');
   if (!question) {
-    console.error('사용법: npx tsx scripts/try-ai.ts "질문" [이미지, PDF, 텍스트 파일...]\n실제 API를 두 번 호출하며 요금이 발생합니다.');
+    console.error('사용법: npx tsx scripts/try-ai.ts [--cli] "질문" [이미지, PDF, 텍스트 파일...]\n'
+      + '실제 Claude를 두 번 호출합니다. API 방식은 요금이 발생하고, --cli는 로그인한 계정의 사용 한도를 씁니다.');
     process.exitCode = 1;
     return;
   }
@@ -60,7 +74,7 @@ const main = async (): Promise<void> => {
   const controller = new AbortController();
   process.once('SIGINT', () => controller.abort());
   const paths = new Map(files.map((path, index) => [`file-${index + 1}`, path]));
-  const advisor = createAdvisor({ client: new Anthropic(), readAttachment: readFrom(paths) });
+  const advisor = await connect(args.includes('--cli'), readFrom(paths));
   const context: PatternContext = {
     question, styleName: '시험 폴로', size: '50', pieceNames: ['앞판', '뒤판', '카라'],
     selection: [], measurements: MEASUREMENTS, attachmentIds: [...paths.keys()],

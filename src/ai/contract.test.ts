@@ -97,3 +97,8 @@ describe('output formats', () => {
       expect(keysOf(format.schema).filter((key) => UNSUPPORTED.includes(key))).toEqual([]);
     });
 });
+
+it('removes numbers from the conversation title', () => {
+  const reply = parseAnalysis(JSON.stringify({ ...analysisReply, conversationTitle: '앞목 7mm 올리기' }), []);
+  expect(reply).toMatchObject({ value: { conversationTitle: '앞목 올리기' } });
+});

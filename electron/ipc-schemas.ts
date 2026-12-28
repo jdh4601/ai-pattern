@@ -1,0 +1,55 @@
+import { z } from 'zod';
+
+import { SYMPTOM_IDS } from '../src/shared/ai';
+import type { PatternContext, SolutionRequest, SymptomAnalysis } from '../src/shared/ai';
+import type { DesktopApi } from '../src/shared/desktop';
+import type { Measurements } from '../src/shared/pattern';
+import { conversationId, conversationRecord } from './conversations';
+
+export type DesktopHandlers = Omit<DesktopApi, 'onMenuCommand'>;
+
+const id = z.string().min(1).max(200);
+const mm = z.number();
+
+const measurements = z.object({
+  frontNeckHalf: mm, backNeckHalf: mm, neckTotal: mm, collarLength: mm, frontNeckDepth: mm,
+  frontNeckWidth: mm, backNeckWidth: mm, frontShoulder: mm, backShoulder: mm, armholeTotal: mm,
+}) satisfies z.ZodType<Measurements>;
+
+const context = z.object({
+  question: z.string(),
+  styleName: z.string(),
+  size: z.string(),
+  pieceNames: z.array(z.string()),
+  selection: z.array(z.object({ label: z.string(), mm })),
+  measurements,
+  attachmentIds: z.array(id),
+}) satisfies z.ZodType<PatternContext>;
+
+const analysis = z.object({
+  conversationTitle: z.string(),
+  symptoms: z.array(z.object({ id: z.enum(SYMPTOM_IDS), reason: z.string() })),
+  evidence: z.array(z.object({ attachmentId: z.string(), note: z.string() })),
+}) satisfies z.ZodType<SymptomAnalysis>;
+
+const solutionRequest = context.extend({ symptomId: z.literal('seam-wavy'), analysis }) satisfies z.ZodType<SolutionRequest>;
+
+const nothing = z.tuple([]);
+
+/** The arguments of each function the window may call. */
+export const ARGUMENTS: { readonly [Name in keyof DesktopHandlers]: z.ZodType<Parameters<DesktopHandlers[Name]>> } = {
+  openDxf: nothing,
+  suggestExportName: z.tuple([id]),
+  saveDxf: z.tuple([id, z.string().max(1000), z.string()]),
+  pickAttachments: z.tuple([z.enum(['files', 'folder'])]),
+  removeAttachment: z.tuple([id]),
+  analyze: z.tuple([id, context]),
+  propose: z.tuple([id, solutionRequest]),
+  cancelAi: z.tuple([id]),
+  hasApiKey: nothing,
+  setApiKey: z.tuple([z.string().max(1000)]),
+  clearApiKey: nothing,
+  listConversations: nothing,
+  loadConversation: z.tuple([conversationId]),
+  saveConversation: z.tuple([conversationRecord]),
+};
