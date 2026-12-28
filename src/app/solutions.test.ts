@@ -9,12 +9,12 @@ const proposal = (adjustment: Adjustment, reason = '이유') =>
 const advise = (...proposals: SolutionAdvice['proposals']): SolutionAdvice => ({ summary: '', evidence: [], proposals });
 const engineRefusing = (...kinds: readonly Adjustment['kind'][]) => ({
   preview: (_: PatternSession, adjustment: Adjustment) => kinds.includes(adjustment.kind)
-    ? err({ code: 'invalid-geometry', message: '' } as const) : ok({ adjustment } as SolutionPreview),
+    ? err({ code: 'invalid-geometry', message: '조정량을 줄여 주세요.' } as const) : ok({ adjustment } as SolutionPreview),
 });
 const ALL = [proposal({ kind: 'raise-front-neck', mm: 5 }), proposal({ kind: 'narrow-neck', mm: 5 }), proposal({ kind: 'match-collar' })];
 
 test('no proposal gives no card and rejects nothing', () => {
-  expect(toSolutionCards(engineRefusing(), session, advise())).toEqual({ cards: [], rejected: 0 });
+  expect(toSolutionCards(engineRefusing(), session, advise())).toEqual({ cards: [], rejected: 0, refusal: '' });
 });
 
 test('keeps the order of the proposals and counts those that break the outline', () => {
@@ -25,7 +25,7 @@ test('keeps the order of the proposals and counts those that break the outline',
 
 test('counts every proposal when none fits', () => {
   const engine = engineRefusing('raise-front-neck', 'narrow-neck', 'match-collar');
-  expect(toSolutionCards(engine, session, advise(...ALL))).toEqual({ cards: [], rejected: 3 });
+  expect(toSolutionCards(engine, session, advise(...ALL))).toEqual({ cards: [], rejected: 3, refusal: '조정량을 줄여 주세요.' });
 });
 
 test.each([['', null], ['  \n', null], ['넓습니다.', '넓습니다.']])('turns the reason %j into %j', (reason, expected) => {

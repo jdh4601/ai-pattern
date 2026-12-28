@@ -60,6 +60,9 @@ function isShoulder(points: readonly Point[], up: Point) {
   return Math.abs(dot(delta, up)) < Math.abs(cross(up, delta)) && norm(delta) >= 0.95 * length(points);
 }
 
+/** Shoulders fall towards the armhole. A neck has the same shape but starts at the high end. */
+const startsAtLowEnd = (shoulder: readonly Point[], up: Point): boolean => dot(span(shoulder), up) > 0;
+
 function shape(piece: PatternPiece, edges: readonly PatternEdge[], part: Part, allowStraightPanel = false): ArmholeShape | null {
   const up = axis(piece);
   if (!up || edges.some(e => e.role !== 'other' && !e.role.endsWith('-armhole'))) return null;
@@ -79,7 +82,7 @@ function shape(piece: PatternPiece, edges: readonly PatternEdge[], part: Part, a
   if (leftSide === rightSide) return null;
   const oriented = leftSide ? [...curve].reverse() : curve;
   const shoulder = leftSide ? after : before;
-  if (!isShoulder(shoulder, up) || dot(sub(oriented[0]!, last(oriented)), up) < height * 0.01) return null;
+  if (!isShoulder(shoulder, up) || !startsAtLowEnd(shoulder, up) || dot(sub(oriented[0]!, last(oriented)), up) < height * 0.01) return null;
   // The curve must start at the outer end of the shoulder, at least as far from the centre as its neck end.
   const across = cross(up, span(shoulder));
   if (across * cross(up, sub(last(oriented), last(shoulder))) > 0) return null;
@@ -92,6 +95,9 @@ export function safePiece(doc: DxfDocument, pattern: Pattern, piece: PatternPiec
 }
 
 
+/** The armhole must turn back outwards by this much. A panel seam may start further in than the shoulder ends. */
+const MIN_HOLLOW = 0.5;
+
 /** Some files draw the armhole and waisted side as one tangent-continuous outline edge. */
 function mergedArmhole(piece: PatternPiece, edge: PatternEdge): ArmholeShape | null {
   const up = axis(piece);
@@ -102,14 +108,14 @@ function mergedArmhole(piece: PatternPiece, edge: PatternEdge): ArmholeShape | n
   const forward = dot(edge.points[0]!, up) > dot(last(edge.points), up);
   const points = forward ? edge.points : [...edge.points].reverse();
   const shoulder = forward ? before : after;
-  if (!isShoulder(shoulder, up) || dot(points[0]!, up) < bottom + 0.7 * height ||
+  if (!isShoulder(shoulder, up) || !startsAtLowEnd(shoulder, up) || dot(points[0]!, up) < bottom + 0.7 * height ||
     dot(last(points), up) > bottom + 0.2 * height) return null;
   const outward = -Math.sign(cross(up, span(shoulder)));
   const offsets = points.map(p => outward * cross(up, sub(p, points[0]!)));
   const candidates = points.slice(2, -1).flatMap((p, i) => {
     const j = i + 2, level = dot(p, up);
     if (level < bottom + 0.45 * height || dot(sub(points[0]!, p), up) < height * 0.08 ||
-      offsets[j]! <= offsets[j - 1]! || offsets[j]! < offsets[j + 1]! || offsets[j]! <= 0 || Math.min(...offsets.slice(0, j)) >= -0.01) return [];
+      offsets[j]! <= offsets[j - 1]! || offsets[j]! < offsets[j + 1]! || Math.min(...offsets.slice(0, j)) >= Math.min(0, offsets[j]!) - MIN_HOLLOW) return [];
     const curve = points.slice(0, j + 1), side = points.slice(j);
     return norm(span(curve)) < 0.999 * length(curve) && isSide(side, up, height) ? [{ curve, side }] : [];
   });
@@ -185,7 +191,8 @@ export const depthOf = (shape: ArmholeShape) => dot(sub(shape.curve[0]!, last(sh
 export function widthBodyShape(piece: PatternPiece, specified = false): ArmholeShape | null {
   if (isBody(piece)) return detected(piece, isPanel(piece) ? 'panel' : 'body', true);
   if (!specified || piece.role === 'collar' || auxiliary.test(piece.name) || isSleeve(piece)) return null;
-  return detected(piece, 'body') ?? detected(piece, 'panel', true);
+  // Straps and bindings are straight all round, so without a telling name a panel needs a curved armhole.
+  return detected(piece, 'body') ?? detected(piece, 'panel');
 }
 
 export function widthSleeveShape(piece: PatternPiece): boolean {

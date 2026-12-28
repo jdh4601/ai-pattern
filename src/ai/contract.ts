@@ -19,6 +19,9 @@ const MAX_OPTIONS = 4;
 const text = z.string().trim().min(1);
 const amount = z.number().positive().describe('조정량. 단위는 mm이고 0보다 커야 한다.');
 
+const signedAmount = (name: string) => z.number()
+  .refine((value) => value !== 0, `${name}은 0이 아니어야 합니다`).describe(`${name}(mm). 늘리면 양수, 줄이면 음수다.`);
+
 const evidence = z
   .array(z.object({
     attachmentId: z.string().describe('첨부 자료의 id를 그대로 적는다.'),
@@ -31,7 +34,7 @@ const symptomItem = z.object({
   title: text.describe('질문과 도면 치수에 맞춘 구체적인 진단 항목 제목.'),
   summary: text.describe('이 항목이 원인인 이유 또는 질문에 대한 전문적인 판단 1~2문장.'),
   checkPoint: text.describe('패턴사가 도면이나 가봉에서 직접 확인할 구체적인 점검 포인트.'),
-  canModify: z.boolean().describe('현재 도면 자동 수정 엔진(앞목 올리기·목너비 줄이기·카라 길이 맞춤·기장 조정)으로 안전하게 수정 가능한 항목일 때만 true. clarification이 있으면 답을 들은 뒤 자동 수정할 수 있는지로 정한다.'),
+  canModify: z.boolean().describe("'이 도면에서 할 수 있는 수정'에 적힌 작업으로 안전하게 수정 가능한 항목일 때만 true. clarification이 있으면 답을 들은 뒤 자동 수정할 수 있는지로 정한다."),
   clarification: z.object({
     question: text.describe('사용자에게 되묻는 한 문장. 예: 암홀의 둘레와 깊이 중 어느 치수를 줄일까요?'),
     options: z.array(text).describe('바로 고를 수 있는 서로 다른 답 2~4개. 각각 짧은 한 문장으로 쓴다.'),
@@ -56,10 +59,26 @@ const proposalItem = z.object({
     z.object({ kind: z.literal('match-collar') }),
     z.object({
       kind: z.literal('change-length'),
-      mm: z.number().refine((value) => value !== 0, '기장 조정량은 0이 아니어야 합니다').describe('기장 조정량(mm). 늘리면 양수, 줄이면 음수다.'),
+      mm: signedAmount('기장 조정량'),
       pieceNames: z.array(text)
         .refine((names) => names.length >= 1 && hasUnique(names), '기장을 바꿀 조각을 한 번씩 적어야 합니다')
         .describe("'기장을 바꿀 수 있는 조각'에 있는 이름을 그대로 적는다. 밑단이 이어지는 조각을 모두 적는다."),
+    }),
+    z.object({
+      kind: z.literal('change-armhole'),
+      basis: z.enum(['depth', 'girth']).describe('depth는 암홀 깊이, girth는 한쪽 암홀의 전체 둘레를 mm만큼 바꾼다.'),
+      mm: signedAmount('암홀 조정량'),
+    }),
+    z.object({
+      kind: z.literal('change-width'),
+      part: z.enum(['body', 'sleeve']).describe('body는 몸판 품, sleeve는 소매통이다.'),
+      basis: z.enum(['piece', 'girth']).describe('piece는 적은 조각마다 mm씩, girth는 완성된 전체 둘레를 mm만큼 바꾼다.'),
+      mm: signedAmount('너비 조정량'),
+      pieces: z.array(z.object({
+        pieceName: text.describe('품 또는 소매통을 바꿀 수 있는 조각의 이름을 그대로 적는다.'),
+        copies: z.number().int().min(1).max(20).describe('한 바퀴 둘레에 이 조각이 들어가는 장수'),
+      }))
+        .refine((pieces) => pieces.length >= 1 && hasUnique(pieces.map(({ pieceName }) => pieceName)), '너비를 바꿀 조각을 한 번씩 적어야 합니다'),
     }),
   ]),
   title: text.describe('이 수정안의 핵심을 드러내는 짧은 한국어 제목.'),

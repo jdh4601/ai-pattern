@@ -64,7 +64,9 @@ export type Adjustment =
   | { kind: 'narrow-neck'; mm: number }
   | { kind: 'match-collar' }
   /** Positive makes the named pieces longer and negative shorter. Works without neck measurements. */
-  | { kind: 'change-length'; mm: number; pieceNames: readonly string[] };
+  | { kind: 'change-length'; mm: number; pieceNames: readonly string[] }
+  | ArmholeAdjustment
+  | WidthAdjustment;
 
 /** One or more consecutive outline lines, numbered from 1 as shown to the AI. */
 export interface NamedPatternLines { pieceName: string; lineNumbers: readonly number[] }
@@ -78,13 +80,17 @@ export interface ArmholeAdjustment {
   sleeveCaps?: readonly NamedPatternLines[];
 }
 
-/** Piece width changes every named piece by mm. Girth distributes mm over a complete circumference. */
-export type WidthAdjustment =
-  | { kind: 'change-width'; basis: 'piece'; mm: number; pieceNames: readonly string[]; part?: 'body' | 'sleeve' }
-  | { kind: 'change-width'; basis: 'girth'; mm: number; pieces: readonly { pieceName: string; copies: number }[]; part?: 'body' | 'sleeve' };
-
-/** The geometry engine also supports adjustments awaiting the AI and snapshot schema update. */
-export type EngineAdjustment = Adjustment | ArmholeAdjustment | WidthAdjustment;
+/**
+ * `piece` changes the width of every named piece by mm. `girth` shares mm over one whole circumference,
+ * in which each piece occurs `copies` times.
+ */
+export interface WidthAdjustment {
+  kind: 'change-width';
+  part: 'body' | 'sleeve';
+  basis: 'piece' | 'girth';
+  mm: number;
+  pieces: readonly { pieceName: string; copies: number }[];
+}
 
 export interface LengthComparison { before: number; after: number }
 export interface ArmholeComparison {
@@ -130,8 +136,8 @@ export interface PatternSession {
   measurements: Result<Measurements, PatternError>;
 }
 
-export interface SolutionPreview<A extends EngineAdjustment = Adjustment> {
-  adjustment: A;
+export interface SolutionPreview {
+  adjustment: Adjustment;
   before: PatternSession;
   after: PatternSession;
   /** null when the neck and collar cannot be measured. */
@@ -150,9 +156,9 @@ export interface SolutionPreview<A extends EngineAdjustment = Adjustment> {
 export type SnapMode = 'endpoint' | 'free' | 'intersection' | 'midpoint';
 
 /** Implemented by src/core/index.ts, which exports `patternEngine: PatternEngine`. */
-export interface PatternEngine<A extends EngineAdjustment = Adjustment> {
+export interface PatternEngine {
   open(source: string, options?: OpenOptions): Result<PatternSession, PatternError>;
-  preview(session: PatternSession, adjustment: A): Result<SolutionPreview<A>, PatternError>;
+  preview(session: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError>;
   /** Re-reads the text and checks measurements within 0.1 mm before returning it. */
   exportDxf(session: PatternSession): Result<string, PatternError>;
   /** `area` is in sheet millimetres. */

@@ -1,5 +1,5 @@
 import type { SolutionAdvice, SolutionProposal, SymptomAnalysis } from '../shared/ai';
-import { checkAdvice, checkAnalysis } from './check-numbers';
+import { amountsOf, checkAdvice, checkAnalysis } from './check-numbers';
 import { readKnownNumbers } from './evidence';
 import { adviceReply, analysisReply } from './testing';
 
@@ -106,4 +106,11 @@ describe('the question of an unclear diagnosis', () => {
     expect(checked('무엇을 줄일까요?', ['둘레 22mm', '깊이 37mm'])).toBeUndefined();
     expect(checked('37mm로 줄일까요?', ['예', '아니요'])).toBeUndefined();
   });
+});
+
+it('knows the whole and the single amount of a width change', () => {
+  const pieces = [{ pieceName: 'F', copies: 2 }, { pieceName: 'B', copies: 2 }];
+  expect(amountsOf({ kind: 'change-width', part: 'body', basis: 'girth', mm: 40, pieces })).toBe('40mm 10mm');
+  expect(amountsOf({ kind: 'change-width', part: 'body', basis: 'piece', mm: -10, pieces })).toBe('10mm 40mm');
+  expect(amountsOf({ kind: 'change-armhole', basis: 'girth', mm: -20 })).toBe('20mm');
 });

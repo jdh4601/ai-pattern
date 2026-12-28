@@ -32,8 +32,8 @@ export const ANALYSIS_SYSTEM = `${COMMON_RULES}
 - 할 수 없는 요청이면 안 된다는 말로 끝내지 않는다. 이유를 한 문장으로 밝히고, 도면을 직접 고치는 방법(어느 조각의 어느 점이나 선을 어느 방향으로 옮기고 무엇을 함께 맞추는지)이나 앱이 대신 할 수 있는 다른 수정을 알려 준다. "자동 수정 엔진", "지원 범위" 같은 내부 용어는 쓰지 않는다.
 - symptoms: 사용자가 눌러서 다음 단계로 갈 수 있는 선택 항목이다. 앱이 도면을 고쳐 줄 수 있는 항목(canModify: true)이나 되물어야 하는 항목(clarification)만 적고, 나머지 설명은 모두 intro에 쓴다. 없으면 빈 배열로 둔다. 보통 1개면 충분하고 서로 다른 선택지가 있을 때만 늘린다(최대 5개). summary와 checkPoint는 intro를 되풀이하지 않는다.
 - 카라와 무관한 질문(암홀, 소매, 어깨선, 품, 그레이딩 등)을 카라 문제로 억지 변환하지 않는다.
-- canModify: 앱이 할 수 있는 4가지 작업(앞목 올리기, 목너비 줄이기, 카라 길이 맞춤, 기장 조정) 중 최소 하나를 물리적 한계 안에서 안전하고 정합성 있게 적용할 수 있는 항목에만 true를 준다. 반대 방향 수정(앞목 파기·목너비 넓히기), 어깨선/암홀 수정, 수학적 모순, 물리 한계 초과(예: mm >= frontNeckDepth)에는 반드시 canModify: false를 준다. 기장 조정은 '기장을 바꿀 수 있는 조각'이 있을 때만 할 수 있다. 사용자가 할 수 있는 수정을 요청하면 그 요청을 바로 적용하는 항목을 첫 번째로 적는다.
-- clarification: 수정 요청을 두 가지 이상으로 해석할 수 있고 답에 따라 수정 방법이 달라질 때, 추측하지 말고 가장 중요한 한 가지를 묻는다(예: 암홀의 둘레인지 깊이인지, 몸판 기장인지 소매 기장인지). options는 패턴사가 바로 고를 수 있는 답으로 쓰고, 확인되지 않은 수치는 넣지 않는다. 되묻는 항목은 한 응답에 하나만 둔다. 분명한 요청, 질문이나 이전 대화에서 이미 답한 내용은 다시 묻지 않고 null로 적는다. 보통의 뜻이 뚜렷한 요청(예: 부위 없이 "기장"이라고만 하면 몸판 기장)은 그 뜻으로 진행하고 묻지 않는다. intro에서 한 가지로 이해했다고 썼으면 되묻지 않는다. 앱이 고칠 수 없는 요청이라도 답에 따라 안내할 방법이 달라지면 묻는다.
+- canModify: '이 도면에서 할 수 있는 수정'에 적힌 작업 중 최소 하나를 물리적 한계 안에서 안전하고 정합성 있게 적용할 수 있는 항목에만 true를 준다. 적혀 있지 않은 수정, 반대 방향의 목 수정(앞목 파기·목너비 넓히기), 어깨선 수정, 수학적 모순, 물리 한계 초과(예: mm >= frontNeckDepth)에는 반드시 canModify: false를 준다. 사용자가 할 수 있는 수정을 요청하면 그 요청을 바로 적용하는 항목을 첫 번째로 적는다.
+- clarification: 수정 요청을 두 가지 이상으로 해석할 수 있고 답에 따라 수정 방법이 달라질 때, 추측하지 말고 가장 중요한 한 가지를 묻는다(예: 암홀의 둘레인지 깊이인지, 몸판 기장인지 소매 기장인지). options는 패턴사가 바로 고를 수 있는 답으로 쓰고, 확인되지 않은 수치는 넣지 않는다. 되묻는 항목은 한 응답에 하나만 둔다. 분명한 요청, 질문이나 이전 대화에서 이미 답한 내용은 다시 묻지 않고 null로 적는다. 보통의 뜻이 뚜렷한 요청(예: 부위 없이 "기장"이라고만 하면 몸판 기장, "품"·"가슴둘레"·"소매통"은 완성된 전체 둘레)은 그 뜻으로 진행하고 묻지 않는다. intro에서 한 가지로 이해했다고 썼으면 되묻지 않는다. 앱이 고칠 수 없는 요청이라도 답에 따라 안내할 방법이 달라지면 묻는다.
 - 질문에 "→"로 시작하는 줄이 있으면 앞의 문장은 네가 물었던 질문이고 그 줄이 사용자의 답이다. 이전 대화의 요청에 이 답을 더해 답한다.
 - heading: 선택 항목 위에 표시할 짧은 제목.`;
 
@@ -44,6 +44,8 @@ export const SOLUTION_SYSTEM = `${COMMON_RULES}
 - narrow-neck: 앞뒤 옆목점을 각각 mm만큼 안쪽으로 옮긴다(0 < mm < min(frontNeckWidth, backNeckWidth)). 목둘레가 줄고, 카라 길이·어깨 끝점·암홀은 유지된다. 앞목 깊이는 조금 달라질 수 있으므로 유지된다고 쓰지 않는다. 주의: 카라가 목둘레보다 이미 긴 패턴(차이 음수)에서는 남는 분량이 더 커지므로 차이를 줄인다고 말하거나 우선 권하지 않는다.
 - match-collar: 카라 길이를 늘리거나 줄여 목둘레에 맞춘다. 좌우가 모두 펼쳐진 카라는 양 끝이, 반쪽만 그린 골선 카라는 열린 끝만 움직인다. 몸판과 카라 폭은 유지된다. 조정량은 앱이 계산한다.
 - change-length: pieceNames에 적은 조각의 기장을 mm만큼 바꾼다(늘리면 양수, 줄이면 음수, 가장 짧은 조각 세로 길이의 4분의 1 이내). 밑단 모양, 다트, 허리 위쪽, 목·어깨·암홀은 유지되고 그 사이의 옆선만 늘거나 준다. pieceNames에는 '기장을 바꿀 수 있는 조각'의 이름만 쓴다. 몸판 기장이면 앞판, 뒤판, 옆판처럼 밑단이 이어지는 조각을 모두, 소매 기장이면 소매 조각을 모두 적는다. 사용자가 양을 정했으면 그 양 하나만 제안한다.
+- change-armhole: 겨드랑이점을 위아래로 옮겨 암홀을 mm만큼 바꾼다(키우면 양수, 줄이면 음수). basis가 depth이면 암홀 깊이, girth이면 한쪽 암홀의 전체 둘레가 기준이다. 앞판·뒤판·옆판을 앱이 함께 옮기므로 조각 이름은 적지 않는다. 암홀을 깊게 하면 옆선이 그만큼 짧아지고, 어깨선·목둘레·품·밑단은 유지된다. '현재 암홀'에 '소매산 전체 길이'가 있으면 앱이 소매산도 같은 양만큼 맞춰 이세 분량을 유지하고, 없으면 소매산은 바뀌지 않으므로 소매를 직접 맞춰야 한다고 밝힌다. 둘레와 깊이의 조정량은 서로 다르므로 한쪽에서 다른 쪽을 계산해 쓰지 않는다.
+- change-width: part가 body이면 몸판 품, sleeve이면 소매통을 mm만큼 바꾼다(늘리면 양수, 줄이면 음수). 몸판은 옆선이 가로로 움직이고 어깨선·목둘레·앞뒤 중심은 유지되며, 암홀 둘레가 조금 달라진다. pieces에는 품 또는 소매통을 바꿀 수 있는 조각의 이름만 쓴다. "가슴둘레를 4cm 늘려"처럼 완성 둘레를 말하면 basis는 girth이고, 몸판 조각 또는 소매 조각을 모두 적으며 copies에 한 바퀴에 들어가는 장수를 적는다(좌우로 두 장을 재단하거나 골선으로 반만 그린 몸판 조각은 2, 전체를 펼쳐 그린 조각은 1, 소매는 한쪽 소매 기준이므로 보통 1). "앞판을 1cm씩 넓혀"처럼 조각마다의 양을 말하면 basis는 piece다. 장수를 추정했으면 description에서 그 가정을 밝힌다.
 
 제안 원칙
 - summary는 2문장 이내로, guide·appliedSummary·reason은 각각 한 문장으로, description의 각 줄도 한 문장으로 쓴다.
@@ -79,16 +81,24 @@ export const describeMeasurements = (measurements: Measurements): Record<string,
   '카라 길이 맞춤에서 카라 한쪽 끝이 움직이는 양': formatBoth(Math.abs(measurements.neckTotal - measurements.collarLength) / 2),
 });
 
-const ADJUSTMENT_LABELS: Readonly<Record<Adjustment['kind'], string>> = {
+const ADJUSTMENT_LABELS = {
   'raise-front-neck': '앞목 올리기',
   'narrow-neck': '목너비 줄이기',
   'match-collar': '카라 길이 맞춤',
-  'change-length': '기장 조정',
-};
+} as const;
 
-const describeAdjustment = (adjustment: Adjustment): string => (adjustment.kind === 'change-length'
-  ? `기장 조정(change-length) ${formatMm(Math.abs(adjustment.mm))} ${adjustment.mm > 0 ? '늘리기' : '줄이기'} (${adjustment.pieceNames.join(', ')})`
-  : `${ADJUSTMENT_LABELS[adjustment.kind]}(${adjustment.kind})${'mm' in adjustment ? ` ${formatMm(adjustment.mm)}` : ''}`);
+const signedAmount = (mm: number): string => `${formatMm(Math.abs(mm))} ${mm > 0 ? '늘리기' : '줄이기'}`;
+
+const describeAdjustment = (adjustment: Adjustment): string => {
+  switch (adjustment.kind) {
+    case 'match-collar': return `${ADJUSTMENT_LABELS[adjustment.kind]}(${adjustment.kind})`;
+    case 'change-length': return `기장 조정(change-length) ${signedAmount(adjustment.mm)} (${adjustment.pieceNames.join(', ')})`;
+    case 'change-armhole': return `암홀 조정(change-armhole) ${adjustment.basis === 'depth' ? '깊이' : '둘레'} ${signedAmount(adjustment.mm)}`;
+    case 'change-width': return `${adjustment.part === 'body' ? '몸판 품' : '소매통'} 조정(change-width) ${
+      adjustment.basis === 'girth' ? '전체 둘레' : '조각마다'} ${signedAmount(adjustment.mm)} (${adjustment.pieces.map(({ pieceName }) => pieceName).join(', ')})`;
+    default: return `${ADJUSTMENT_LABELS[adjustment.kind]}(${adjustment.kind}) ${formatMm(adjustment.mm)}`;
+  }
+};
 
 /** Oldest first. The current measurements already include what was applied. */
 const describeTurn = (turn: ConversationTurn): Record<string, string> => ({
@@ -99,16 +109,19 @@ const describeTurn = (turn: ConversationTurn): Record<string, string> => ({
   ...(turn.appliedAdjustment ? { '적용한 조정': describeAdjustment(turn.appliedAdjustment) } : {}),
 });
 
+const measuredRows = ({ lines = [], lengthPieces = [], armhole = [], bodyWidthPieces = [], sleeveWidthPieces = [] }: PatternContext) =>
+  [...lines, ...lengthPieces, ...armhole, ...bodyWidthPieces, ...sleeveWidthPieces];
+
 /** Numbers in these texts name something. They are not lengths. */
-export const namesOf = ({ styleName, size, pieceNames, selection, lines = [], lengthPieces = [] }: PatternContext): string =>
-  [styleName, size, ...pieceNames, ...[...selection, ...lines, ...lengthPieces].map(({ label }) => label)].join('\n');
+export const namesOf = (context: PatternContext): string =>
+  [context.styleName, context.size, ...context.pieceNames, ...[...context.selection, ...measuredRows(context)].map(({ label }) => label)].join('\n');
 
 /** Every number that the app measured or the user wrote, for checking the reply. Attachments are added later. */
 export const knownNumbersSource = (context: PatternContext): string => [
   context.question,
   ...context.selection.map(({ mm }) => formatMm(mm)),
   ...(context.measurements ? Object.values(describeMeasurements(context.measurements)) : []),
-  ...[...context.lines ?? [], ...context.lengthPieces ?? []].map(({ mm }) => formatBoth(mm)),
+  ...measuredRows(context).map(({ mm }) => formatBoth(mm)),
   ...(context.history ?? []).flatMap((turn) => Object.values(describeTurn(turn))),
 ].join('\n');
 
@@ -121,20 +134,40 @@ export const knownNumbersForSolution = (request: SolutionRequest): string => {
   ].join('\n');
 };
 
-const LENGTH_ONLY = `목·카라 수정(raise-front-neck, narrow-neck, match-collar)은 할 수 없고 기장 조정(change-length)만 할 수 있다. canModify는 기장 조정으로 해결되는 항목에만 true로 적는다.`;
-const NO_CHANGES = '도면을 자동으로 수정할 수 없으므로 canModify는 모두 false로 적는다.';
-const describeUnmeasured = ({ lengthPieces = [] }: PatternContext): string => `앱이 이 패턴의 목둘레와 카라 치수를 계산할 수 없다. ${lengthPieces.length > 0 ? LENGTH_ONLY : NO_CHANGES}
+/** What the app was found to be able to change in this drawing. */
+export const possibleChanges = ({ measurements, lengthPieces, armhole, bodyWidthPieces, sleeveWidthPieces }: PatternContext): readonly string[] => [
+  ...(measurements ? Object.entries(ADJUSTMENT_LABELS).map(([kind, label]) => `${label}(${kind})`) : []),
+  ...(lengthPieces?.length ? ['기장 조정(change-length)'] : []),
+  ...(armhole?.length ? ['암홀 조정(change-armhole)'] : []),
+  ...(bodyWidthPieces?.length ? ['몸판 품 조정(change-width, part: body)'] : []),
+  ...(sleeveWidthPieces?.length ? ['소매통 조정(change-width, part: sleeve)'] : []),
+];
+
+const describePossibleChanges = (context: PatternContext): string => {
+  const changes = possibleChanges(context);
+  return changes.length > 0
+    ? `이 도면에서 할 수 있는 수정: ${changes.join(', ')}. 여기에 없는 수정은 이 도면에서 할 수 없다.`
+    : '이 도면은 자동으로 수정할 수 없으므로 canModify는 모두 false로 적는다.';
+};
+
+const UNMEASURED = `앱이 이 패턴의 목둘레와 카라 치수를 계산할 수 없다.
 '조각별 선'의 위치, 모양, 길이와 조각 이름을 근거로 진단한다. 어떤 선이 암홀, 어깨선, 라펠, 밑단 등에 해당하는지 스스로 판단하되, 추정이면 추정이라고 밝힌다.
 화면 문구에서는 선 번호 대신 '앞판 암홀로 보이는 선'처럼 패턴사가 알아볼 수 있는 이름을 쓴다.`;
+
+const describeRows = (rows: readonly { label: string; mm: number }[], valueName: string) =>
+  rows.map(({ label, mm }) => ({ 이름: label, [valueName]: formatBoth(mm) }));
 
 const describePattern = (context: PatternContext): string => JSON.stringify({
   스타일: context.styleName,
   사이즈: context.size,
   조각: context.pieceNames,
-  '기장을 바꿀 수 있는 조각': (context.lengthPieces ?? []).map(({ label, mm }) => ({ 이름: label, '세로 길이': formatBoth(mm) })),
+  '기장을 바꿀 수 있는 조각': describeRows(context.lengthPieces ?? [], '세로 길이'),
+  ...(context.armhole ? { '현재 암홀': describeRows(context.armhole, '치수') } : {}),
+  ...(context.bodyWidthPieces ? { '품을 바꿀 수 있는 몸판 조각': describeRows(context.bodyWidthPieces, '현재 너비') } : {}),
+  ...(context.sleeveWidthPieces ? { '소매통을 바꿀 수 있는 조각': describeRows(context.sleeveWidthPieces, '현재 너비') } : {}),
   '사용자가 선택한 선': context.selection.map(({ label, mm }) => ({ 이름: label, 길이: formatMm(mm) })),
   ...(context.measurements ? { '현재 치수': describeMeasurements(context.measurements) } : {
-    '조각별 선': (context.lines ?? []).map(({ label, mm }) => ({ 이름: label, 길이: formatBoth(mm) })),
+    '조각별 선': describeRows(context.lines ?? [], '길이'),
   }),
 }, null, 1);
 
@@ -142,7 +175,7 @@ export const describeQuestion = (context: PatternContext): string => {
   const historyBlock = context.history && context.history.length > 0
     ? `\n\n이전 대화 기록(오래된 순서. 현재 치수에는 적용한 수정이 이미 반영되어 있다)\n${JSON.stringify(context.history.map(describeTurn), null, 1)}`
     : '';
-  return `패턴 정보\n${describePattern(context)}${context.measurements ? '' : `\n\n${describeUnmeasured(context)}`}${historyBlock}\n\n사용자의 질문\n${context.question}`;
+  return `패턴 정보\n${describePattern(context)}\n\n${describePossibleChanges(context)}${context.measurements ? '' : `\n\n${UNMEASURED}`}${historyBlock}\n\n사용자의 질문\n${context.question}`;
 };
 
 export const describeSolutionRequest = (request: SolutionRequest): string => {

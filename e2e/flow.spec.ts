@@ -124,7 +124,7 @@ test('a jacket that cannot be measured is asked about and shortened without choo
   try {
     await answerOpenDialog(app, original);
     await clickMenu(app, 'DXF 가져오기');
-    await expect(page.getByText('기장 수정과 진단은 AI에 요청할 수 있습니다')).toBeVisible();
+    await expect(page.getByText('기장·품 수정과 진단은 AI에 요청할 수 있습니다')).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.getByRole('textbox', { name: '질문' }).fill('암홀이 좁아 팔이 당겨요');
@@ -157,6 +157,25 @@ test('a jacket that cannot be measured is asked about and shortened without choo
     await expect(page.getByText('DXF로 내보냈습니다')).toBeVisible();
     expect(await readFile(original, 'latin1')).toBe(jacket());
     expect(await readFile(exported, 'latin1')).not.toBe(jacket());
+  } finally {
+    await app.close();
+  }
+});
+
+test('the body of a jacket is widened by its whole girth and the new width is shown', async () => {
+  const { app, page, folder } = await startApp();
+  const original = join(folder, 'jacket.dxf');
+  await writeFile(original, jacket(), 'latin1');
+  try {
+    await answerOpenDialog(app, original);
+    await clickMenu(app, 'DXF 가져오기');
+    await page.getByRole('textbox', { name: '질문' }).fill('품을 전체 4cm 늘려 주세요');
+    await page.getByRole('button', { name: '보내기' }).click();
+    await page.getByRole('button', { name: /몸판 품 4cm 늘리기/ }).click();
+    await expect(page.getByText('전체 둘레')).toBeVisible();
+    await expect(page.getByText('Body_Front 품 너비')).toBeVisible();
+    await page.getByRole('button', { name: /적용/ }).click();
+    await expect(page.getByText('패턴 적용 완료')).toBeVisible();
   } finally {
     await app.close();
   }

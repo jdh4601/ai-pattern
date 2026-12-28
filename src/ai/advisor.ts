@@ -17,8 +17,7 @@ import { checkEvidence, readKnownNumbers } from './evidence';
 import type { KnownNumbers } from './evidence';
 import { sendWithFallback } from './fallback';
 import {
-  ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersForSolution, knownNumbersSource, namesOf,
-} from './prompt';
+  ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersForSolution, knownNumbersSource, namesOf, possibleChanges } from './prompt';
 import type { SendRequest } from './request';
 
 export type AdvisorClient = ApiClient;
@@ -81,8 +80,8 @@ const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
   return ok({ ...checked, evidence: checkEvidence(evidence, texts) });
 };
 
-/** A pattern that has neither measurements nor pieces with a movable hem cannot be adjusted, whatever the reply says. */
-const withoutChanges = (analysis: SymptomAnalysis, { measurements, lengthPieces = [] }: PatternContext): SymptomAnalysis => (measurements || lengthPieces.length > 0
+/** Some patterns cannot be adjusted at all, whatever the reply says. */
+const withoutChanges = (analysis: SymptomAnalysis, context: PatternContext): SymptomAnalysis => (possibleChanges(context).length > 0
   ? analysis : { ...analysis, symptoms: analysis.symptoms.map((symptom) => ({ ...symptom, canModify: false })) });
 
 /** Only what the user can press becomes a card. Anything else belongs to the answer itself. */

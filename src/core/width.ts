@@ -14,28 +14,27 @@ const cannotMove = err({ code: 'invalid-geometry', message: '옆선과 다트, �
 
 type Target = { piece: PatternPiece; copies: number; part: 'body' | 'sleeve' };
 
-function targets(before: PatternSession, doc: DxfDocument, a: WidthAdjustment): Target[] | null {
-  if ((a.basis === 'piece' && !Array.isArray(a.pieceNames)) || (a.basis === 'girth' && !Array.isArray(a.pieces))) return null;
-  const selected = a.basis === 'girth' ? a.pieces : a.pieceNames.map(pieceName => ({ pieceName, copies: 1 }));
-  if (!selected.length || selected.some(p => !p || typeof p.pieceName !== 'string') ||
-    new Set(selected.map(p => p.pieceName)).size !== selected.length) return null;
+const canWiden = (piece: PatternPiece, part: Target['part']): boolean =>
+  (part === 'body' ? widthBodyShape(piece, true) !== null : widthSleeveShape(piece));
+
+function targets(before: PatternSession, doc: DxfDocument, { part, pieces: selected }: WidthAdjustment): Target[] | null {
+  if (!selected.length || new Set(selected.map((p) => p.pieceName)).size !== selected.length) return null;
   const result: Target[] = [];
   for (const { pieceName, copies } of selected) {
     const pieces = before.pattern.pieces.filter(p => p.name === pieceName);
     const piece = pieces[0];
     if (pieces.length !== 1 || !piece || !safePiece(doc, before.pattern, piece) || !Number.isSafeInteger(copies) || copies < 1) return null;
-    const inferred = isSleeve(piece) ? 'sleeve' : isBody(piece) ? 'body' : null;
-    const part = a.part ?? inferred;
-    if (!part || (inferred && inferred !== part) || (part !== 'body' && part !== 'sleeve')) return null;
-    if (!inferred && !(part === 'body' ? widthBodyShape(piece, true) : widthSleeveShape(piece))) return null;
+    const named = isSleeve(piece) ? 'sleeve' : isBody(piece) ? 'body' : null;
+    if (named ? named !== part : !canWiden(piece, part)) return null;
     result.push({ piece, copies, part });
   }
-  if (a.basis === 'girth') {
-    const part = result[0]!.part;
-    const required = before.pattern.pieces.filter(part === 'body' ? isBody : isSleeve);
-    if (result.some(p => p.part !== part) || required.some(p => !result.some(t => t.piece.id === p.id))) return null;
-  }
   return result;
+}
+
+/** A whole circumference needs every piece of it, or the seams would no longer meet. */
+function missingPiece({ pattern }: PatternSession, { basis, part }: WidthAdjustment, selected: readonly Target[]): PatternPiece | undefined {
+  if (basis !== 'girth') return undefined;
+  return pattern.pieces.filter(part === 'body' ? isBody : isSleeve).find(piece => !selected.some(target => target.piece.id === piece.id));
 }
 
 function makeWarps(selected: readonly Target[], mm: number, girth: boolean): WidthWarp[] | null {
@@ -84,6 +83,8 @@ export function adjustWidth(before: PatternSession, adjustment: WidthAdjustment)
   if (!parsed.ok) return parsed;
   const selected = targets(before, parsed.value, adjustment);
   if (!selected) return badSelection;
+  const missing = missingPiece(before, adjustment, selected);
+  if (missing) return err({ code: 'invalid-adjustment', message: `‘${missing.name}’도 함께 바꿔야 전체 둘레를 조정할 수 있습니다. 조각마다 바꿀 양을 요청해 주세요.` });
   const count = selected.reduce((sum, target) => sum + target.copies, 0);
   if (!Number.isSafeInteger(count)) return badSelection;
   const amount = basis === 'girth' ? mm / count : mm;

@@ -1,5 +1,5 @@
 import { formatCm, formatNeckCollarDifference } from '../shared/measure';
-import type { ArmholeComparison, EngineAdjustment, LengthComparison, Measurements, SolutionPreview, WidthComparison } from '../shared/pattern';
+import type { ArmholeComparison, LengthComparison, Measurements, SolutionPreview, WidthComparison } from '../shared/pattern';
 
 export interface ComparedRow { label: string; before: string; after: string }
 type Row = readonly [label: string, format: (measurements: Measurements) => string];
@@ -43,7 +43,7 @@ function widthColumns(width: WidthComparison) {
 }
 
 /** Both columns of the computed measurement table; every key neck, shoulder, and armhole dimension is shown. */
-export function measureColumns(preview: SolutionPreview<EngineAdjustment>): readonly (readonly ComparedRow[])[] {
+export function measureColumns(preview: SolutionPreview): readonly (readonly ComparedRow[])[] {
   if (preview.armhole) return armholeColumns(preview.armhole);
   if (preview.width) return widthColumns(preview.width);
   const { measurementsBefore, measurementsAfter, pieceLengths } = preview;

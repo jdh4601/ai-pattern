@@ -1,6 +1,6 @@
 import { formatNeckCollarDifference } from '../shared/measure';
 import type {
-  Adjustment, ArmholeAdjustment, EngineAdjustment, EdgeRef, Measurements, Pattern, PatternError, PatternSession, SolutionPreview, WidthAdjustment,
+  Adjustment, EdgeRef, Measurements, Pattern, PatternError, PatternSession, SolutionPreview,
 } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { parseDxf, serializeDxf, type DxfDocument } from './dxf/document';
@@ -145,11 +145,7 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   });
 }
 
-export function preview(before: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError>;
-export function preview(before: PatternSession, adjustment: ArmholeAdjustment): Result<SolutionPreview<ArmholeAdjustment>, PatternError>;
-export function preview(before: PatternSession, adjustment: WidthAdjustment): Result<SolutionPreview<WidthAdjustment>, PatternError>;
-export function preview(before: PatternSession, adjustment: EngineAdjustment): Result<SolutionPreview<EngineAdjustment>, PatternError>;
-export function preview(before: PatternSession, adjustment: EngineAdjustment): Result<SolutionPreview<EngineAdjustment>, PatternError> {
+export function preview(before: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError> {
   if (adjustment?.kind === 'change-width') {
     const result = adjustWidth(before, adjustment);
     if (!result.ok) return result;

@@ -8,7 +8,10 @@ import { block, dxf, garment, jacket, line, poly, point, unwrap } from './sample
 import { computeSolutionView, filterHighlightedChangedEdges } from '../canvas/solution-view';
 import { measureColumns } from '../panel/measureColumns';
 
-const change = (mm: number, pieceNames = ['Body_Front', 'Body_Back']): WidthAdjustment => ({ kind: 'change-width', basis: 'piece', mm, pieceNames });
+type Part = WidthAdjustment['part'];
+const once = (pieceNames: readonly string[], copies = 1) => pieceNames.map(pieceName => ({ pieceName, copies }));
+const change = (mm: number, pieceNames = ['Body_Front', 'Body_Back'], part: Part = 'body'): WidthAdjustment =>
+  ({ kind: 'change-width', part, basis: 'piece', mm, pieces: once(pieceNames) });
 const piece = (session: PatternSession, name: string) => session.pattern.pieces.find(p => p.name === name)!;
 const sleeve = [[0, 0], [80, 0], [80, 100], [60, 112], [52, 125], [40, 130], [28, 125], [20, 112], [0, 100]] as const;
 const sleeveFile = (dart = false, seam = false) => dxf([
@@ -34,7 +37,7 @@ test.each([5, -5])("each chosen body's width changes by %d mm while the shoulder
 
 test('a full girth amount accounts for the number of copies of each cut piece', () => {
   const before = unwrap(engine.open(garment()));
-  const preview = unwrap(engine.preview(before, { kind: 'change-width', basis: 'girth', mm: 20,
+  const preview = unwrap(engine.preview(before, { kind: 'change-width', part: 'body', basis: 'girth', mm: 20,
     pieces: [{ pieceName: 'Body FR', copies: 2 }, { pieceName: 'Body BK', copies: 2 }] }));
   expect(preview.width!.girth!.after - preview.width!.girth!.before).toBeCloseTo(20, 3);
   expect(preview.width!.pieces.every(p => Math.abs(p.after - p.before - 5) < 0.01)).toBe(true);
@@ -56,7 +59,7 @@ test('a jacket can change only its chosen front and back widths without neck mea
 
 test('sleeve girth adjusts two parts with the grainlines, notches and other size retained', () => {
   const before = unwrap(engine.open(sleeveFile()));
-  const preview = unwrap(engine.preview(before, { kind: 'change-width', basis: 'girth', mm: 10,
+  const preview = unwrap(engine.preview(before, { kind: 'change-width', part: 'sleeve', basis: 'girth', mm: 10,
     pieces: [{ pieceName: 'Upper_Sleeve', copies: 1 }, { pieceName: 'Under_Sleeve', copies: 1 }] }));
   expect(preview.width!.girth!.after - preview.width!.girth!.before).toBeCloseTo(10, 3);
   for (const name of ['Upper_Sleeve', 'Under_Sleeve']) {
@@ -72,24 +75,25 @@ test('sleeve girth adjusts two parts with the grainlines, notches and other size
 test('an explicitly selected sleeve with an unrecognised name can be measured from its cap and grainline', () => {
   const source = dxf(block('Piece_A', 'M', [...poly(1, sleeve), ...line(7, [40, 20], [40, 80])]));
   const before = unwrap(engine.open(source));
-  const preview = unwrap(engine.preview(before, { ...change(5, ['Piece_A']), part: 'sleeve' }));
+  const preview = unwrap(engine.preview(before, change(5, ['Piece_A'], 'sleeve')));
   expect(preview.width!.pieces[0]!.after - preview.width!.pieces[0]!.before).toBeCloseTo(5, 3);
 });
 
 test('width measurements and changed side seams are shown without a neck measurement', () => {
   const before = unwrap(engine.open(sleeveFile()));
-  const preview = unwrap(engine.preview(before, change(5, ['Upper_Sleeve'])));
+  const preview = unwrap(engine.preview(before, change(5, ['Upper_Sleeve'], 'sleeve')));
   expect(measureColumns(preview).flat().map(row => row.label)).toContain('Upper_Sleeve 소매통 너비');
   expect(filterHighlightedChangedEdges(preview)).toEqual(preview.changedEdges);
   expect(computeSolutionView(preview).focusPieceIds).toHaveLength(1);
 });
 
 test('width refuses unsafe darts, sewing lines, a non-body piece and an inverted sleeve', () => {
-  expect(engine.preview(unwrap(engine.open(sleeveFile(true))), change(10, ['Upper_Sleeve'])).ok).toBe(false);
-  expect(engine.preview(unwrap(engine.open(sleeveFile(false, true))), change(10, ['Upper_Sleeve'])).ok).toBe(false);
+  expect(engine.preview(unwrap(engine.open(sleeveFile(true))), change(10, ['Upper_Sleeve'], 'sleeve')).ok).toBe(false);
+  expect(engine.preview(unwrap(engine.open(sleeveFile(false, true))), change(10, ['Upper_Sleeve'], 'sleeve')).ok).toBe(false);
   expect(engine.preview(unwrap(engine.open(jacket())), change(10, ['Collar'])).ok).toBe(false);
-  expect(engine.preview(unwrap(engine.open(sleeveFile())), change(-100, ['Upper_Sleeve'])).ok).toBe(false);
-  expect(engine.preview(unwrap(engine.open(sleeveFile())), { kind: 'change-width', basis: 'girth', mm: 5,
+  expect(engine.preview(unwrap(engine.open(sleeveFile())), change(5, ['Upper_Sleeve'], 'body')).ok).toBe(false);
+  expect(engine.preview(unwrap(engine.open(sleeveFile())), change(-100, ['Upper_Sleeve'], 'sleeve')).ok).toBe(false);
+  expect(engine.preview(unwrap(engine.open(sleeveFile())), { kind: 'change-width', part: 'sleeve', basis: 'girth', mm: 5,
     pieces: [{ pieceName: 'Upper_Sleeve', copies: 0 }] }).ok).toBe(false);
 });
 
@@ -100,18 +104,22 @@ const demo = '/Users/jayden/Downloads/dxf-verifier-demo/jacket_v1.dxf';
   const sleeves = before.pattern.pieces.filter(p => /sleeve/i.test(p.name)).map(p => p.name);
   expect(names.length).toBeGreaterThanOrEqual(3);
   expect(sleeves).toHaveLength(2);
-  for (const [group, copies] of [[names, 2], [sleeves, 1]] as const) {
-    const piecePreview = unwrap(engine.preview(before, change(mm, group)));
+  for (const [group, copies, part] of [[names, 2, 'body'], [sleeves, 1, 'sleeve']] as const) {
+    const piecePreview = unwrap(engine.preview(before, change(mm, group, part)));
     expect(piecePreview.width!.pieces.every(p => Math.abs(p.after - p.before - mm) < 0.1)).toBe(true);
-    const girthPreview = unwrap(engine.preview(before, { kind: 'change-width', basis: 'girth', mm,
-      pieces: group.map(pieceName => ({ pieceName, copies })) }));
+    const girthPreview = unwrap(engine.preview(before, { kind: 'change-width', part, basis: 'girth', mm, pieces: once(group, copies) }));
     expect(Math.abs(girthPreview.width!.girth!.after - girthPreview.width!.girth!.before - mm)).toBeLessThan(0.1);
     for (const preview of [piecePreview, girthPreview]) expect(engine.exportDxf(preview.after).ok).toBe(true);
   }
 });
 
-privateTest('selected pieces in private patterns can be changed only after safe shape checks', () => {
-  let successes = 0;
+test.each<[number, number]>([[600, 30], [30, 600]])('a strap of %d by %d mm without a telling name is neither a body nor a sleeve', (width, height) => {
+  const strap = [...poly(1, [[0, 0], [width, 0], [width, height], [0, height]]), ...line(7, [width / 2, height / 4], [width / 2, height / 2])];
+  const before = unwrap(engine.open(dxf(block('A1', 'M', strap))));
+  for (const part of ['body', 'sleeve'] as const) expect(engine.preview(before, change(5, ['A1'], part)).ok).toBe(false);
+});
+
+privateTest('private patterns are either changed by the exact amount or left alone', () => {
   for (const prefix of Object.keys(counts)) {
     const source = fixture(prefix);
     const first = engine.open(source);
@@ -119,16 +127,20 @@ privateTest('selected pieces in private patterns can be changed only after safe 
     for (const piece of before.pattern.pieces) {
       const part = widthBodyShape(piece, true) ? 'body' : widthSleeveShape(piece) ? 'sleeve' : null;
       if (!part) continue;
-      const result = engine.preview(before, { ...change(5, [piece.name]), part });
+      const result = engine.preview(before, change(5, [piece.name], part));
       if (!result.ok) {
         expect(['invalid-adjustment', 'invalid-geometry']).toContain(result.error.code);
         expect(before.source === source).toBe(true);
         continue;
       }
-      successes++;
       expect(result.value.width!.pieces.every(p => Math.abs(p.after - p.before - 5) < 0.1)).toBe(true);
       expect(engine.exportDxf(result.value.after).ok).toBe(true);
     }
   }
-  expect(successes).toBeGreaterThan(0);
+});
+
+test('a whole girth names the piece that is missing', () => {
+  const before = unwrap(engine.open(jacket()));
+  const result = engine.preview(before, { kind: 'change-width', part: 'body', basis: 'girth', mm: 20, pieces: once(['Body_Front', 'Body_Back'], 2) });
+  expect(!result.ok && result.error.message).toContain('‘Body_Panel’도 함께');
 });

@@ -33,6 +33,11 @@ export interface PatternContext {
   lines?: readonly { label: string; mm: number }[];
   /** The pieces whose length can be changed, with their present length from top to hem. */
   lengthPieces?: readonly { label: string; mm: number }[];
+  /** The present armhole, and the sleeve cap when it can follow. Given only when the armhole can be changed. */
+  armhole?: readonly { label: string; mm: number }[];
+  /** The pieces whose width can be changed, with their present width. */
+  bodyWidthPieces?: readonly { label: string; mm: number }[];
+  sleeveWidthPieces?: readonly { label: string; mm: number }[];
   attachmentIds: readonly string[];
   history?: readonly ConversationTurn[];
 }

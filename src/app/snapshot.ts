@@ -14,6 +14,12 @@ const neckAdjustments = [
 const adjustment = z.discriminatedUnion('kind', [
   ...neckAdjustments,
   z.object({ kind: z.literal('change-length'), mm: z.number().refine((mm) => mm !== 0), pieceNames: z.array(z.string()).min(1) }),
+  z.object({ kind: z.literal('change-armhole'), basis: z.enum(['depth', 'girth']), mm: z.number().refine((mm) => mm !== 0) }),
+  z.object({
+    kind: z.literal('change-width'), part: z.enum(['body', 'sleeve']), basis: z.enum(['piece', 'girth']),
+    mm: z.number().refine((mm) => mm !== 0),
+    pieces: z.array(z.object({ pieceName: z.string(), copies: z.number().int().positive() })).min(1),
+  }),
 ]);
 /** The kinds that existed when only the kind was saved. */
 const kind = z.enum(['raise-front-neck', 'narrow-neck', 'match-collar']);

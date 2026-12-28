@@ -1,5 +1,5 @@
 import { formatCm } from '../shared/measure';
-import type { EdgeRef, EdgeRole, EngineAdjustment, Measurements, Pattern, Point, SolutionPreview } from '../shared/pattern';
+import type { EdgeRef, EdgeRole, Measurements, Pattern, Point, SolutionPreview } from '../shared/pattern';
 import { edgeKey } from './selection';
 import { IDENTITY_MATRIX, applyPlacement, piecePlacementMap, type Matrix } from './viewport';
 
@@ -26,7 +26,7 @@ export function alignedBeforeMatrix(before: Pattern, after: Pattern, pieceId: st
   return afterMap.get(pieceId) ?? beforeMap.get(pieceId) ?? IDENTITY_MATRIX;
 }
 
-export function filterHighlightedChangedEdges(preview: SolutionPreview<EngineAdjustment>): readonly EdgeRef[] {
+export function filterHighlightedChangedEdges(preview: SolutionPreview): readonly EdgeRef[] {
   const pieces = new Map(preview.after.pattern.pieces.map((p) => [p.id, p]));
   if (preview.adjustment.kind === 'change-length' || preview.adjustment.kind === 'change-armhole' || preview.adjustment.kind === 'change-width') return preview.changedEdges;
   return preview.changedEdges.filter((ref) => {
@@ -40,7 +40,7 @@ export function filterHighlightedChangedEdges(preview: SolutionPreview<EngineAdj
   });
 }
 
-export function isCollarOnlyChange(preview: SolutionPreview<EngineAdjustment>): boolean {
+export function isCollarOnlyChange(preview: SolutionPreview): boolean {
   if (preview.adjustment.kind === 'match-collar') return true;
   const highlighted = filterHighlightedChangedEdges(preview);
   if (highlighted.length === 0) return false;
@@ -83,7 +83,7 @@ function collectEdgePoints(pattern: Pattern, refs: readonly EdgeRef[], alignTo?:
   return out;
 }
 
-function collectCollarPoints(preview: SolutionPreview<EngineAdjustment>): { pieceId: string | null; points: Point[] } {
+function collectCollarPoints(preview: SolutionPreview): { pieceId: string | null; points: Point[] } {
   const afterCollar = preview.after.pattern.pieces.find((p) => p.role === 'collar');
   const beforeCollar = preview.before.pattern.pieces.find((p) => p.role === 'collar');
   if (!afterCollar) return { pieceId: null, points: [] };
@@ -96,7 +96,7 @@ function collectCollarPoints(preview: SolutionPreview<EngineAdjustment>): { piec
   return { pieceId: afterCollar.id, points: pts };
 }
 
-function hasNecklineChange(preview: SolutionPreview<EngineAdjustment>, highlighted: readonly EdgeRef[]): boolean {
+function hasNecklineChange(preview: SolutionPreview, highlighted: readonly EdgeRef[]): boolean {
   if (preview.adjustment.kind === 'raise-front-neck' || preview.adjustment.kind === 'narrow-neck') {
     return true;
   }
@@ -136,7 +136,7 @@ function fitBoundsBox(
 const collarCm = (measurements: Measurements | null): string => (measurements ? formatCm(measurements.collarLength) : '');
 
 /** The first changed piece, because all changed pieces together would be too small to compare. */
-function collectMovedOutline({ before, after, changedEdges }: SolutionPreview<EngineAdjustment>): { pieceId: string; points: readonly Point[] } | null {
+function collectMovedOutline({ before, after, changedEdges }: SolutionPreview): { pieceId: string; points: readonly Point[] } | null {
   const changedIds = new Set(changedEdges.map(({ pieceId }) => pieceId));
   const next = after.pattern.pieces.find(({ id }) => changedIds.has(id));
   const old = before.pattern.pieces.find(({ id }) => id === next?.id);
@@ -149,7 +149,7 @@ function collectMovedOutline({ before, after, changedEdges }: SolutionPreview<En
   return points.length > 0 ? { pieceId: next.id, points } : null;
 }
 
-function collectArmhole(preview: SolutionPreview<EngineAdjustment>) {
+function collectArmhole(preview: SolutionPreview) {
   const focus = preview.armhole?.focus;
   if (!focus) return null;
   const { pieceId, vertexIndices } = focus;
@@ -162,7 +162,7 @@ function collectArmhole(preview: SolutionPreview<EngineAdjustment>) {
 }
 
 export function computeSolutionView(
-  preview: SolutionPreview<EngineAdjustment>,
+  preview: SolutionPreview,
   width = SOLUTION_WIDTH,
   height = SOLUTION_HEIGHT,
 ): SolutionView {
