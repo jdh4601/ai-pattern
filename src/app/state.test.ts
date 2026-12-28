@@ -18,7 +18,12 @@ const symptoms = run([sent, { type: 'analyzed', requestId: 'r1', analysis }], co
 const solutions = run([{ type: 'propose', requestId: 'r2' }, { type: 'proposed', requestId: 'r2', cards }], symptoms);
 
 describe('asking', () => {
-  test('sending moves the draft into the question and clears the input on success', () => {
+  test('sending clears the input and selection immediately and keeps them empty on success', () => {
+    const pending = run([sent], composed);
+    expect(pending.step).toMatchObject({ name: 'analyzing', question: { text: '카라가 처져요', selectionLabels: ['앞목둘레'] } });
+    expect(pending.draft).toEqual({ text: '', attachments: [] });
+    expect(pending.selection.edges).toEqual([]);
+
     expect(symptoms.step).toMatchObject({ name: 'symptoms', question: { text: '카라가 처져요', selectionLabels: ['앞목둘레'] } });
     expect(symptoms.draft.text).toBe('');
     expect(symptoms.title).toBe('카라 처짐');

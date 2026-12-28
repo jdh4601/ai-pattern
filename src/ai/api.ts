@@ -21,7 +21,7 @@ export const sendWithApi = (client: ApiClient): SendRequest => async ({ system, 
       max_tokens: MAX_TOKENS,
       system,
       messages: [{ role: 'user', content }],
-      output_config: { effort: 'medium', format },
+      output_config: { effort: 'high', format },
     }, { signal }).finalMessage();
     const error = errorForStopReason(message.stop_reason);
     if (error) return err(error);

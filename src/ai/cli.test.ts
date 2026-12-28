@@ -27,8 +27,8 @@ describe('request', () => {
     expect(await advisorFor(cli).analyze(context)).toEqual({ ok: true, value: analysisReply });
 
     const { argv, cwd, stdin, schemaPath, schema } = await cli.lastCall();
-    expect(argv.slice(0, 10)).toEqual([
-      'exec', '-m', 'gpt-6.2-sol', '-s', 'read-only',
+    expect(argv.slice(0, 12)).toEqual([
+      'exec', '-m', 'gpt-6.2-sol', '-c', 'model_reasoning_effort="high"', '-s', 'read-only',
       '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--no-subagents',
     ]);
     for (const feature of ['shell_tool', 'unified_exec', 'view_image', 'code_mode_host', 'multi_agent_v2', 'apps', 'plugins', 'hooks']) {

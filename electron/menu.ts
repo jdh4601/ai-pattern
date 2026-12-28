@@ -28,7 +28,7 @@ export const createMenuTemplate = ({ appName, isDevelopment, onCommand }: MenuOp
     ] },
     { label: '파일', submenu: [
       command('새 대화', 'new-conversation', 'Cmd+N'),
-      command('열기…', 'open', 'Cmd+O'),
+      command('DXF 가져오기…', 'open', 'Cmd+O'),
       SEPARATOR,
       command('DXF 내보내기…', 'export', 'Cmd+E'),
       SEPARATOR,

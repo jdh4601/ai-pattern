@@ -22,7 +22,13 @@ export type SettledStep =
   | SolutionsStep
   | { name: 'applied'; from: SolutionsStep };
 /** `previous` is restored when the request fails or is cancelled. */
-type PendingStep = { name: 'analyzing' | 'proposing'; requestId: string; question: AskedQuestion; previous: SettledStep };
+type PendingStep = {
+  name: 'analyzing' | 'proposing';
+  requestId: string;
+  question: AskedQuestion;
+  previous: SettledStep;
+  sentSelection?: PatternSelection;
+};
 export type Step = SettledStep | PendingStep;
 
 interface HistoryEntry { session: PatternSession; step: SettledStep; title: string; conversationId: string | null }
@@ -78,31 +84,37 @@ function send(state: AppState, action: Extract<AppAction, { type: 'send' }>): Ap
     edges: state.selection.edges, lostAttachments: [],
   };
   return {
-    ...state, error: null, conversationId: state.conversationId ?? action.conversationId, step: { name: 'analyzing', requestId: action.requestId, question, previous: step },
+    ...state,
+    error: null,
+    draft: { text: '', attachments: [] },
+    selection: NO_SELECTION,
+    conversationId: state.conversationId ?? action.conversationId,
+    step: { name: 'analyzing', requestId: action.requestId, question, previous: step, sentSelection: state.selection },
   };
 }
 
-/** Keeps whatever was typed or attached while the answer was on its way. */
-function withoutSent(draft: AppState['draft'], question: AskedQuestion): AppState['draft'] {
-  const sent = new Set(question.attachments.map(({ id }) => id));
-  return {
-    text: draft.text.trim() === question.text ? '' : draft.text,
-    attachments: draft.attachments.filter(({ id }) => !sent.has(id)),
-  };
+function restoreDraft(draft: AppState['draft'], question: AskedQuestion): AppState['draft'] {
+  if (draft.text !== '' || draft.attachments.length > 0) return draft;
+  return { text: question.text, attachments: question.attachments };
 }
 
 function settle(state: AppState, action: Extract<AppAction, { type: 'analyzed' | 'proposed' | 'ai-failed' }>): AppState {
   const { step } = state;
   if (!isPending(step) || step.requestId !== action.requestId) return state;
   if (action.type === 'ai-failed') {
-    return { ...state, step: step.previous, error: action.error.code === 'cancelled' ? null : action.error };
+    const restore = step.name === 'analyzing';
+    return {
+      ...state,
+      step: step.previous,
+      draft: restore ? restoreDraft(state.draft, step.question) : state.draft,
+      selection: restore && state.selection.edges.length === 0 && step.sentSelection ? step.sentSelection : state.selection,
+      error: action.error.code === 'cancelled' ? null : action.error,
+    };
   }
   if (action.type === 'analyzed') {
     return {
       ...state,
       title: action.analysis.conversationTitle,
-      draft: withoutSent(state.draft, step.question),
-      selection: state.selection.edges === step.question.edges ? NO_SELECTION : state.selection,
       step: { name: 'symptoms', question: step.question, analysis: action.analysis },
     };
   }

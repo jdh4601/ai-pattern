@@ -126,7 +126,7 @@ const preparePayload = async (
 };
 
 const toArguments = (schemaPath: string, images: readonly string[]): string[] => [
-  'exec', '-m', MODEL, '-s', 'read-only',
+  'exec', '-m', MODEL, '-c', 'model_reasoning_effort="high"', '-s', 'read-only',
   '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--no-subagents',
   ...DISABLED_FEATURES.flatMap((feature) => ['--disable', feature]),
   ...images.flatMap((image) => ['-i', image]),
@@ -204,7 +204,7 @@ const converse = (
 export const sendWithCli = (options: CliOptions): SendRequest => async (request, signal) => {
   const {
     executable, workingDirectory, env, readPdf = extractPdf,
-    idleTimeoutMs = 180_000, totalTimeoutMs = 600_000, killGraceMs = 3000,
+    idleTimeoutMs = 300_000, totalTimeoutMs = 900_000, killGraceMs = 3000,
   } = options;
   if (executable === null) return err(CLI_ERRORS.notInstalled);
   if (signal?.aborted) return err(aiError('cancelled'));
