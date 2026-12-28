@@ -206,7 +206,8 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   const togglePanel = useCallback(() => setIsPanelOpen((isOpen) => !isOpen), []);
 
   const openConversation = async (id: string) => {
-    if (!document || isWaiting) return;
+    if (isWaiting) return;
+    if (!document) { setNotice('대화 기록을 열려면 먼저 DXF 패턴을 가져와 주세요.'); return; }
     visit.current += 1;
     const startedAt = visit.current;
     const record = await desktop.loadConversation(id);

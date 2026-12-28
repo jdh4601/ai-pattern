@@ -117,6 +117,19 @@ test('a new conversation keeps the pattern and its undo history', () => {
   expect(reduce(next, { type: 'undo' }).document?.session).toBe(original);
 });
 
+test('opening the first file preserves any draft text and attachments already entered', () => {
+  const withDraft = run([
+    { type: 'draft-text', text: '카라가 처져요' },
+    { type: 'attached', attachments: [{ id: 'a1', name: 'memo.txt', kind: 'text', bytes: 10 }] },
+  ]);
+  const next = reduce(withDraft, opened);
+  expect(next.document?.id).toBe('d1');
+  expect(next.draft).toEqual({
+    text: '카라가 처져요',
+    attachments: [{ id: 'a1', name: 'memo.txt', kind: 'text', bytes: 10 }],
+  });
+});
+
 test('opening another file starts over', () => {
   const next = reduce(solutions, { ...opened, documentId: 'd2' });
   expect(next).toMatchObject({ document: { id: 'd2' }, step: { name: 'compose' }, past: [], future: [] });

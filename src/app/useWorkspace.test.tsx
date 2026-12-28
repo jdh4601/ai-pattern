@@ -283,3 +283,10 @@ test('follow-up questions carry previous conversation history', async () => {
     { question: '카라가 처져요', heading: '카라 진단', intro: '진단 요약' },
   ]);
 });
+
+test('opening a saved conversation before opening a pattern asks the user to open a DXF first', async () => {
+  const { current, desktop } = setup();
+  await act(async () => { await current().openConversation('c1'); });
+  expect(current().notice).toContain('DXF');
+  expect(desktop.loadConversation).not.toHaveBeenCalled();
+});
