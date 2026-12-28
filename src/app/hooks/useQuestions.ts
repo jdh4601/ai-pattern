@@ -9,7 +9,8 @@ import type { Screen } from './useScreen';
 import { contextTurns } from '../versions';
 
 const CONNECTION_FAILED: AiError = { code: 'connection-failed', message: '연결 실패. 잠시 후 다시 보내 주세요.' };
-const NO_SOLUTION: AiError = { code: 'invalid-response', message: '이 패턴에 적용할 수 있는 해결안을 만들지 못했습니다. 질문을 바꿔 다시 보내 주세요.' };
+const noSolution = (refusal: string): AiError =>
+  ({ code: 'invalid-response', message: `이 패턴에 적용할 수 있는 해결안을 만들지 못했습니다. ${refusal || '질문을 바꿔 다시 보내 주세요.'}` });
 
 /** A rejected bridge call must never leave the screen waiting. */
 async function callAi<T>(call: () => Promise<Result<T, AiError>>): Promise<Result<T, AiError>> {
@@ -48,7 +49,7 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
     showNotice(null);
     dispatch({ type: 'send', requestId, conversationId: crypto.randomUUID(), selectionLabels: labels });
     const question = { text: draft.text.trim(), attachments: draft.attachments, selectionLabels: labels };
-    const context = toPatternContext(session, question, edges, contextTurns(turns, versionHistory));
+    const context = toPatternContext(engine, session, question, edges, contextTurns(turns, versionHistory));
     await analyze(requestId, context);
   };
 
@@ -66,7 +67,7 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
     // The next request only sees the summaries of earlier turns, so the answer carries its question.
     const text = `${clarification.question}\n→ ${answer}`;
     const requestId = crypto.randomUUID();
-    const context = toPatternContext(document.session, { ...step.question, text }, step.question.edges, contextTurns(turns, versionHistory));
+    const context = toPatternContext(engine, document.session, { ...step.question, text }, step.question.edges, contextTurns(turns, versionHistory));
     showNotice(null);
     dispatch({ type: 'answer', requestId, text });
     await analyze(requestId, context);
@@ -81,7 +82,7 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
     const { session } = document;
     const requestId = crypto.randomUUID();
     // The last turn is the question itself.
-    const context = toPatternContext(session, question, question.edges, contextTurns(turns.slice(0, -1), versionHistory));
+    const context = toPatternContext(engine, session, question, question.edges, contextTurns(turns.slice(0, -1), versionHistory));
     showNotice(null);
     dispatch({ type: 'propose', requestId, symptomId });
     const result = await callAi(() => desktop.propose(requestId, { ...context, symptomId, analysis }));
@@ -89,9 +90,9 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
     const now = latestState().step;
     if (now.name !== 'proposing' || now.requestId !== requestId) return;
     const { summary, evidence, proposals } = result.value;
-    const { cards, rejected } = toSolutionCards(engine, session, result.value);
+    const { cards, rejected, refusal } = toSolutionCards(engine, session, result.value);
     if (proposals.length > 0 && cards.length === 0) {
-      dispatch({ type: 'ai-failed', requestId, error: NO_SOLUTION });
+      dispatch({ type: 'ai-failed', requestId, error: noSolution(refusal) });
       return;
     }
     dispatch({ type: 'proposed', requestId, summary, cards, evidence });

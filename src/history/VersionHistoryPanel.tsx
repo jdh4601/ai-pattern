@@ -33,23 +33,23 @@ function stopCanvasSpace(event: KeyboardEvent) {
 
 function signed(mm: number) { return `${mm > 0 ? '+' : ''}${formatCm(mm)}cm`; }
 
+const BODY_NAME = /body|front|back|panel|앞판|뒤판|옆판|몸판|(?:^|[ _-])(?:FR|BK)$/i;
+
+function lengthPart(pieceNames: readonly string[]): string {
+  if (pieceNames.every(name => /sleeve|소매/i.test(name))) return '소매 ';
+  return pieceNames.every(name => BODY_NAME.test(name)) ? '몸판 ' : '';
+}
+
 /** Derived from the adjustment rather than storing display text or DXF measurements. */
 export function adjustmentSummary(adjustment: Adjustment): string {
-  const kind: string = adjustment.kind;
-  const mm = 'mm' in adjustment ? adjustment.mm : 0;
-  if (kind === 'raise-front-neck') return `앞목 깊이 ${signed(-mm)}`;
-  if (kind === 'narrow-neck') return `목너비 ${signed(-mm)}`;
-  if (adjustment.kind === 'change-length') {
-    const sleeve = adjustment.pieceNames.every(name => /sleeve|소매/i.test(name));
-    const body = adjustment.pieceNames.every(name => /body|front|back|panel|앞판|뒤판|옆판|몸판|(?:^|[ _-])(?:FR|BK)$/i.test(name));
-    return `${sleeve ? '소매 ' : body ? '몸판 ' : ''}기장 ${signed(mm)}`;
+  switch (adjustment.kind) {
+    case 'raise-front-neck': return `앞목 깊이 ${signed(-adjustment.mm)}`;
+    case 'narrow-neck': return `목너비 ${signed(-adjustment.mm)}`;
+    case 'match-collar': return '카라 길이 맞춤';
+    case 'change-length': return `${lengthPart(adjustment.pieceNames)}기장 ${signed(adjustment.mm)}`;
+    case 'change-armhole': return `암홀 ${adjustment.basis === 'girth' ? '둘레' : '깊이'} ${signed(adjustment.mm)}`;
+    case 'change-width': return `${adjustment.part === 'sleeve' ? '소매통' : '품'} ${adjustment.basis === 'girth' ? '전체 둘레' : '조각마다'} ${signed(adjustment.mm)}`;
   }
-  if (kind === 'change-armhole') return `암홀 ${'basis' in adjustment && adjustment.basis === 'girth' ? '둘레' : '깊이'} ${signed(mm)}`;
-  if (kind === 'change-width') {
-    const part = 'part' in adjustment && adjustment.part === 'sleeve' ? '소매통' : '품';
-    return `${part}${'basis' in adjustment && adjustment.basis === 'girth' ? ' 전체 둘레' : ''} ${signed(mm)}`;
-  }
-  return '카라 길이 맞춤';
 }
 
 interface RowProps { id: string; title: string; time?: string; summary?: string; branch?: string; current: boolean;

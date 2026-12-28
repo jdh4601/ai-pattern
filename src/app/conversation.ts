@@ -8,14 +8,22 @@ import type { AppState, SettledStep } from './state';
 export interface RestoredConversation { step: SettledStep; turns: readonly ConversationTurn[] }
 
 const amountOf = (adjustment: object): unknown => ('mm' in adjustment ? adjustment.mm : undefined);
+/** The same amount means something else for the depth and for the whole girth. */
+const basisOf = (adjustment: object): unknown => ('basis' in adjustment ? adjustment.basis : undefined);
 /** Without an amount, the kind alone decides. */
 const isChosen = (adjustment: Adjustment, chosen: Snapshot['chosen']): boolean =>
   chosen !== null && adjustment.kind === chosen.kind
-  && (amountOf(chosen) === undefined || amountOf(chosen) === amountOf(adjustment));
+  && (amountOf(chosen) === undefined || (amountOf(chosen) === amountOf(adjustment) && basisOf(chosen) === basisOf(adjustment)));
 
 /** The saved form has its own, mutable lists. */
-const toSaved = (adjustment: Adjustment) =>
-  (adjustment.kind === 'change-length' ? { ...adjustment, pieceNames: [...adjustment.pieceNames] } : adjustment);
+const toSaved = (adjustment: Adjustment) => {
+  switch (adjustment.kind) {
+    case 'change-length': return { ...adjustment, pieceNames: [...adjustment.pieceNames] };
+    case 'change-armhole': return { kind: adjustment.kind, basis: adjustment.basis, mm: adjustment.mm };
+    case 'change-width': return { ...adjustment, pieces: [...adjustment.pieces] };
+    default: return adjustment;
+  }
+};
 
 const toSavedSymptom = ({ clarification, ...symptom }: DiagnosedSymptom) =>
   ({ ...symptom, ...(clarification ? { clarification: { ...clarification, options: [...clarification.options] } } : {}) });

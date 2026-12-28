@@ -1,6 +1,7 @@
 import type { DesktopApi, OpenedDxf } from '../../shared/desktop';
 import type { OpenOptions, PatternEngine, PatternSession } from '../../shared/pattern';
 import type { PieceDialogProps } from '../../shared/ui';
+import { describeAbilities } from '../abilities';
 import { isPending } from '../state';
 import type { Screen } from './useScreen';
 
@@ -17,16 +18,25 @@ function withRoles({ options, pattern }: PatternSession, roles: ChosenRoles): Op
   };
 }
 
-const LENGTH_ONLY = '목과 카라는 자동으로 수정할 수 없지만, 기장 수정과 진단은 AI에 요청할 수 있습니다.';
+/** Says what the AI can still change when the neck and collar cannot be measured. */
+function describeRest(engine: PatternEngine, session: PatternSession): string {
+  const { armhole, bodyWidthPieces, sleeveWidthPieces } = describeAbilities(engine, session);
+  const names = [
+    ...(session.pattern.pieces.some(({ canChangeLength }) => canChangeLength) ? ['기장'] : []),
+    ...(armhole ? ['암홀'] : []), ...(bodyWidthPieces ? ['품'] : []), ...(sleeveWidthPieces ? ['소매통'] : []),
+  ];
+  return names.length > 0 ? `목과 카라는 자동으로 수정할 수 없지만, ${names.join('·')} 수정과 진단은 AI에 요청할 수 있습니다.` : NO_CHANGES;
+}
 const NO_CHANGES = '도면을 자동으로 수정할 수는 없지만, AI에 질문해 진단을 받을 수 있습니다.';
 
 /** Asks for roles when they can help, and otherwise says why the drawing cannot be changed. Questions work either way. */
-export function checkMeasurements(screen: Screen, { measurements, pattern }: PatternSession): void {
+export function checkMeasurements(engine: PatternEngine, screen: Screen, session: PatternSession): void {
+  const { measurements } = session;
   const error = measurements.ok ? null : measurements.error;
   const canAssign = error !== null && error.code !== 'unsupported-pattern';
   screen.showDialog(canAssign ? { name: 'pieces', message: error.message } : null);
   if (error && !canAssign) {
-    screen.showNotice(`${error.message} ${pattern.pieces.some(({ canChangeLength }) => canChangeLength) ? LENGTH_ONLY : NO_CHANGES}`);
+    screen.showNotice(`${error.message} ${describeRest(engine, session)}`);
   }
 }
 
@@ -45,7 +55,7 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
     screen.leave();
     screen.dispatch({ type: 'opened', documentId: file.documentId, fileName: file.fileName, session: opened.value });
     screen.showNotice(null);
-    checkMeasurements(screen, opened.value);
+    checkMeasurements(engine, screen, opened.value);
   };
 
   const open = async () => {
@@ -69,7 +79,7 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
     const opened = engine.open(versionHistory?.root.source ?? document.session.source, withRoles(document.session, roles));
     if (!opened.ok) { screen.showNotice(opened.error.message); return; }
     screen.dispatch({ type: 'reidentified', session: opened.value });
-    checkMeasurements(screen, opened.value);
+    checkMeasurements(engine, screen, opened.value);
   };
 
   return { open, chooseOpenOptions, assignRoles };

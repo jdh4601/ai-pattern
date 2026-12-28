@@ -177,6 +177,7 @@ it('analyze passes the lines of a pattern without measurements on', async () => 
 it('propose accepts a pattern whose length alone can be changed', async () => {
   const { invoke, handlers } = setUp();
   const request = { ...solutionRequest, measurements: null, lines: [], lengthPieces: [{ label: '앞판', mm: 767 }],
+    armhole: [{ label: '암홀 전체 둘레', mm: 484 }], bodyWidthPieces: [{ label: '앞판', mm: 277 }], sleeveWidthPieces: [{ label: '소매', mm: 253 }],
     history: [{ question: 'q', heading: 'h', intro: 'i', appliedAdjustment: { kind: 'change-length', mm: -20, pieceNames: ['앞판'] } }] };
   await invoke('propose', 'r1', request);
   expect(handlers.propose).toHaveBeenCalledWith('r1', request);

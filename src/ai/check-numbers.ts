@@ -1,8 +1,15 @@
 import type { Clarification, DiagnosedSymptom, SolutionAdvice, SolutionProposal, SymptomAnalysis } from '../shared/ai';
-import type { Adjustment } from '../shared/pattern';
+import type { Adjustment, WidthAdjustment } from '../shared/pattern';
 import { hideUnsupportedNumbers, readKnownNumbers, withoutUnsupportedNumbers } from './evidence';
 import type { KnownNumbers } from './evidence';
 import { removeNumbersFromTitle } from './reason';
+
+/** The whole circumference and each piece change by different amounts, and both may be explained. */
+const widthAmounts = ({ basis, mm, pieces }: WidthAdjustment): string => {
+  const copies = pieces.reduce((sum, piece) => sum + piece.copies, 0);
+  const other = basis === 'girth' ? mm / copies : mm * copies;
+  return `${Math.abs(mm)}mm ${Number(Math.abs(other).toFixed(2))}mm`;
+};
 
 /** Amounts that follow from the proposal itself. `narrow-neck` moves both sides by the same amount. */
 export const amountsOf = (adjustment: Adjustment): string => {
@@ -10,7 +17,9 @@ export const amountsOf = (adjustment: Adjustment): string => {
     case 'raise-front-neck': return `${adjustment.mm}mm`;
     case 'narrow-neck': return `${adjustment.mm}mm ${adjustment.mm * 2}mm`;
     case 'match-collar': return '';
-    case 'change-length': return `${Math.abs(adjustment.mm)}mm`;
+    case 'change-length':
+    case 'change-armhole': return `${Math.abs(adjustment.mm)}mm`;
+    case 'change-width': return widthAmounts(adjustment);
   }
 };
 

@@ -64,7 +64,50 @@ export type Adjustment =
   | { kind: 'narrow-neck'; mm: number }
   | { kind: 'match-collar' }
   /** Positive makes the named pieces longer and negative shorter. Works without neck measurements. */
-  | { kind: 'change-length'; mm: number; pieceNames: readonly string[] };
+  | { kind: 'change-length'; mm: number; pieceNames: readonly string[] }
+  | ArmholeAdjustment
+  | WidthAdjustment;
+
+/** One or more consecutive outline lines, numbered from 1 as shown to the AI. */
+export interface NamedPatternLines { pieceName: string; lineNumbers: readonly number[] }
+
+/** Positive increases the depth or perimeter of one complete armhole. */
+export interface ArmholeAdjustment {
+  kind: 'change-armhole';
+  basis: 'depth' | 'girth';
+  mm: number;
+  armholes?: readonly NamedPatternLines[];
+  sleeveCaps?: readonly NamedPatternLines[];
+}
+
+/**
+ * `piece` changes the width of every named piece by mm. `girth` shares mm over one whole circumference,
+ * in which each piece occurs `copies` times.
+ */
+export interface WidthAdjustment {
+  kind: 'change-width';
+  part: 'body' | 'sleeve';
+  basis: 'piece' | 'girth';
+  mm: number;
+  pieces: readonly { pieceName: string; copies: number }[];
+}
+
+export interface LengthComparison { before: number; after: number }
+export interface ArmholeComparison {
+  depthChange: number;
+  girth: LengthComparison;
+  sleeveCap: LengthComparison | null;
+  pieces: readonly { name: string; depth: LengthComparison | null; curve: LengthComparison; sideSeams: readonly LengthComparison[] }[];
+  edges: readonly EdgeRef[];
+  /** Original outline indices of the armhole itself, even when a DXF edge also includes the side seam. */
+  focus: { pieceId: string; vertexIndices: readonly number[] };
+}
+
+export interface WidthComparison {
+  /** A single sewn circumference, accounting for the supplied cut quantities. */
+  girth: LengthComparison | null;
+  pieces: readonly (LengthComparison & { name: string; part: 'body' | 'sleeve'; copies: number })[];
+}
 
 export type PatternErrorCode =
   | 'invalid-dxf' | 'unknown-units' | 'size-required' | 'size-not-found'
@@ -97,11 +140,14 @@ export interface SolutionPreview {
   adjustment: Adjustment;
   before: PatternSession;
   after: PatternSession;
-  /** null when the neck and collar cannot be measured. Only a length change is possible then. */
+  /** null when the neck and collar cannot be measured. */
   measurementsBefore: Measurements | null;
   measurementsAfter: Measurements | null;
   /** The pieces of a length change in millimetres, and empty for every other change. */
   pieceLengths: readonly { name: string; before: number; after: number }[];
+  /** Independent armhole measurements, even if the garment neck cannot be measured. */
+  armhole?: ArmholeComparison;
+  width?: WidthComparison;
   changedEdges: readonly EdgeRef[];
   /** Korean notes about notches, seam allowance or the placket. */
   warnings: readonly string[];

@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { isAwaitingInput } from '../shared/awaiting-input';
 import { drawing, photo, renderPanel } from './testFixtures';
 
 const input = () => screen.getByRole('textbox', { name: '질문' });
@@ -167,4 +168,36 @@ test('image preview dialog closes automatically if its attachment is removed fro
 
   update({ draft: { ...withText, attachments: [] } });
   expect(screen.queryByRole('dialog', { name: '착용 사진' })).not.toBeInTheDocument();
+});
+
+describe('after a part of the drawing was dragged', () => {
+  const empty = { text: '', attachments: [], hasSelection: true };
+
+  test('the cursor moves to the input on each request, and not before the first one', () => {
+    const { update } = renderPanel({ draft: empty });
+    expect(input()).not.toHaveFocus();
+    update({ focusRequest: 1 });
+    expect(input()).toHaveFocus();
+    input().blur();
+    update({ focusRequest: 2 });
+    expect(input()).toHaveFocus();
+  });
+
+  test('an untouched input leaves the shortcuts to the drawing until something is typed', async () => {
+    const { update } = renderPanel({ draft: empty });
+    update({ focusRequest: 1 });
+    expect(isAwaitingInput(input())).toBe(true);
+    fireEvent.blur(input());
+    expect(isAwaitingInput(input())).toBe(true);
+    await userEvent.keyboard('소');
+    expect(isAwaitingInput(input())).toBe(false);
+  });
+
+  test('a question that was already started keeps its own shortcuts', () => {
+    const draft = { ...empty, text: '소매를' };
+    const { update } = renderPanel({ draft });
+    update({ draft, focusRequest: 1 });
+    expect(input()).toHaveFocus();
+    expect(isAwaitingInput(input())).toBe(false);
+  });
 });

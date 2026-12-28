@@ -180,6 +180,23 @@ test('a saved length change comes back with its pieces and its direction', () =>
   expect(readSnapshot(saved)).toMatchObject({ proposals: [{ adjustment: length }], chosen: length });
 });
 
+test.each<Adjustment>([
+  { kind: 'change-armhole', basis: 'girth', mm: -20 },
+  { kind: 'change-width', part: 'body', basis: 'girth', mm: 40, pieces: [{ pieceName: 'Body_Front', copies: 2 }] },
+])('a saved $kind comes back as it was', (change) => {
+  const shown = { ...solutions, cards: [{ ...solutions.cards[0]!, preview: { ...preview, adjustment: change } }] };
+  const saved = roundTrip({ ...initialState, document, step: shown, turns: [turn] } as AppState);
+  expect(readSnapshot(saved)).toMatchObject({ proposals: [{ adjustment: change }], chosen: change });
+});
+
+test('the same amount of depth and of girth are told apart when a conversation is reopened', () => {
+  const card = (basis: 'depth' | 'girth') => ({ ...solutions.cards[0]!, preview: { ...preview, adjustment: { kind: 'change-armhole', basis, mm: 10 } } });
+  const saved = roundTrip({ ...initialState, document, step: { ...solutions, cards: [card('depth'), card('girth')], index: 1 }, turns: [turn] } as AppState);
+  const echo = { preview: (_: PatternSession, change: Adjustment) => ok({ ...preview, adjustment: change }) };
+  const restored = restoreConversation(echo, document, saved);
+  expect(restored.ok && restored.value.step).toMatchObject({ name: 'solutions', index: 1 });
+});
+
 test('the question of an unclear diagnosis is saved with it', () => {
   const clarification = { question: '무엇을 줄일까요?', options: ['둘레', '깊이'] };
   const unclear = { ...analysis, symptoms: [{ ...analysis.symptoms[0]!, clarification }] };

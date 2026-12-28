@@ -1,5 +1,6 @@
-import type { KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 
+import { AWAITING_INPUT } from '../shared/awaiting-input';
 import removeIcon from '../shared/icons/remove.svg';
 import sendActiveIcon from '../shared/icons/send-active.svg';
 import sendInactiveIcon from '../shared/icons/send-inactive.svg';
@@ -9,16 +10,32 @@ import { AttachmentChips } from './AttachmentChips';
 import styles from './Composer.module.css';
 import { isComposing } from './isComposing';
 
-type ComposerProps = Pick<PanelProps, 'draft' | 'onDraftTextChange' | 'onRemoveSelection' | 'onAttach' | 'onRemoveAttachment' | 'onSend'> & {
+type ComposerProps = Pick<PanelProps, 'draft' | 'focusRequest' | 'onDraftTextChange' | 'onRemoveSelection' | 'onAttach' | 'onRemoveAttachment' | 'onSend'> & {
   isPending: boolean;
   /** True before the first question of a conversation. */
   isFirstQuestion: boolean;
 };
 
+/** Moves the cursor to the input on request. `isAwaiting` lasts until something is typed, also when the window loses the focus. */
+function useRequestedFocus(focusRequest: number, isEmpty: boolean) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const [isAwaiting, setIsAwaiting] = useState(false);
+  const isEmptyNow = useRef(isEmpty);
+  useLayoutEffect(() => { isEmptyNow.current = isEmpty; });
+  // Not a plain effect: a key pressed right after the cursor moved must already find the mark.
+  useLayoutEffect(() => {
+    if (focusRequest === 0) return;
+    ref.current?.focus({ preventScroll: true });
+    setIsAwaiting(isEmptyNow.current);
+  }, [focusRequest]);
+  return { ref, isAwaiting: isAwaiting && isEmpty, stopAwaiting: () => setIsAwaiting(false) };
+}
+
 const hasContext = (draft: Draft): boolean => draft.hasSelection || draft.attachments.length > 0;
 
 export function Composer(props: ComposerProps) {
   const { draft, isPending, onSend } = props;
+  const { ref, isAwaiting, stopAwaiting } = useRequestedFocus(props.focusRequest, draft.text === '');
   const canSend = !isPending && draft.text.trim() !== '';
   const isFilled = draft.text !== '' || hasContext(draft);
 
@@ -41,9 +58,10 @@ export function Composer(props: ComposerProps) {
             </button>
           </span>
         )}
-        <textarea className={styles.input} aria-label="질문" rows={1} value={draft.text}
+        <textarea ref={ref} {...{ [AWAITING_INPUT]: isAwaiting || undefined }} className={styles.input} aria-label="질문" rows={1} value={draft.text}
           placeholder={props.isFirstQuestion ? '무엇을 수정해볼까요?' : '이어서 물어보세요'}
-          onChange={(event) => props.onDraftTextChange(event.target.value)} onKeyDown={handleKeyDown} />
+          onChange={(event) => { stopAwaiting(); props.onDraftTextChange(event.target.value); }}
+          onCompositionStart={stopAwaiting} onKeyDown={handleKeyDown} />
       </div>
       <div className={styles.footer}>
         <div className={styles.footerStart}>

@@ -28,7 +28,7 @@ export function alignedBeforeMatrix(before: Pattern, after: Pattern, pieceId: st
 
 export function filterHighlightedChangedEdges(preview: SolutionPreview): readonly EdgeRef[] {
   const pieces = new Map(preview.after.pattern.pieces.map((p) => [p.id, p]));
-  if (preview.adjustment.kind === 'change-length') return preview.changedEdges;
+  if (preview.adjustment.kind === 'change-length' || preview.adjustment.kind === 'change-armhole' || preview.adjustment.kind === 'change-width') return preview.changedEdges;
   return preview.changedEdges.filter((ref) => {
     const piece = pieces.get(ref.pieceId);
     if (!piece) return false;
@@ -135,8 +135,8 @@ function fitBoundsBox(
 
 const collarCm = (measurements: Measurements | null): string => (measurements ? formatCm(measurements.collarLength) : '');
 
-/** The hem of the first changed piece, because all changed pieces together would be too small to compare. */
-function collectHem({ before, after, changedEdges }: SolutionPreview): { pieceId: string; points: readonly Point[] } | null {
+/** The first changed piece, because all changed pieces together would be too small to compare. */
+function collectMovedOutline({ before, after, changedEdges }: SolutionPreview): { pieceId: string; points: readonly Point[] } | null {
   const changedIds = new Set(changedEdges.map(({ pieceId }) => pieceId));
   const next = after.pattern.pieces.find(({ id }) => changedIds.has(id));
   const old = before.pattern.pieces.find(({ id }) => id === next?.id);
@@ -147,6 +147,18 @@ function collectHem({ before, after, changedEdges }: SolutionPreview): { pieceId
     return Math.hypot(p.x - was.x, p.y - was.y) > 0.01 ? [applyPlacement(p, matrix), applyPlacement(was, matrix)] : [];
   });
   return points.length > 0 ? { pieceId: next.id, points } : null;
+}
+
+function collectArmhole(preview: SolutionPreview) {
+  const focus = preview.armhole?.focus;
+  if (!focus) return null;
+  const { pieceId, vertexIndices } = focus;
+  const before = preview.before.pattern.pieces.find(p => p.id === pieceId);
+  const after = preview.after.pattern.pieces.find(p => p.id === pieceId);
+  if (!before || !after || before.outline.length !== after.outline.length) return null;
+  const matrix = alignedBeforeMatrix(preview.before.pattern, preview.after.pattern, pieceId);
+  const points = vertexIndices.flatMap(i => [before.outline[i]!, after.outline[i]!]);
+  return { pieceId, points: points.map(p => applyPlacement(p, matrix)) };
 }
 
 export function computeSolutionView(
@@ -173,11 +185,12 @@ export function computeSolutionView(
     };
   }
 
-  const hem = preview.adjustment.kind === 'change-length' ? collectHem(preview) : null;
-  if (hem) {
+  const focus = preview.adjustment.kind === 'change-length' || preview.adjustment.kind === 'change-width'
+    ? collectMovedOutline(preview) : collectArmhole(preview);
+  if (focus) {
     return {
-      collarHorizontal: false, rotateDeg: 0, ...fitBoundsBox(hem.points, width, height, 20, 14, 14),
-      focusPieceIds: [hem.pieceId], beforeCollarCm, afterCollarCm,
+      collarHorizontal: false, rotateDeg: 0, ...fitBoundsBox(focus.points, width, height, 20, 14, 14),
+      focusPieceIds: [focus.pieceId], beforeCollarCm, afterCollarCm,
     };
   }
 

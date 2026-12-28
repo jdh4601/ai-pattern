@@ -30,7 +30,7 @@ export function isSimple(points: readonly Point[]): boolean {
   return true;
 }
 
-function connectedCopies(block: Block, factor: number) {
+export function connectedCopies(block: Block, factor: number) {
   const lines = paths(block, 8, factor), copies = paths(block, 85, factor);
   if (!lines.length || !copies.length) return true;
   const match = (a: Point[], b: Point[]) => a.length > 1 && b.length > 1 &&

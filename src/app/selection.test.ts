@@ -1,5 +1,5 @@
 import type { EdgeRole, Measurements, PatternSession } from '../shared/pattern';
-import { ok } from '../shared/result';
+import { err, ok } from '../shared/result';
 import { describeSelection, toPatternContext } from './selection';
 
 const measurements: Measurements = {
@@ -14,6 +14,7 @@ const session = {
   },
   measurements: ok(measurements),
 } as unknown as PatternSession;
+const engine = { preview: () => err({ code: 'invalid-geometry', message: '' } as const) };
 const pick = (...ids: EdgeRole[]) => describeSelection(session, ids.map((edgeId) => ({ pieceId: 'p', edgeId })));
 
 test('the front neck and shoulder give the rows of screen 1-1', () => {
@@ -45,7 +46,7 @@ test('named lines fall back to their own length when the garment cannot be measu
 
 test('the AI context carries the question, the selection and every attachment', () => {
   const question = { text: '카라가 처져요', selectionLabels: ['앞목둘레'], attachments: [{ id: 'a' }, { id: 'b' }] } as never;
-  expect(toPatternContext(session, question, [{ pieceId: 'p', edgeId: 'front-neck' }])).toEqual({
+  expect(toPatternContext(engine, session, question, [{ pieceId: 'p', edgeId: 'front-neck' }])).toEqual({
     question: '카라가 처져요', styleName: 'POLO', size: '50', pieceNames: ['FR'],
     selection: [{ label: '앞목너비 (반쪽)', mm: 78 }, { label: '선택한 선: 앞목둘레', mm: 50 }], measurements, attachmentIds: ['a', 'b'],
   });

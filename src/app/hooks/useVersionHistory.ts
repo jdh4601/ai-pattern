@@ -47,10 +47,9 @@ export function useVersionHistory(desktop: DesktopApi, engine: PatternEngine, sc
     });
   };
 
-  const goVersion = async (clicked: string) => {
+  const goVersion = async (id: string) => {
     const { versionHistory: history, step } = latestState();
     if (!history || isPending(step) || activeReplay.current?.root === history.root || screen.latestDialog()) return;
-    const id = clicked === history.currentId ? history.entries.at(-1)?.record.id ?? ORIGINAL_VERSION : clicked;
     if (id === history.currentId || (id !== ORIGINAL_VERSION && (!entryOf(history, id) || entryOf(history, id)?.unavailable))) return;
     const visit = screen.leave();
     screen.showNotice(null);

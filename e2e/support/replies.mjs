@@ -14,6 +14,25 @@ const shortenAdvice = {
   evidence: [],
 };
 
+const WIDEN = '품을 전체 4cm 늘려';
+const widenAnalysis = {
+  ...shortenAnalysis, conversationTitle: '재킷 품 늘리기', heading: '몸판 품 조정', intro: '몸판 품을 전체 4cm 늘릴 수 있습니다.',
+  symptoms: [{ ...shortenAnalysis.symptoms[0], id: 'widen-body', title: '몸판 품 4cm 늘리기', summary: '세 조각의 옆선을 나누어 옮깁니다.' }],
+};
+const widenAdvice = {
+  summary: '몸판 품을 전체 4cm 늘립니다.',
+  proposals: [{
+    ...shortenAdvice.proposals[0],
+    adjustment: {
+      kind: 'change-width', part: 'body', basis: 'girth', mm: 40,
+      pieces: ['Body_Front', 'Body_Back', 'Body_Panel'].map((pieceName) => ({ pieceName, copies: 2 })),
+    },
+    title: '몸판 품 4cm 늘리기', guide: '어깨선과 목둘레는 유지합니다', description: ['좌우 두 장씩 재단한다고 보고 나누었습니다.'],
+    appliedSummary: '몸판 품을 전체 4cm 늘렸습니다.',
+  }],
+  evidence: [],
+};
+
 const ARMHOLE = '암홀을 2cm 줄여';
 const unclearAnalysis = {
   conversationTitle: '암홀 축소', heading: '암홀 축소 기준 확인', intro: '암홀을 줄이는 기준을 먼저 정해야 합니다.',
@@ -29,6 +48,7 @@ export const replyTo = (prompt, schema) => {
   const attachmentIds = [...prompt.matchAll(/첨부 자료 id="([^"]+)"/g)].map(([, id]) => id);
   const evidence = attachmentIds.map((attachmentId) => ({ attachmentId, note: '메모에서 요청 내용을 확인했습니다.' }));
   if (prompt.includes(ARMHOLE) && !prompt.includes('→ 깊이')) return unclearAnalysis;
+  if (prompt.includes(WIDEN)) return schema.includes('raise-front-neck') ? widenAdvice : widenAnalysis;
   if (prompt.includes(SHORTEN)) return schema.includes('raise-front-neck') ? shortenAdvice : shortenAnalysis;
   return schema.includes('raise-front-neck')
     ? {
