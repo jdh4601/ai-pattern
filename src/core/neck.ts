@@ -3,13 +3,15 @@ import type {
 } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import type { DxfDocument } from './dxf/document';
-import { blockFor, cross, distance, dot, factorFor, last, length, norm, paths, scale, span, sub, unit } from './geometry';
+import {
+  blockFor, cross, distance, dot, factorFor, joinTolerance, last, length, norm, paths, scale, span, sub, unit,
+} from './geometry';
 
 const only = <T>(items: T[]) => items.length === 1 ? items[0] : undefined;
 const touches = (path: readonly Point[], p: Point) =>
-  distance(path[0]!, p) < 0.001 || distance(last(path), p) < 0.001;
+  distance(path[0]!, p) <= joinTolerance || distance(last(path), p) <= joinTolerance;
 const from = (path: readonly Point[], p: Point) =>
-  distance(path[0]!, p) < 0.001 ? path : [...path].reverse();
+  distance(path[0]!, p) <= joinTolerance ? path : [...path].reverse();
 
 // A set-in sleeve needs a shoulder running mostly across the fold and
 // a curved armhole. A straight side seam is not an armhole.
@@ -28,7 +30,7 @@ function bodyRoles(piece: PatternPiece, fold: Point[]) {
   const at = (i: number) => edges[(index + i + edges.length) % edges.length]!;
   // At the neck end, the curve rises from the fold towards the shoulder.
   const direction = only([1, -1].filter(sign => {
-    const up = scale(unit(span(fold)), sign * (distance(fold[0]!, at(0).points[0]!) < 0.001 ? 1 : -1));
+    const up = scale(unit(span(fold)), sign * (distance(fold[0]!, at(0).points[0]!) <= joinTolerance ? 1 : -1));
     const neck = scale(span(at(sign).points), sign);
     const shoulder = scale(span(at(2 * sign).points), sign);
     return dot(neck, up) > 0 && cross(up, neck) * cross(up, shoulder) > 0;
@@ -90,11 +92,15 @@ function straight(line: readonly Point[]) {
   return line.every(p => Math.abs(cross(axis, sub(p, line[0]!))) <= 0.01);
 }
 
-function verifiedBody(b: Body, folds: Point[][]) {
-  const { neck, fold, up, shoulder, armhole, width } = b;
-  if (!straight(fold) || !setInSleeve(up, shoulder, armhole) || width <= 0 || b.depth <= 0) return false;
-  const side = Math.sign(cross(up, span(neck)));
-  if (side * cross(up, span(shoulder)) <= 0) return false;
+function verifiedBody(b: Body) {
+  const { neck, up, shoulder, armhole } = b;
+  return setInSleeve(up, shoulder, armhole) && b.width > 0 && b.depth > 0 &&
+    cross(up, span(neck)) * cross(up, span(shoulder)) > 0;
+}
+
+function verifiedFold(b: Body, folds: Point[][]) {
+  const { neck, fold, up, shoulder, width } = b;
+  if (!straight(fold)) return false;
   if (folds.length) {
     const marked = only(folds);
     return marked && straight(marked) && touches(marked, fold[0]!) && touches(marked, last(fold));
@@ -102,9 +108,11 @@ function verifiedBody(b: Body, folds: Point[][]) {
   // Only a manually assigned half body can reach this branch. The centre
   // must be a long straight boundary with the whole piece on one side.
   const center = neck[0]!;
-  return length(fold) > width && length(fold) > length(shoulder) &&
+  const side = Math.sign(cross(up, span(neck)));
+  const height = length(fold);
+  return height > width && height > length(shoulder) &&
     b.piece.outline.every(p => side * cross(up, sub(p, center)) >= -0.01 &&
-      dot(up, sub(p, center)) >= -length(fold) - 0.01);
+      dot(up, sub(p, center)) >= -height - 0.01);
 }
 
 function fixedEnd(collar: PatternPiece, attach: readonly Point[], folds: Point[][]) {
@@ -122,26 +130,42 @@ function fixedEnd(collar: PatternPiece, attach: readonly Point[], folds: Point[]
 export function garmentOf(pattern: Pattern, doc: DxfDocument): Result<Garment, PatternError> {
   const find = (role: string) => only(pattern.pieces.filter(piece => piece.role === role));
   const fr = find('front'), bk = find('back'), collar = find('collar');
+  const hasSeam = (piece: PatternPiece) => blockFor(doc, pattern, piece.id)?.paths.some(p => p.layer === 14);
+  if ([fr, bk, collar].some(piece => piece && hasSeam(piece)) || pattern.pieces.every(hasSeam)) {
+    return err({ code: 'unsupported-pattern',
+      message: '재봉선과 재단선이 따로 있어 시접과 노치 위치를 확인할 수 없습니다. 치수 계산과 수정을 지원하지 않습니다.' });
+  }
+  if (pattern.pieces.length < 3) {
+    return err({ code: 'unsupported-pattern', message: '앞판, 뒤판, 카라를 지정하려면 서로 다른 조각이 세 개 이상 필요합니다.' });
+  }
   if (!fr || !bk || !collar) {
     return err({ code: 'pieces-unidentified', message: '앞판, 뒤판, 카라를 하나씩 지정해 주세요.' });
   }
-  const blocks = [fr, bk, collar].map(piece => blockFor(doc, pattern, piece.id));
-  if (blocks.some(block => block?.paths.some(p => p.layer === 14))) {
-    return err({ code: 'edges-unidentified',
-      message: '재봉선과 재단선이 따로 있어 시접과 노치 위치를 확인할 수 없습니다. 치수 계산과 수정을 지원하지 않습니다.' });
-  }
-  const [frontBlock, backBlock, collarBlock] = blocks;
+  const [frontBlock, backBlock, collarBlock] = [fr, bk, collar].map(piece => blockFor(doc, pattern, piece.id));
   const front = body(fr), back = body(bk);
   const attach = only(collar.edges.filter(e => e.role === 'collar-attach'))?.points;
   const factor = factorFor(pattern.units);
   const collarFold = attach && collarBlock && fixedEnd(collar, attach, paths(collarBlock, 6, factor));
-  if (!front || !back || !attach || !frontBlock || !backBlock || collarFold === undefined ||
-      !verifiedBody(front, paths(frontBlock, 6, factor)) || !verifiedBody(back, paths(backBlock, 6, factor))) {
-    return err({ code: 'edges-unidentified', message: '골선을 확인하고 목선, 어깨선, 암홀, 카라 달림선을 지정해 주세요.' });
+  const unidentified = err({ code: 'edges-unidentified',
+    message: '골선을 확인하고 목선, 어깨선, 암홀, 카라 달림선을 지정해 주세요.' } as const);
+  if (!front || !back || !attach || !frontBlock || !backBlock || collarFold === undefined) return unidentified;
+  for (const [part, block] of [[front, frontBlock], [back, backBlock]] as const) {
+    const folds = paths(block, 6, factor);
+    if (!verifiedFold(part, folds)) {
+      if (folds.length) return unidentified;
+      return err({ code: 'unsupported-pattern',
+        message: '‘' + part.piece.name + '’에서 골선 표시나 곧은 중심선을 확인할 수 없어 목둘레를 계산할 수 없습니다.' });
+    }
+    if (!verifiedBody(part)) return unidentified;
   }
   const a = length(front.shoulder), b = length(back.shoulder);
   if (Math.abs(a - b) > Math.max(a, b) * 0.1) {
     return err({ code: 'edges-unidentified', message: '앞뒤 어깨선의 길이 차이가 커서 어깨선과 암홀을 확인할 수 없습니다.' });
+  }
+  const ratio = length(attach) / (2 * (length(front.neck) + length(back.neck)));
+  if (!collarFold && ratio >= 0.35 && ratio <= 0.65) {
+    return err({ code: 'unsupported-pattern',
+      message: '카라 달림선이 목둘레의 절반에 가깝지만 골선 표시가 없어 카라 전체 길이를 확인할 수 없습니다.' });
   }
   return ok({ front, back, collar, attach, collarFold });
 }

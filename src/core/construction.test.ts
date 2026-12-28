@@ -8,8 +8,8 @@ import { block, garment, line, point, poly, unwrap } from './sample';
 const match = { kind: 'match-collar' } as const;
 const raise = { kind: 'raise-front-neck', mm: 5 } as const;
 
-function rejected(session: PatternSession) {
-  expect(session.measurements).toMatchObject({ error: { code: 'edges-unidentified' } });
+function rejected(session: PatternSession, code = 'edges-unidentified') {
+  expect(session.measurements).toMatchObject({ error: { code } });
   expect(engine.preview(session, match).ok).toBe(false);
   expect(engine.exportDxf(session).ok).toBe(false);
 }
@@ -32,7 +32,7 @@ test('a separate stitching line precludes cut-line measurements even with manual
     ...poly(14, [[2, 2], [88, 2], [88, 8], [45, 12], [2, 8]]),
   ]);
   const s = unwrap(engine.open(source, { edgeRoles: { 'Band CO_M/0': 'collar-attach' } }));
-  rejected(s);
+  rejected(s, 'unsupported-pattern');
   expect(s.measurements).toMatchObject({ error: { message: expect.stringContaining('재봉선') } });
   const collar = s.pattern.pieces.find(p => p.role === 'collar')!;
   expect(collar.edges.some(edge => length(edge.points) === 86)).toBe(true);
@@ -40,6 +40,7 @@ test('a separate stitching line precludes cut-line measurements even with manual
 
 privateTest('separate seams in GMH2446 never report cut-line measurements', () => {
   const source = fixture('GMH2446');
+  rejected(unwrap(engine.open(source)), 'unsupported-pattern');
   const roles: Record<string, PieceRole> = {};
   for (const piece of unwrap(engine.open(source)).pattern.pieces) {
     if (piece.name.endsWith('FA')) roles[piece.id] = 'front';
@@ -47,7 +48,7 @@ privateTest('separate seams in GMH2446 never report cut-line measurements', () =
   }
   const s = unwrap(engine.open(source, { pieceRoles: roles }));
   expect(s.measurements).toMatchObject({ error: { message: expect.stringContaining('재봉선') } });
-  rejected(s);
+  rejected(s, 'unsupported-pattern');
 });
 
 test.each([80, 81, 82, 83])('layer %i notches follow the neck and trigger a warning', layer => {
@@ -77,7 +78,7 @@ function manuallyAssigned(source: string, pieceRoles: OpenOptions['pieceRoles'] 
 privateTest('manual assignments do not turn the opposite shoulder into a fold in GMH1006', () => {
   const source = fixture('GMH1006');
   const collar = unwrap(engine.open(source)).pattern.pieces.find(p => p.name.endsWith('NR'))!;
-  rejected(manuallyAssigned(source, { [collar.id]: 'collar' }));
+  rejected(manuallyAssigned(source, { [collar.id]: 'collar' }), 'unsupported-pattern');
 });
 
 test('a manually named neckline still requires a straight centre fold', () => {
@@ -86,7 +87,7 @@ test('a manually named neckline still requires a straight centre fold', () => {
     [-60, 81], [-54, 85], [-51, 95], [-52, 105], [-20, 112], [-14, 105], [-7, 101],
     [0, 100], [7, 101], [14, 105],
   ]));
-  rejected(manuallyAssigned(full));
+  rejected(manuallyAssigned(full), 'unsupported-pattern');
   expect(manuallyAssigned(garment(false)).measurements.ok).toBe(true);
 });
 
@@ -106,4 +107,19 @@ test.each([0, 45])('a half collar scales about its fixed fold at %i', x => {
     expect(length(attach.points) * 2).toBeCloseTo(m.collarLength, 3);
     if (adjustment === match) expect(m.collarLength).toBeCloseTo(m.neckTotal, 3);
   }
+});
+
+test('a short collar without a marked fold cannot be measured even after assignment', () => {
+  const source = replaceBlock('Band CO', poly(1, [[0, 0], [45, 0], [45, 10], [22, 13], [0, 10]]));
+  for (const s of [unwrap(engine.open(source)), manuallyAssigned(source)]) {
+    rejected(s, 'unsupported-pattern');
+    expect(s.measurements).toMatchObject({ error: { message: expect.stringContaining('골선') } });
+    for (const a of [raise, { kind: 'narrow-neck', mm: 5 } as const, match]) {
+      expect(engine.preview(s, a)).toMatchObject({ error: { code: 'unsupported-pattern' } });
+    }
+  }
+});
+
+privateTest('a two-piece sheet cannot supply three distinct garment pieces', () => {
+  rejected(unwrap(engine.open(fixture('ORILEGWB'))), 'unsupported-pattern');
 });
