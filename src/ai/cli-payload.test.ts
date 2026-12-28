@@ -51,7 +51,7 @@ it('numbers the images across attachments and only shows their paths on request'
   expect(prompt).toContain('[첨부 이미지 #1]');
   expect(prompt).toContain('[PDF 2쪽 — 첨부 이미지 #3]');
   expect(prompt).not.toContain(directory);
-  expect((await prepare(files, true)).prompt).toContain(`[첨부 이미지 #1: ${path.join(directory, 'image-1.jpg')}]`);
+  expect((await prepare(files, true)).prompt).toContain(`[첨부 이미지 #1: ${path.join(directory, 'images', 'image-1.jpg')}]`);
   expect(await readFile(images[0]!)).toEqual(Buffer.from(bytes));
 });
 

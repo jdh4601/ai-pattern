@@ -1,5 +1,6 @@
 import { analysisReply, context, solutionRequest } from './testing';
-import { ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersForSolution, knownNumbersSource } from './prompt';
+import { ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersForSolution, knownNumbersSource, namesOf } from './prompt';
+import { loadPatternRules } from './rules';
 
 const turn = { question: '목너비를 줄여 주세요', heading: '목너비 진단', intro: '목너비가 넓습니다.' };
 
@@ -29,6 +30,11 @@ it('never shows a negative zero', () => {
   expect(describeQuestion({ ...context, measurements })).not.toContain('-0.0');
 });
 
+it('tells how far matching moves each end of the collar, because the reply may quote that amount', () => {
+  const text = describeQuestion({ ...context, measurements: { ...context.measurements, neckTotal: 462, collarLength: 440 } });
+  expect(text).toContain('"카라 길이 맞춤에서 카라 한쪽 끝이 움직이는 양": "11.0mm (1.1cm)"');
+});
+
 describe('describeSolutionRequest', () => {
   it('names the chosen diagnosis', () => {
     const [first] = analysisReply.symptoms;
@@ -42,8 +48,10 @@ describe('describeSolutionRequest', () => {
 
 describe('known numbers', () => {
   it('hold everything that the prompt states about the pattern', () => {
-    const known = knownNumbersSource({ ...context, size: '105', pieceNames: ['FRONT-7'] });
-    for (const expected of [context.question, context.styleName, '105', 'FRONT-7', '123.4mm', '462.0mm']) expect(known).toContain(expected);
+    const named = { ...context, size: '105', pieceNames: ['FRONT-7'] };
+    for (const expected of [context.question, '123.4mm', '462.0mm']) expect(knownNumbersSource(named)).toContain(expected);
+    for (const expected of [context.styleName, '105', 'FRONT-7']) expect(namesOf(named)).toContain(expected);
+    expect(knownNumbersSource(named)).not.toContain('105');
   });
 
   it('hold the earlier turns with the applied amount', () => {
@@ -60,5 +68,5 @@ describe('known numbers', () => {
 });
 
 it('gives both tasks the same rules', () => {
-  for (const system of [ANALYSIS_SYSTEM, SOLUTION_SYSTEM]) expect(system).toContain('정합성 필수 규칙');
+  for (const system of [ANALYSIS_SYSTEM, SOLUTION_SYSTEM]) expect(system.startsWith(loadPatternRules())).toBe(true);
 });

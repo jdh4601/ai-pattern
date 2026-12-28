@@ -17,7 +17,7 @@ import { checkEvidence, readKnownNumbers } from './evidence';
 import type { KnownNumbers } from './evidence';
 import { sendWithFallback } from './fallback';
 import {
-  ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersForSolution, knownNumbersSource,
+  ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersForSolution, knownNumbersSource, namesOf,
 } from './prompt';
 import type { SendRequest } from './request';
 
@@ -36,6 +36,8 @@ interface Task<T> {
   attachmentIds: readonly string[];
   /** Everything the app itself knows and that the reply may quote. */
   knownNumbers: string;
+  /** Texts whose numbers are not lengths. */
+  names: string;
   parse(text: string, attachmentIds: readonly string[]): Result<T, string>;
   check(reply: T, known: KnownNumbers): T;
 }
@@ -45,10 +47,10 @@ interface Task<T> {
  * read in a file that cannot be compared as text, because the user can see that note.
  */
 const knownNumbersFor = (
-  appNumbers: string, texts: ReadonlyMap<string, string>, evidence: readonly AttachmentEvidence[],
+  { knownNumbers, names }: Pick<Task<unknown>, 'knownNumbers' | 'names'>, texts: ReadonlyMap<string, string>, evidence: readonly AttachmentEvidence[],
 ): KnownNumbers => {
   const notes = evidence.filter(({ attachmentId }) => !texts.has(attachmentId)).map(({ note }) => note);
-  return readKnownNumbers([appNumbers, ...texts.values(), ...notes].join('\n'));
+  return readKnownNumbers([knownNumbers, ...texts.values(), ...notes].join('\n'), names);
 };
 
 const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
@@ -75,7 +77,7 @@ const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
     return err(aiError('invalid-response', `AI 응답의 형식이 맞지 않습니다. 다시 보내 주세요. (${parsed.error})`));
   }
   const { evidence } = parsed.value;
-  const checked = task.check(parsed.value, knownNumbersFor(task.knownNumbers, texts, evidence));
+  const checked = task.check(parsed.value, knownNumbersFor(task, texts, evidence));
   return ok({ ...checked, evidence: checkEvidence(evidence, texts) });
 };
 
@@ -86,6 +88,7 @@ const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): P
     format: ANALYSIS_FORMAT,
     attachmentIds: context.attachmentIds,
     knownNumbers: knownNumbersSource(context),
+    names: namesOf(context),
     parse: parseAnalysis,
     check: checkAnalysis,
   }, signal),
@@ -95,6 +98,7 @@ const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): P
     format: ADVICE_FORMAT,
     attachmentIds: request.attachmentIds,
     knownNumbers: knownNumbersForSolution(request),
+    names: namesOf(request),
     parse: parseAdvice,
     check: checkAdvice,
   }, signal),

@@ -6,6 +6,7 @@ import { ok } from '../shared/result';
 import { deniedFolders, sendWithAgyCli } from './agy-cli';
 import type { AgyCliOptions } from './agy-cli';
 import { agyFailure, agyResult, agySuccess, createFakeAgy } from './agy-testing';
+import { temporaryRoot } from './cli-process';
 import { isRunning, waitUntil } from './cli-testing';
 import { ANALYSIS_FORMAT } from './contract';
 import type { ModelRequest } from './request';
@@ -99,6 +100,25 @@ describe('tools of the agent', () => {
     expect(settings?.permissions.allow).toEqual([`read_file(${folder})`]);
     expect(settings?.permissions.deny).toEqual(expect.arrayContaining(['command(*)', 'read_url(*)', 'mcp(*)', `read_file(${homedir()})`]));
     expect(settings?.permissions.deny).not.toContain('read_file(*)');
+  });
+
+  it('does not show its settings or schema to the model', async () => {
+    const { send, lastCall } = await setUp(agySuccess(reply));
+    await send(withImage);
+    const { argv } = await lastCall();
+    const folder = valueOf(argv, '--add-dir')!;
+    for (const option of ['--settings', '--json-schema']) expect(path.dirname(valueOf(argv, option)!)).not.toBe(folder);
+  });
+
+  it('keeps the images outside the denied folder of the user', () => {
+    expect(temporaryRoot('/Users/me/tmp', '/Users/me')).toBe('/tmp');
+    expect(temporaryRoot('/var/folders/x/T', '/Users/me')).toBe('/var/folders/x/T');
+    expect(temporaryRoot('/Users/me2/tmp', '/Users/me')).toBe('/Users/me2/tmp');
+  });
+
+  it('denies the other shared folders of the system', () => {
+    expect(deniedFolders('/private/var/folders/x/images', '/Users/me'))
+      .toEqual(expect.arrayContaining(['/private/var/tmp', '/private/var/db', '/private/var/log', '/System']));
   });
 
   it('never denies the folder that holds the images', () => {

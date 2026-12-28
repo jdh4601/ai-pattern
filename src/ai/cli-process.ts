@@ -39,10 +39,14 @@ export const withSearchPath = (executable: string, env: NodeJS.ProcessEnv): Node
   return { ...env, PATH: [...new Set(directories)].join(path.delimiter) };
 };
 
+/** A CLI may be denied the folder of the user, which would also deny a temporary folder inside it. */
+export const temporaryRoot = (temporary: string, home: string): string =>
+  `${temporary}/`.startsWith(`${home}/`) ? '/tmp' : temporary;
+
 /** The folder is removed afterwards. A folder that cannot be removed must not cost the user the answer. */
 export const withTempDir = async <T>(prefix: string, work: (directory: string) => Promise<T>): Promise<T> => {
   // The real path, because permission rules of a CLI do not match a path through a symbolic link.
-  const directory = await realpath(await mkdtemp(path.join(tmpdir(), prefix)));
+  const directory = await realpath(await mkdtemp(path.join(temporaryRoot(tmpdir(), homedir()), prefix)));
   try {
     return await work(directory);
   } finally {
@@ -78,7 +82,10 @@ const follow = (
 ): Promise<ProcessReport> => new Promise((resolve) => {
   let stderr = '';
   let isComplete = false;
+  let isSettled = false;
   const settle = (end: ProcessEnd): void => {
+    if (isSettled) return; // `close` also follows after a timeout or a cancellation.
+    isSettled = true;
     clearTimeout(idleTimer);
     clearTimeout(totalTimer);
     signal?.removeEventListener('abort', onAbort);

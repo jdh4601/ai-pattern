@@ -46,7 +46,8 @@ const OTHER_ACCOUNT = /^(?:GEMINI|GOOGLE|AGY|ANTIGRAVITY|VERTEX|OPENAI|CODEX|ANT
 /** Tools that reach outside the answer. Unlike Codex, `agy` has no switch that removes its tools. */
 const DENIED_TOOLS: readonly string[] = ['command(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)', 'mcp(*)'];
 const PRIVATE_FOLDERS: readonly string[] = [
-  '/Users', '/Volumes', '/Library', '/Applications', '/opt', '/usr', '/etc', '/private/etc', '/tmp', '/private/tmp', '/private/var/root',
+  '/Users', '/Volumes', '/Library', '/Applications', '/opt', '/usr', '/etc', '/private/etc', '/tmp', '/private/tmp', '/System',
+  '/private/var/root', '/private/var/tmp', '/private/var/db', '/private/var/log',
 ];
 
 /** A denied folder also covers what is allowed inside it, so the parents of `imageDirectory` are left out. */
@@ -57,7 +58,7 @@ export const deniedFolders = (imageDirectory: string, home: string): readonly st
  * Text in an attachment may tell the agent to read local files and pass them on.
  * Images are given as files, so only then may it read, and only outside the folders of the user.
  */
-const toSettings = (imageDirectory: string | null): object => ({
+const toSettings = (imageDirectory: string | null, home: string): object => ({
   allowNonWorkspaceAccess: false,
   permissions: {
     allow: imageDirectory === null ? [] : [`read_file(${imageDirectory})`],
@@ -66,7 +67,7 @@ const toSettings = (imageDirectory: string | null): object => ({
       ...DENIED_TOOLS,
       ...(imageDirectory === null
         ? ['read_file(*)']
-        : deniedFolders(imageDirectory, homedir()).map((folder) => `read_file(${folder})`)),
+        : deniedFolders(imageDirectory, home).map((folder) => `read_file(${folder})`)),
     ],
   },
 });
@@ -117,9 +118,9 @@ const ask = async (
   const { workingDirectory, env, readPdf = extractPdf, model = AGY_FALLBACK_MODEL, ...limits } = options;
   const payload = await preparePayload(request, tempDir, readPdf, signal, true);
   if (!payload.ok) return payload;
-  const imageDirectory = payload.value.images.length > 0 ? tempDir : null;
+  const imageDirectory = payload.value.images.length > 0 ? payload.value.imageDirectory : null;
   const settingsPath = path.join(tempDir, 'settings.json');
-  await writeFile(settingsPath, JSON.stringify(toSettings(imageDirectory)));
+  await writeFile(settingsPath, JSON.stringify(toSettings(imageDirectory, env.HOME || homedir())));
 
   let result: AgyResult | null = null as AgyResult | null;
   const { end, stderr } = await runProcess({

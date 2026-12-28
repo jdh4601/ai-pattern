@@ -1,17 +1,28 @@
 import type { AttachmentEvidence } from '../shared/ai';
 import { isSupported, quantitiesIn } from './quantities';
-import type { Quantity } from './quantities';
+import type { KnownQuantity, Quantity } from './quantities';
 import { keepSentences } from './reason';
 
-/** NFKC turns full-width digits, points, commas and units into the usual ones. */
-const normalized = (text: string): string => text.normalize('NFKC');
+/** NFKC turns full-width digits, points, commas and units into the usual ones, and ½ into 1⁄2. */
+const normalized = (text: string): string =>
+  text.replace(/(?<=\d)[¼½¾⅛⅜⅝⅞]/g, ' $&').normalize('NFKC').replaceAll('⁄', '/');
 
-export type KnownNumbers = readonly Quantity[];
+export type KnownNumbers = readonly KnownQuantity[];
 
-/** Commas may separate thousands or the columns of a CSV, so the source is read both ways. */
-export const readKnownNumbers = (source: string): KnownNumbers => {
+/** A thousands separator, which a unit right after the number proves, or any other comma. */
+const COMMA = /(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?=\s*(?:mm|cm|in|밀리|센티|센치|인치))|,/gi;
+
+/**
+ * Commas may separate thousands or the columns of a CSV, so the source is read both ways.
+ * `names` holds texts such as the size, whose numbers are not lengths.
+ */
+export const readKnownNumbers = (source: string, names = ''): KnownNumbers => {
   const text = normalized(source);
-  return [...quantitiesIn(text), ...quantitiesIn(text.replaceAll(',', ' '))];
+  return [
+    ...quantitiesIn(text),
+    ...quantitiesIn(text.replace(COMMA, (match) => (match === ',' ? ' ' : match))),
+    ...quantitiesIn(normalized(names)).map((quantity) => ({ ...quantity, isName: true })),
+  ];
 };
 
 const unsupportedIn = (text: string, known: KnownNumbers): readonly Quantity[] =>
@@ -28,7 +39,9 @@ export const withoutUnsupportedNumbers = (text: string, known: KnownNumbers): st
   const kept = hideUnsupportedNumbers(text, known);
   if (kept !== '') return kept;
   const whole = normalized(text);
-  return unsupportedIn(text, known).reduceRight(
+  const found = unsupportedIn(text, known);
+  // The parts of a date share one position.
+  return found.filter(({ start }, i) => start !== found[i - 1]?.start).reduceRight(
     (rest, { start, end }) => `${rest.slice(0, start)}${UNCHECKED}${rest.slice(end)}`, whole,
   );
 };

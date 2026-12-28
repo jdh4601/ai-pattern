@@ -16,7 +16,7 @@ const COMMON_RULES = `${loadPatternRules()}
 - 앱이 전달한 현재 DXF 치수(mm/cm), 선택한 선 길이, 사용자 질문과 첨부 자료에 실제로 적힌 수치는 정확히 인용할 수 있다.
 - 아직 계산되지 않은 수정 후 예상 치수(예: "수정하면 목둘레가 OOcm가 됩니다")는 절대 지어내지 않는다. 수정 전·후 표는 앱의 기하 엔진이 직접 계산한다.
 - 직접 더하거나 빼서 만든 치수와 비율(%)은 쓰지 않는다. 단위만 바꾼 값(mm·cm·inch)은 쓸 수 있다.
-- note에는 자료에 실제로 적혀 있거나 보이는 숫자만 단위를 바꾸지 않고 적힌 그대로 인용한다.
+- evidence의 note에는 자료에 실제로 적혀 있거나 보이는 숫자만 단위를 바꾸지 않고 적힌 그대로 인용한다. 다른 문장에서는 요청한 단위와 mm를 함께 쓸 수 있다.
 - 자료에서 확인하지 못한 내용은 확인한 것처럼 쓰지 않는다.`;
 
 export const ANALYSIS_SYSTEM = `${COMMON_RULES}
@@ -32,7 +32,7 @@ export const SOLUTION_SYSTEM = `${COMMON_RULES}
 할 일: 사용자가 선택한 진단 항목에 대해, 현재 자동 수정 엔진이 지원하는 작업 중 이 패턴과 질문 조건에 실제로 적합하고 정합성에 맞는 해결안만 0~3개 추천 순서대로 제안한다.
 - raise-front-neck: 앞중심 목점을 mm만큼 올린다(0 < mm < frontNeckDepth). 앞목둘레와 카라 길이가 함께 줄고, 목둘레-카라 차이·목너비·어깨선·암홀은 유지된다.
 - narrow-neck: 앞뒤 옆목점을 각각 mm만큼 안쪽으로 옮긴다(0 < mm < min(frontNeckWidth, backNeckWidth)). 목둘레가 줄고, 카라 길이·어깨 끝점·암홀은 유지된다. 주의: 카라가 목둘레보다 이미 긴 패턴(차이 음수)에서는 남는 분량이 더 커지므로 차이를 줄인다고 말하거나 우선 권하지 않는다.
-- match-collar: 카라 양 끝을 늘리거나 줄여 목둘레에 맞춘다. 몸판과 카라 폭은 유지된다. 조정량은 앱이 계산한다.
+- match-collar: 카라 길이를 늘리거나 줄여 목둘레에 맞춘다. 좌우가 모두 펼쳐진 카라는 양 끝이, 반쪽만 그린 골선 카라는 열린 끝만 움직인다. 몸판과 카라 폭은 유지된다. 조정량은 앱이 계산한다.
 
 제안 원칙
 - 추천 순서는 배열 순서와 같아야 한다. summary와 reason에서 다른 순서를 말하지 않는다.
@@ -56,13 +56,15 @@ const MEASUREMENT_LABELS: Readonly<Record<keyof Measurements, string>> = {
 };
 
 const formatMm = (mm: number): string => `${mm.toFixed(1).replace(/^-(0\.0)$/, '$1')}mm`;
+const formatBoth = (mm: number): string => `${formatMm(mm)} (${formatCm(mm)}cm)`;
 
 export const describeMeasurements = (measurements: Measurements): Record<string, string> => ({
   ...Object.fromEntries(
     (Object.keys(MEASUREMENT_LABELS) as (keyof Measurements)[])
-      .map((key) => [MEASUREMENT_LABELS[key], `${formatMm(measurements[key])} (${formatCm(measurements[key])}cm)`]),
+      .map((key) => [MEASUREMENT_LABELS[key], formatBoth(measurements[key])]),
   ),
   '목둘레에서 카라 길이를 뺀 차이': `${formatMm(measurements.neckTotal - measurements.collarLength)} (${formatNeckCollarDifference(measurements)}cm)`,
+  '카라 길이 맞춤에서 카라 한쪽 끝이 움직이는 양': formatBoth(Math.abs(measurements.neckTotal - measurements.collarLength) / 2),
 });
 
 const ADJUSTMENT_LABELS: Readonly<Record<Adjustment['kind'], string>> = {
@@ -83,18 +85,15 @@ const describeTurn = (turn: ConversationTurn): Record<string, string> => ({
   ...(turn.appliedAdjustment ? { '적용한 조정': describeAdjustment(turn.appliedAdjustment) } : {}),
 });
 
-/** Half of the difference is what `match-collar` changes at each end of the collar. */
-const derivedAmounts = ({ neckTotal, collarLength }: Measurements): string => formatMm(Math.abs(neckTotal - collarLength) / 2);
+/** Numbers in these texts name something. They are not lengths. */
+export const namesOf = ({ styleName, size, pieceNames, selection }: PatternContext): string =>
+  [styleName, size, ...pieceNames, ...selection.map(({ label }) => label)].join('\n');
 
 /** Every number that the app measured or the user wrote, for checking the reply. Attachments are added later. */
 export const knownNumbersSource = (context: PatternContext): string => [
   context.question,
-  context.styleName,
-  context.size,
-  ...context.pieceNames,
-  ...context.selection.flatMap(({ label, mm }) => [label, formatMm(mm)]),
+  ...context.selection.map(({ mm }) => formatMm(mm)),
   ...Object.values(describeMeasurements(context.measurements)),
-  derivedAmounts(context.measurements),
   ...(context.history ?? []).flatMap((turn) => Object.values(describeTurn(turn))),
 ].join('\n');
 
