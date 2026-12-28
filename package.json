@@ -1,0 +1,32 @@
+{
+  "name": "ai-pattern",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jdh4601/ai-pattern.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/jdh4601/ai-pattern/issues"
+  },
+  "homepage": "https://github.com/jdh4601/ai-pattern#readme",
+  "devDependencies": {
+    "@swc/core": "^1.16.32",
+    "@swc/jest": "^0.2.39",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.12",
+    "jest": "^30.5.2",
+    "typescript": "~5.9"
+  }
+}
