@@ -2,6 +2,10 @@ import { useState } from 'react';
 
 import { PatternCanvas, SolutionDrawing, StatusBar, Toolbar } from '../canvas';
 import { patternEngine } from '../core';
+import { VersionHistoryPanel } from '../history/VersionHistoryPanel';
+import { ORIGINAL_VERSION } from '../shared/version-history';
+import { isPending } from './state';
+import { historyRows } from './versions';
 import { Panel } from '../panel';
 import type { DesktopApi } from '../shared/desktop';
 import type { PatternSession, SnapMode } from '../shared/pattern';
@@ -41,19 +45,26 @@ export function App({ desktop }: { desktop: DesktopApi }) {
             tool={tool}
             onToolChange={setTool}
           />
-          <div className={styles.canvas}>
-            <PatternCanvas
-              key={document?.id ?? 'empty'}
-              session={session}
-              engine={patternEngine}
-              tool={tool}
-              snapMode={snapMode}
-              selection={selection}
-              preview={shownCard?.preview ?? null}
-              fitRequest={workspace.fitRequest}
-              onSelect={workspace.selectOnDrawing}
-              onSnapModeChange={setSnapMode}
-            />
+          <div className={styles.stage}>
+            <VersionHistoryPanel open={workspace.isVersionHistoryOpen} hasDocument={!!document}
+              currentId={state.versionHistory?.currentId ?? ORIGINAL_VERSION} entries={historyRows(state.versionHistory)}
+              disabledReason={isPending(step) ? 'AI 답변을 기다리는 동안 수정 이력을 이동할 수 없습니다.' :
+                workspace.loadingVersionId ? '수정 이력을 다시 만드는 중입니다.' : null}
+              onToggle={workspace.toggleVersionHistory} onSelect={(id) => void workspace.goVersion(id)} />
+            <div className={styles.canvas}>
+              <PatternCanvas
+                key={document?.id ?? 'empty'}
+                session={session}
+                engine={patternEngine}
+                tool={tool}
+                snapMode={snapMode}
+                selection={selection}
+                preview={shownCard?.preview ?? null}
+                fitRequest={workspace.fitRequest}
+                onSelect={workspace.selectOnDrawing}
+                onSnapModeChange={setSnapMode}
+              />
+            </div>
           </div>
           <StatusBar tool={tool} message={statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode} />
         </section>

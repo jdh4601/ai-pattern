@@ -1,5 +1,6 @@
 import type { AiError, AttachmentInfo, PatternContext, SolutionAdvice, SolutionRequest, SymptomAnalysis } from './ai';
 import type { Result } from './result';
+import type { VersionRecord, VersionScope } from './version-history';
 
 export interface FileError {
   code: 'cancelled' | 'unreadable' | 'unsupported' | 'would-overwrite-original' | 'write-failed';
@@ -14,7 +15,7 @@ export interface ConversationSummary { id: string; title: string; updatedAt: str
 /** `state` is JSON owned by src/app. */
 export interface ConversationRecord extends ConversationSummary { state: unknown }
 
-export type MenuCommand = 'open' | 'export' | 'undo' | 'redo' | 'new-conversation' | 'settings' | 'toggle-panel' | 'fit-view';
+export type MenuCommand = 'open' | 'export' | 'undo' | 'redo' | 'new-conversation' | 'settings' | 'toggle-panel' | 'toggle-version-history' | 'fit-view';
 
 /** Exposed by the preload script as `window.desktop`. The API key never reaches the renderer. */
 export interface DesktopApi {
@@ -32,5 +33,7 @@ export interface DesktopApi {
   listConversations(): Promise<readonly ConversationSummary[]>;
   loadConversation(id: string): Promise<ConversationRecord | null>;
   saveConversation(record: ConversationRecord): Promise<void>;
+  loadVersionHistory(documentId: string, scope: VersionScope): Promise<readonly VersionRecord[]>;
+  appendVersion(documentId: string, scope: VersionScope, record: VersionRecord): Promise<void>;
   onMenuCommand(listener: (command: MenuCommand) => void): () => void;
 }

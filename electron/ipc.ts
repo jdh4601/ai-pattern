@@ -35,6 +35,8 @@ const ON_FAILURE: { readonly [N in Name]: () => Reply<N> } = {
   loadConversation: () => null,
   // The window shows its own notice when saving is rejected.
   saveConversation: () => { throw new Error('대화 기록을 저장하지 못했습니다.'); },
+  loadVersionHistory: () => [],
+  appendVersion: () => { throw new Error('수정 이력을 저장하지 못했습니다.'); },
 };
 
 const call = async <N extends Name>(name: N, handlers: DesktopHandlers, args: unknown[]): Promise<Reply<N>> => {

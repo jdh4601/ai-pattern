@@ -4,7 +4,7 @@ import { initialState, reduce, type AppAction, type AppState } from './state';
 
 const session = (source: string) => ({ source }) as PatternSession;
 const original = session('original');
-const preview = (source: string) => ({ before: original, after: session(source) }) as SolutionPreview;
+const preview = (source: string) => ({ before: original, after: session(source), adjustment: { kind: 'raise-front-neck', mm: 5 } }) as SolutionPreview;
 const cards = ['one', 'two', 'three'].map((name) => ({
   preview: preview(name),
   title: `${name} 제목`,
@@ -22,6 +22,9 @@ const analysis: SymptomAnalysis = {
 };
 const area = { x: 0, y: 0, width: 1, height: 1 };
 const edges = [{ pieceId: 'front', edgeId: 'neck' }];
+
+let nextVersion = 0;
+const applyAction = () => ({ type: 'apply' as const, versionId: `test-${++nextVersion}`, createdAt: '2026-12-28T00:00:00Z' });
 
 const run = (actions: readonly AppAction[], from: AppState = initialState): AppState => actions.reduce(reduce, from);
 const opened: AppAction = { type: 'opened', documentId: 'd1', fileName: 'polo.dxf', session: original };
@@ -104,7 +107,7 @@ test('the applied amount is kept with the turn for follow-up questions, and undo
   const applied = run([
     { type: 'propose', requestId: 'r2', symptomId: 'neck-tension' },
     { type: 'proposed', requestId: 'r2', summary: '', cards: [card], evidence: [] },
-    { type: 'apply' },
+    applyAction(),
   ], symptoms);
   expect(applied.turns).toMatchObject([{ appliedTitle: 'one 제목', appliedAdjustment: adjustment }]);
   expect(reduce(applied, { type: 'undo' }).turns[0]).not.toHaveProperty('appliedAdjustment');
@@ -121,7 +124,7 @@ describe('solutions', () => {
   });
 
   test('applying replaces the pattern, and undo returns to the same solution', () => {
-    const applied = run([{ type: 'solution-index', index: 1 }, { type: 'apply' }], solutions);
+    const applied = run([{ type: 'solution-index', index: 1 }, applyAction()], solutions);
     expect(applied.step.name).toBe('applied');
     expect(applied.document?.session.source).toBe('two');
     const undone = reduce(applied, { type: 'undo' });
@@ -130,21 +133,21 @@ describe('solutions', () => {
     expect(reduce(undone, { type: 'redo' })).toMatchObject({ document: { session: { source: 'two' } }, step: { name: 'applied' } });
   });
 
-  test('applying another solution after undo drops the redo history', () => {
-    const undone = run([{ type: 'apply' }, { type: 'undo' }], solutions);
-    const other = run([{ type: 'solution-index', index: 2 }, { type: 'apply' }], undone);
+  test('applying another solution after undo keeps the earlier branch without redoing it from the new child', () => {
+    const undone = run([applyAction(), { type: 'undo' }], solutions);
+    const other = run([{ type: 'solution-index', index: 2 }, applyAction()], undone);
     expect(reduce(other, { type: 'redo' })).toBe(other);
   });
 
   test('undo does nothing while a request is running', () => {
-    const applied = reduce(solutions, { type: 'apply' });
+    const applied = reduce(solutions, applyAction());
     const pending = run([{ type: 'draft-text', text: '더 줄여 주세요' }, sent], applied);
     expect(reduce(pending, { type: 'undo' })).toBe(pending);
   });
 });
 
 test('a new conversation keeps the pattern and its undo history', () => {
-  const next = run([{ type: 'apply' }, { type: 'new-conversation' }], solutions);
+  const next = run([applyAction(), { type: 'new-conversation' }], solutions);
   expect(next.step.name).toBe('compose');
   expect(next.document?.session.source).toBe('one');
   expect(reduce(next, { type: 'undo' }).document?.session).toBe(original);
@@ -165,7 +168,7 @@ test('opening the first file preserves any draft text and attachments already en
 
 test('opening another file starts over', () => {
   const next = reduce(solutions, { ...opened, documentId: 'd2' });
-  expect(next).toMatchObject({ document: { id: 'd2' }, step: { name: 'compose' }, past: [], future: [] });
+  expect(next).toMatchObject({ document: { id: 'd2' }, step: { name: 'compose' }, versionHistory: { currentId: 'original', entries: [] } });
 });
 
 describe('undo/redo and multi-turn invariants', () => {
@@ -201,7 +204,7 @@ describe('undo/redo and multi-turn invariants', () => {
       cur = chainSolutions(cur, `s${i}`, i);
       cur = reduce(cur, { type: 'solution-index', index: i % 2 });
       snapshots.push(cur);
-      cur = reduce(cur, { type: 'apply' });
+      cur = reduce(cur, applyAction());
     }
     const finalState = cur;
 
@@ -214,8 +217,8 @@ describe('undo/redo and multi-turn invariants', () => {
       expect(cur.turns).toEqual(snapshots[i]!.turns);
     }
     expect(cur.document?.session).toBe(original);
-    expect(cur.past).toHaveLength(0);
-    expect(cur.future).toHaveLength(k);
+    expect(cur.versionHistory?.currentId).toBe('original');
+    expect(cur.versionHistory?.entries).toHaveLength(k);
     // Extra undo is a no-op
     expect(reduce(cur, { type: 'undo' })).toBe(cur);
 
@@ -227,8 +230,8 @@ describe('undo/redo and multi-turn invariants', () => {
     expect(cur.step).toEqual(finalState.step);
     expect(cur.title).toBe(finalState.title);
     expect(cur.turns).toEqual(finalState.turns);
-    expect(cur.future).toHaveLength(0);
-    expect(cur.past).toHaveLength(k);
+    expect(cur.versionHistory?.currentId).toBe(finalState.versionHistory?.currentId);
+    expect(cur.versionHistory?.entries).toHaveLength(k);
     // Extra redo is a no-op
     expect(reduce(cur, { type: 'redo' })).toBe(cur);
   });
@@ -250,7 +253,7 @@ describe('undo/redo and multi-turn invariants', () => {
     expect(reduce(emptyDoc, { type: 'propose', requestId: 'x', symptomId: 'neck-tension' })).toBe(emptyDoc);
     expect(reduce(emptyDoc, { type: 'solution-index', index: 1 })).toBe(emptyDoc);
     expect(reduce(emptyDoc, { type: 'back' })).toBe(emptyDoc);
-    expect(reduce(emptyDoc, { type: 'apply' })).toBe(emptyDoc);
+    expect(reduce(emptyDoc, applyAction())).toBe(emptyDoc);
 
     // Zero-card solutions step clamps index to 0 and ignores apply
     const zeroCards = run([
@@ -258,7 +261,7 @@ describe('undo/redo and multi-turn invariants', () => {
       { type: 'proposed', requestId: 'z1', summary: '불가', cards: [], evidence: [] },
     ], symptoms);
     expect(reduce(zeroCards, { type: 'solution-index', index: 5 }).step).toMatchObject({ index: 0 });
-    expect(reduce(zeroCards, { type: 'apply' })).toBe(zeroCards);
+    expect(reduce(zeroCards, applyAction())).toBe(zeroCards);
     expect(reduce(zeroCards, { type: 'back' }).step.name).toBe('symptoms');
 
     // Pending step blocks new-conversation and restored
@@ -290,7 +293,7 @@ describe('undo/redo and multi-turn invariants', () => {
 
     // Apply ignores a card whose preview.before no longer matches the current document session
     const reidentified = reduce(solutions, { type: 'reidentified', session: session('replaced') });
-    expect(reduce(reidentified, { type: 'apply' })).toBe(reidentified);
+    expect(reduce(reidentified, applyAction())).toBe(reidentified);
   });
 });
 
@@ -298,7 +301,7 @@ describe('the earlier conversation', () => {
   const ask = (text: string, requestId: string): readonly AppAction[] => [
     { type: 'draft-text', text }, { type: 'send', requestId, conversationId: 'c1', selectionLabels: [] },
   ];
-  const second = run([...ask('다시 질문', 'r3'), { type: 'analyzed', requestId: 'r3', analysis }], reduce(solutions, { type: 'apply' }));
+  const second = run([...ask('다시 질문', 'r3'), { type: 'analyzed', requestId: 'r3', analysis }], reduce(solutions, applyAction()));
 
   test('an answered step stays readable after the next answer', () => {
     expect(symptoms.log).toEqual([]);
@@ -343,5 +346,62 @@ describe('answering a question of the AI', () => {
     expect(failed.step.name).toBe('symptoms');
     expect(failed.draft.text).toBe('깊이를 줄입니다');
     expect(failed.selection.edges).toEqual(edges);
+  });
+});
+
+describe('version history', () => {
+  const chosen = (state: AppState, title: string, mm: number): AppState => {
+    const before = state.document!.session;
+    return run([
+      { type: 'draft-text', text: title }, { type: 'send', requestId: title, conversationId: 'c1', selectionLabels: [] },
+      { type: 'analyzed', requestId: title, analysis }, { type: 'propose', requestId: title, symptomId: 'neck-tension' },
+      { type: 'proposed', requestId: title, summary: '', evidence: [], cards: [{ ...cards[0]!, title,
+        preview: { before, after: session(title), adjustment: { kind: 'raise-front-neck', mm } } as SolutionPreview }] },
+    ], state);
+  };
+  const first = () => reduce(chosen(run([opened]), '첫 수정', 5), { type: 'apply', versionId: 'v1', createdAt: '2026-12-28T00:00:00Z' });
+  const second = () => reduce(chosen(first(), '둘째 수정', 7), { type: 'apply', versionId: 'v2', createdAt: '2026-12-28T00:01:00Z' });
+
+  test('clicking an older version keeps every version, conversation and draft, and clears stale solutions', () => {
+    const before = chosen(second(), '아직 적용하지 않은 수정', 9);
+    const selected = reduce({ ...before, selection: { area, edges } }, { type: 'go-version', id: 'v1' });
+    expect(selected.document?.session.source).toBe('첫 수정');
+    expect(selected.versionHistory?.entries.map(v => v.record.id)).toEqual(['v1', 'v2']);
+    expect(selected.versionHistory?.currentId).toBe('v1');
+    expect(selected.step.name).toBe('compose');
+    expect(selected.log.at(-1)?.name).toBe('solutions');
+    expect(selected.selection).toEqual({ area: null, edges: [] });
+    expect(selected.title).toBe(before.title);
+    expect(selected.turns[0]?.appliedAdjustment).toEqual({ kind: 'raise-front-neck', mm: 5 });
+    expect(selected.turns[1]).not.toHaveProperty('appliedAdjustment');
+    const latest = reduce(selected, { type: 'go-version', id: 'v2' });
+    expect(latest.turns[1]?.appliedAdjustment).toEqual({ kind: 'raise-front-neck', mm: 7 });
+  });
+
+  test('new edits branch from the chosen version, preserve the former branch, and undo/redo follows the child left behind', () => {
+    const earlier = reduce(second(), { type: 'go-version', id: 'v1' });
+    const branched = reduce(chosen(earlier, '갈래 수정', 8), { type: 'apply', versionId: 'v3', createdAt: '2026-12-28T00:02:00Z' });
+    expect(branched.versionHistory?.entries.map(v => [v.record.id, v.record.parentId])).toEqual([['v1', 'original'], ['v2', 'v1'], ['v3', 'v1']]);
+    const undo = reduce(branched, { type: 'undo' });
+    expect(undo.document?.session.source).toBe('첫 수정');
+    expect(reduce(undo, { type: 'redo' }).document?.session.source).toBe('갈래 수정');
+    const other = reduce(undo, { type: 'go-version', id: 'v2' });
+    expect(other.document?.session.source).toBe('둘째 수정');
+    expect(reduce(reduce(other, { type: 'undo' }), { type: 'redo' }).document?.session.source).toBe('둘째 수정');
+  });
+
+  test('reidentifying another size clears the old version list and ignores its delayed load', () => {
+    const state = second();
+    const oldRoot = state.versionHistory!.root;
+    const root = { ...original, pattern: { ...original.pattern, size: 'L', units: 'mm' } } as PatternSession;
+    const changed = reduce(state, { type: 'reidentified', session: root });
+    expect(changed.versionHistory?.entries).toEqual([]);
+    expect(changed.versionHistory?.currentId).toBe('original');
+    expect(reduce(changed, { type: 'versions-loaded', root: oldRoot, records: state.versionHistory!.entries.map(e => e.record) })).toBe(changed);
+  });
+
+  test('version navigation is ignored while awaiting AI', () => {
+    const pending = run([{ type: 'draft-text', text: '질문' }, sent], second());
+    expect(reduce(pending, { type: 'go-version', id: 'original' })).toBe(pending);
   });
 });

@@ -2,12 +2,13 @@ import { ApiKeyDialog, ExportDialog, ExportDoneDialog, PieceDialog } from '../pa
 import { OpenOptionsDialog } from './OpenOptionsDialog';
 import { lineLabel } from './lines';
 import type { useWorkspace } from './useWorkspace';
+import { ancestry } from './versions';
 
 /** The version text of the standard, and not a style or piece that is merely named after it. */
 const ASTM_HEADER = /\bASTM\/D\d+/i;
 
 export function Dialogs({ workspace }: { workspace: ReturnType<typeof useWorkspace> }) {
-  const { dialog, closeDialog, state: { document, past } } = workspace;
+  const { dialog, closeDialog, state: { document, versionHistory } } = workspace;
   if (!dialog) return null;
   if (dialog.name === 'settings') {
     return (
@@ -31,7 +32,7 @@ export function Dialogs({ workspace }: { workspace: ReturnType<typeof useWorkspa
   if (dialog.name === 'exported') {
     return <ExportDoneDialog fileName={dialog.fileName} originalFileName={dialog.originalFileName} onClose={closeDialog} />;
   }
-  const warnings = [...new Set(past.flatMap(({ step }) => (step.name === 'solutions' ? step.cards[step.index]?.preview.warnings ?? [] : [])))];
+  const warnings = [...new Set(versionHistory ? ancestry(versionHistory).flatMap(entry => entry.warnings ?? []) : [])];
   return (
     <ExportDialog fileName={dialog.fileName} format={ASTM_HEADER.test(document.session.source) ? 'ASTM' : '원본과 같은 DXF'} pieceCount={pattern.pieces.length} size={pattern.size}
       otherSizeCount={pattern.sizes.filter((size) => size !== pattern.size).length} warnings={warnings}

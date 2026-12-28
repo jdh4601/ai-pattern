@@ -4,6 +4,7 @@ import type { PatternContext, SolutionRequest, SymptomAnalysis } from '../src/sh
 import type { DesktopApi } from '../src/shared/desktop';
 import type { Adjustment, Measurements } from '../src/shared/pattern';
 import { conversationId, conversationRecord } from './conversations';
+import { makeVersionRecordSchema, versionScope } from './version-history';
 
 export type DesktopHandlers = Omit<DesktopApi, 'onMenuCommand'>;
 
@@ -27,6 +28,8 @@ const adjustment = z.discriminatedUnion('kind', [
     pieces: z.array(z.object({ pieceName: z.string().max(1000), copies: z.number().int().min(1).max(100) })).min(1).max(100),
   }),
 ]) satisfies z.ZodType<Adjustment>;
+
+export const versionRecord = makeVersionRecordSchema(adjustment);
 
 const turn = z.object({
   question: z.string().max(100_000),
@@ -89,4 +92,6 @@ export const ARGUMENTS: { readonly [Name in keyof DesktopHandlers]: z.ZodType<Pa
   listConversations: nothing,
   loadConversation: z.tuple([conversationId]),
   saveConversation: z.tuple([conversationRecord]),
+  loadVersionHistory: z.tuple([id, versionScope]),
+  appendVersion: z.tuple([id, versionScope, versionRecord]),
 };

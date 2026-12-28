@@ -74,9 +74,9 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
   };
 
   const assignRoles = (roles: ChosenRoles) => {
-    const { document } = screen.latestState();
+    const { document, versionHistory } = screen.latestState();
     if (!document) return;
-    const opened = engine.open(document.session.source, withRoles(document.session, roles));
+    const opened = engine.open(versionHistory?.root.source ?? document.session.source, withRoles(document.session, roles));
     if (!opened.ok) { screen.showNotice(opened.error.message); return; }
     screen.dispatch({ type: 'reidentified', session: opened.value });
     checkMeasurements(engine, screen, opened.value);

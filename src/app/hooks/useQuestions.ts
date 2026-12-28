@@ -6,6 +6,7 @@ import { describeSelection, toPatternContext } from '../selection';
 import { toSolutionCards } from '../solutions';
 import { isPending, type AskedQuestion } from '../state';
 import type { Screen } from './useScreen';
+import { contextTurns } from '../versions';
 
 const CONNECTION_FAILED: AiError = { code: 'connection-failed', message: '연결 실패. 잠시 후 다시 보내 주세요.' };
 const noSolution = (refusal: string): AiError =>
@@ -39,7 +40,7 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
   };
 
   const send = async () => {
-    const { document, draft, step, selection: { edges }, turns } = latestState();
+    const { document, draft, step, selection: { edges }, turns, versionHistory } = latestState();
     if (!draft.text.trim() || isPending(step)) return;
     if (!document) { showNotice('먼저 DXF 패턴을 열어 주세요.'); return; }
     const { session } = document;
@@ -48,7 +49,7 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
     showNotice(null);
     dispatch({ type: 'send', requestId, conversationId: crypto.randomUUID(), selectionLabels: labels });
     const question = { text: draft.text.trim(), attachments: draft.attachments, selectionLabels: labels };
-    const context = toPatternContext(engine, session, question, edges, turns);
+    const context = toPatternContext(engine, session, question, edges, contextTurns(turns, versionHistory));
     await analyze(requestId, context);
   };
 
@@ -59,21 +60,21 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
   };
 
   const answerSymptom = async (symptomId: SymptomId, answer: string) => {
-    const { document, step, turns } = latestState();
+    const { document, step, turns, versionHistory } = latestState();
     if (!document || step.name !== 'symptoms') return;
     const clarification = step.analysis.symptoms.find(({ id }) => id === symptomId)?.clarification;
     if (!clarification || hasLostFiles(step.question)) return;
     // The next request only sees the summaries of earlier turns, so the answer carries its question.
     const text = `${clarification.question}\n→ ${answer}`;
     const requestId = crypto.randomUUID();
-    const context = toPatternContext(engine, document.session, { ...step.question, text }, step.question.edges, turns);
+    const context = toPatternContext(engine, document.session, { ...step.question, text }, step.question.edges, contextTurns(turns, versionHistory));
     showNotice(null);
     dispatch({ type: 'answer', requestId, text });
     await analyze(requestId, context);
   };
 
   const chooseSymptom = async (symptomId: SymptomId) => {
-    const { document, step, turns } = latestState();
+    const { document, step, turns, versionHistory } = latestState();
     if (!document || step.name !== 'symptoms') return;
     const { question, analysis } = step;
     const symptom = analysis.symptoms.find(({ id }) => id === symptomId);
@@ -81,7 +82,7 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
     const { session } = document;
     const requestId = crypto.randomUUID();
     // The last turn is the question itself.
-    const context = toPatternContext(engine, session, question, question.edges, turns.slice(0, -1));
+    const context = toPatternContext(engine, session, question, question.edges, contextTurns(turns.slice(0, -1), versionHistory));
     showNotice(null);
     dispatch({ type: 'propose', requestId, symptomId });
     const result = await callAi(() => desktop.propose(requestId, { ...context, symptomId, analysis }));

@@ -10,7 +10,7 @@ import { useWorkspace } from './useWorkspace';
 
 const m = { neckTotal: 461.5 } as Measurements;
 const session = (source: string) => ({
-  source, options: {}, measurements: ok(m), pattern: { styleName: source, size: '50', sizes: ['50'], pieces: [
+  source, options: {}, measurements: ok(m), pattern: { styleName: source, size: '50', units: 'mm', sizes: ['50'], pieces: [
     { id: 'p', name: 'FR', edges: [{ id: 'neck', role: 'front-neck', points: [] }, { id: 'back', role: 'back-neck', points: [] }] },
   ], placements: [] },
 }) as unknown as PatternSession;
@@ -60,6 +60,8 @@ function setup() {
     listConversations: jest.fn(async () => [...records.values()]),
     loadConversation: jest.fn(async (id: string) => records.get(id) ?? null),
     saveConversation: jest.fn(async (r: ConversationRecord) => { records.set(r.id, JSON.parse(JSON.stringify(r)) as ConversationRecord); }),
+    loadVersionHistory: jest.fn(async () => []),
+    appendVersion: jest.fn(async () => undefined),
     onMenuCommand: (listener: typeof menu) => { menu = listener; return () => undefined; },
   };
   const refused = new Set<string>();

@@ -13,6 +13,7 @@
 | `src/core/` | DXF와 치수 계산. React, DOM, Node API 금지 | aip-core |
 | `src/canvas/` | 도면과 도구 | aip-canvas |
 | `src/panel/` | 대화 패널과 창 | aip-panel |
+| `src/history/` | 도면 왼쪽의 수정 이력 창과 표시 형식 | 통합 담당 |
 | `src/ai/`, `electron/` | AI 연결(Codex CLI · Gemini CLI · Claude API)과 메인 프로세스 | 통합 담당 (이전: aip-ai) |
 
 ## 규칙
@@ -48,6 +49,7 @@ API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol
 | 도면마다 AI가 제안할 수 있는 수정 | `src/app/abilities.ts`가 작은 조정을 시험해 되는 것만 알리고, `src/ai/prompt.ts`의 `possibleChanges`가 목록을 만든다. 수정 종류를 추가하면 `src/shared/pattern.ts`의 `Adjustment`, `contract.ts`, `electron/ipc-schemas.ts`, `src/app/snapshot.ts`도 함께 고친다 |
 | 암홀, 품, 소매통 수정 | `src/core/armhole*.ts`, `src/core/width*.ts` |
 | 기장 수정 | `src/core/hem.ts`. 다트와 노치를 피한 높이에서 도면을 늘리거나 줄인다. 식서가 세로인 조각만 지원한다 |
+| 수정 이력과 실행 취소·다시 실행 | `src/app/versions.ts`, `src/app/state.ts`, `src/app/hooks/useVersionHistory.ts`. 화면은 `src/history/VersionHistoryPanel.tsx`, 파일 저장은 `electron/version-history.ts` |
 | 저장된 대화의 형식 변경 | `src/app/snapshot.ts`. 버전을 올리고 이전 버전을 변환한다 |
 | 답변 방식 수정 | `src/ai/prompt.ts`의 `ANALYSIS_SYSTEM`. 답변은 자유로운 글로 쓰고, 카드는 누를 수 있는 항목(도면 수정, 되묻기)에만 쓴다. `advisor.ts`의 `withoutDeadEnds`가 나머지를 본문으로 옮긴다 |
 | 답변의 마크다운 표시(굵게, 목록, 표) | `src/panel/Markdown.tsx`. 링크, 이미지, HTML은 일부러 표시하지 않는다. 수치 검사에서 마크다운 구조를 지키는 코드는 `src/ai/reason.ts`의 `keepSentences` |
