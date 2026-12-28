@@ -41,7 +41,7 @@ export const withSearchPath = (executable: string, env: NodeJS.ProcessEnv): Node
 
 /** A CLI may be denied the folder of the user, which would also deny a temporary folder inside it. */
 export const temporaryRoot = (temporary: string, home: string): string =>
-  `${temporary}/`.startsWith(`${home}/`) ? '/tmp' : temporary;
+  `${temporary}/`.startsWith(`${home.replace(/\/+$/, '')}/`) ? '/tmp' : temporary;
 
 /** The folder is removed afterwards. A folder that cannot be removed must not cost the user the answer. */
 export const withTempDir = async <T>(prefix: string, work: (directory: string) => Promise<T>): Promise<T> => {

@@ -52,7 +52,7 @@ const PRIVATE_FOLDERS: readonly string[] = [
 
 /** A denied folder also covers what is allowed inside it, so the parents of `imageDirectory` are left out. */
 export const deniedFolders = (imageDirectory: string, home: string): readonly string[] =>
-  [...new Set([...PRIVATE_FOLDERS, home])].filter((folder) => !`${imageDirectory}/`.startsWith(`${folder}/`));
+  [...new Set([...PRIVATE_FOLDERS, home.replace(/\/+$/, '')])].filter((folder) => !`${imageDirectory}/`.startsWith(`${folder}/`));
 
 /**
  * Text in an attachment may tell the agent to read local files and pass them on.

@@ -412,6 +412,21 @@ describe('opening a saved conversation', () => {
     expect(t.api.saveConversation).toHaveBeenCalledTimes(1);
   });
 
+  test('saves it when undo returns to it from a later question', async () => {
+    const t = setup();
+    await t.openFile('A');
+    await t.solve('첫 질문');
+    const [id] = [...t.records][0]!;
+    act(() => t.now().newConversation());
+    await act(async () => { await t.now().openConversation(id); });
+    await act(async () => { t.now().apply(); });
+    await t.send('이어진 질문');
+    await t.command('undo');
+    expect(stepOf(t).name).toBe('solutions');
+    expect(t.records.get(id)?.title).toBe(t.now().state.title);
+    expect((t.records.get(id)?.state as { question: { text: string } }).question.text).toBe('첫 질문');
+  });
+
   test('does not report a failure on a screen that has moved on', async () => {
     const t = setup();
     await t.openFile('A');

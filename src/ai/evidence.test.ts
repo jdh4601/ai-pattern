@@ -33,6 +33,10 @@ describe('hideUnsupportedNumbers', () => {
     ['a number in a source without any', '3mm입니다.', '메모'],
     ['a length read as a percentage', '카라를 455% 늘립니다.', '455mm'],
     ['a length read as a multiple', '앞목이 81배 깊습니다.', '81.0mm (8.1cm)'],
+    ['a length read as a multiple with an ending', '목둘레가 455배입니다.', '455mm'],
+    ['a length read as a multiple with a particle', '앞목이 81배보다 깊습니다.', '81.0mm'],
+    ['a range of multiples', '5~7배쯤입니다.', '5mm와 7mm'],
+    ['a plain number read as a percentage', '카라를 440% 늘립니다.', '462,440,81'],
     ['a percentage read as a length', '15mm 줄입니다.', '신축률 15%'],
     ['the end of a number with a thousands separator', '앞목을 234mm 올립니다.', '1,234mm'],
     ['the start of a number with a thousands separator', '1cm 줄입니다.', '1,234mm'],
@@ -70,7 +74,7 @@ describe('hideUnsupportedNumbers', () => {
     expect(hideUnsupportedNumbers(note, source)).toBe('');
   });
 
-  it.each(['원인은 2가지입니다.', '앞뒤 2곳을 확인하세요.', '3단계로 나눕니다.', '노치 4개를 맞춥니다.', '1. 카라를 확인합니다.', '첨부 2쪽을 보았습니다.', '1순위로 권합니다.', '1안과 2안을 비교하세요.', '원인은 1~2가지입니다.', '앞뒤 2~3곳을 확인하세요.', '1, 2안을 비교하세요.', '1차 가봉에서 확인하세요.', '앞중심은 90도를 유지합니다.', '4등분합니다.'])(
+  it.each(['원인은 2가지입니다.', '앞뒤 2곳을 확인하세요.', '3단계로 나눕니다.', '노치 4개를 맞춥니다.', '1. 카라를 확인합니다.', '첨부 2쪽을 보았습니다.', '1순위로 권합니다.', '1안과 2안을 비교하세요.', '원인은 1~2가지입니다.', '앞뒤 2~3곳을 확인하세요.', '1, 2안을 비교하세요.', '1차 가봉에서 확인하세요.', '앞중심은 90도를 유지합니다.', '앞중심은 90 도 직각입니다.', '4등분합니다.'])(
     'does not take a count for a measurement: %s', (note) => {
       expect(hideUnsupportedNumbers(note, '메모')).toBe(note);
     });

@@ -17,13 +17,13 @@ export interface Quantity {
 const NUMBER = /\d+(?:\.\d+){2,}|(?:\d+\s+)?\d+\/\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d*\.\d+|\d+/g;
 /** 밀리 is also the stem of a sewing verb, as in 밀리면. Particles such as 만 and 를 may follow the unit. */
 const UNIT = /^\s*(?:(mm|밀리미터|밀리(?!면|고|지|며|거|기|게|니|다|던))|(cm|센티미터|센티|센치)|(inch(?:es)?|in|인치))(?![a-z])/i;
-const RATIO = /^\s*(?:%|퍼센트|배(?![가-힣])|배(?=[로가만나를의는]))/;
+const RATIO = /^\s*(?:%|퍼센트|배(?!색|치|열|송|면|합|분|경))/;
 const MM_PER_UNIT = [1, 10, 25.4] as const;
 const COUNTER = /^\s*(?:개|순위|안(?!쪽)|가지|곳|군데|단계|번|쪽|페이지|장|줄|명|회|차례|차(?![이가])|항목|겹|종류|등분)/;
 /** The rest of "1~2가지" or "1, 2안" after its first number. */
 const COUNTED_LIST = /^(?:\s*[~∼〜–,-]\s*\d{1,2}){1,4}/;
 /** Right angles and bias angles are terms, not measurements. */
-const ANGLE = /^(?:45|90|180)(?:도|°)/;
+const ANGLE = /^(?:45|90|180)\s*(?:도|°)/;
 const LIST_MARKER = /^[.)](?:\s|$)/;
 /** What follows a number and decides its meaning is short. A long attachment must not be copied for each number. */
 const LOOKAHEAD = 48;
@@ -101,7 +101,7 @@ export const isSupported = (quantity: Quantity, known: readonly KnownQuantity[])
   if (Number(quantity.number) === 0) return true;
   const { number, mm, step, isRatio } = quantity;
   return known.some((source) => {
-    if (isRatio) return source.number === number && source.mm === null && !source.isName;
+    if (isRatio) return source.isRatio && source.number === number;
     if (mm === null) return source.number === number;
     if (source.mm === null) return source.number === number && !source.isRatio && !source.isName;
     const rounding = step <= COARSEST_STEP_MM ? step / 2 : 0;

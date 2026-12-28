@@ -45,7 +45,9 @@ export function useConversations(desktop: DesktopApi, engine: PatternEngine, scr
     const save = async () => {
       const snapshot = toSnapshot(state);
       const id = state.conversationId;
-      if (!snapshot || !id || state.step === restoredStep.current) return;
+      if (state.step === restoredStep.current) return;
+      restoredStep.current = null; // Undo may return to this step after something else was saved.
+      if (!snapshot || !id) return;
       try {
         await desktop.saveConversation({ id, title: state.title, updatedAt: new Date().toISOString(), state: snapshot });
       } catch (error) {

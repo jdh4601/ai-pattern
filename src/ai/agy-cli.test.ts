@@ -112,6 +112,7 @@ describe('tools of the agent', () => {
 
   it('keeps the images outside the denied folder of the user', () => {
     expect(temporaryRoot('/Users/me/tmp', '/Users/me')).toBe('/tmp');
+    expect(temporaryRoot('/Users/me/tmp', '/Users/me/')).toBe('/tmp');
     expect(temporaryRoot('/var/folders/x/T', '/Users/me')).toBe('/var/folders/x/T');
     expect(temporaryRoot('/Users/me2/tmp', '/Users/me')).toBe('/Users/me2/tmp');
   });
