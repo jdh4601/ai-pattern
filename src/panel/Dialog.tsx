@@ -43,8 +43,14 @@ export function Dialog({ labelledBy, onClose, children }: DialogProps) {
     if (event.key === 'Tab') keepFocusInside(event, event.currentTarget);
   }
 
+  // A button that becomes disabled would otherwise drop focus out of the window.
+  useEffect(() => {
+    const active = document.activeElement;
+    if (active === document.body || active?.matches(':disabled')) ref.current?.focus();
+  });
+
   return (
-    <div className={styles.backdrop}>
+    <div className={styles.backdrop} onMouseDown={(event) => { if (event.target === event.currentTarget) event.preventDefault(); }}>
       <div ref={ref} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby={labelledBy}
         tabIndex={-1} onKeyDown={handleKeyDown}>
         {children}
