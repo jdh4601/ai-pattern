@@ -27,8 +27,8 @@ describe('request', () => {
     expect(await advisorFor(cli).analyze(context)).toEqual({ ok: true, value: analysisReply });
 
     const { argv, cwd, stdin, schemaPath, schema } = await cli.lastCall();
-    expect(argv.slice(0, 10)).toEqual([
-      'exec', '-m', 'gpt-6.2-sol', '-s', 'read-only',
+    expect(argv.slice(0, 12)).toEqual([
+      'exec', '-m', 'gpt-6.2-sol', '-c', 'model_reasoning_effort="high"', '-s', 'read-only',
       '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--no-subagents',
     ]);
     for (const feature of ['shell_tool', 'unified_exec', 'view_image', 'code_mode_host', 'multi_agent_v2', 'apps', 'plugins', 'hooks']) {
@@ -82,27 +82,30 @@ describe('request', () => {
     expect(stdin).toContain('앞목을 올려 주세요.');
   });
 
-  it('extracts PDF text and page images via -i and never drops a PDF silently', async () => {
+  it('extracts PDF text and page images via -i, verifies evidence numbers against extracted PDF text, and never drops a PDF silently', async () => {
     const cli = await createFakeCli(emitting(...successEvents({
       ...analysisReply,
-      evidence: [{ attachmentId: 'spec', note: '작업지시서에서 확인했습니다.' }],
+      evidence: [{ attachmentId: 'spec', note: '작업지시서에 앞목 7mm 수정이 적혀 있습니다. 카라 길이는 9876mm입니다.' }],
     })));
     const readPdf: CliOptions['readPdf'] = async (_data, outDir, prefix) => {
       const imagePath = path.join(outDir, `${prefix}-page-1.png`);
       await writeFile(imagePath, new Uint8Array([9, 8, 7]));
-      return ok({ pages: [{ pageNumber: 1, text: '카라 폭 유지 요청', imagePath }] });
+      return ok({ pages: [{ pageNumber: 1, text: '앞목 7mm 수정 요청', imagePath }] });
     };
     const readAttachment: ReadAttachment = async () =>
       ok({ kind: 'pdf', name: '작업지시서.pdf', data: new Uint8Array([37, 80, 68, 70]) });
 
     const result = await advisorFor(cli, { readPdf }, readAttachment).analyze({ ...context, attachmentIds: ['spec'] });
     expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.evidence[0]?.note).toBe('작업지시서에 앞목 7mm 수정이 적혀 있습니다.');
+    }
 
     const { images, stdin } = await cli.lastCall();
     expect(images).toHaveLength(1);
     expect(images[0]?.base64).toBe(Buffer.from([9, 8, 7]).toString('base64'));
     expect(stdin).toContain('작업지시서.pdf');
-    expect(stdin).toContain('카라 폭 유지 요청');
+    expect(stdin).toContain('앞목 7mm 수정 요청');
     expect(existsSync(images[0]!.path)).toBe(false);
   });
 
@@ -130,6 +133,8 @@ describe('request', () => {
       CODEX_API_KEY: 'codex-key',
       CODEX_OSS_BASE_URL: 'http://oss.invalid',
       CODEX_PROVIDER: 'other',
+      ANTHROPIC_API_KEY: 'sk-ant',
+      ANTHROPIC_AUTH_TOKEN: 'ant-token',
     };
     const kept = { HOME: '/Users/someone', CODEX_HOME: '/Users/someone/.codex' };
     await advisorFor(cli, { env: { ...overrides, ...kept, PATH: '/usr/bin' } }).analyze(context);
@@ -235,10 +240,14 @@ describe('errors', () => {
     ['billing', 'no-credit', [turnFailed('{"error":{"code":"insufficient_quota","message":"quota exceeded"}}')]],
     ['unavailable model', 'invalid-key', [turnFailed('{"status":404,"error":{"code":"model_not_found"}}')]],
     ['refusal', 'refused', [turnFailed('Request refused by safety policy')]],
+    ['connection refused (not AI refusal)', 'connection-failed', [turnFailed('connect ECONNREFUSED 127.0.0.1')]],
     ['network', 'connection-failed', [turnFailed('Unable to connect to server (ENOTFOUND)')]],
     ['server error', 'connection-failed', [turnFailed('{"status":503,"error":{"message":"Service overloaded"}}')]],
+    ['unsupported image format', 'attachment-unreadable', [turnFailed('invalid_image: image format is not supported')]],
     ['request too large', 'attachment-unreadable', [turnFailed('{"status":413,"error":{"message":"Payload too large"}}')]],
     ['context too long', 'invalid-response', [turnFailed('context_length_exceeded: prompt is too long')]],
+    ['context token limit reached', 'invalid-response', [turnFailed('context token limit reached')]],
+    ['commentary only without final_answer', 'invalid-response', [agentMessage(JSON.stringify(analysisReply), 'commentary'), turnCompleted()]],
     ['no agent message', 'invalid-response', [turnCompleted()]],
     ['wrong structure', 'invalid-response', [...successEvents({ symptoms: [] })]],
   ];

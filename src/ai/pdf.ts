@@ -94,8 +94,8 @@ export const extractPdf: PdfExtractor = async (data, outDir, prefix, signal) => 
   if (signal?.aborted) return err(aiError('cancelled'));
   if (data.byteLength === 0) return unreadable('PDF가 비어 있습니다.');
   const pdfPath = path.join(outDir, `${prefix}.pdf`);
-  await writeFile(pdfPath, data);
   try {
+    await writeFile(pdfPath, data);
     const { stdout } = await execFileAsync(
       '/usr/bin/osascript',
       ['-l', 'JavaScript', '-e', JXA_SCRIPT, pdfPath, outDir, prefix, String(MAX_PDF_PAGES), String(PAGE_IMAGE_MAX_EDGE)],

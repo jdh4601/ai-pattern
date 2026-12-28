@@ -25,8 +25,14 @@ const isExecutableFile = async (file: string): Promise<boolean> => {
   }
 };
 
-export const findCodex = async (directories: readonly string[]): Promise<string | null> => {
-  const candidates = directories.map((directory) => path.join(directory, 'codex'));
+export const findExecutable = async (name: string, directories: readonly string[]): Promise<string | null> => {
+  const candidates = directories.map((directory) => path.join(directory, name));
   const usable = await Promise.all(candidates.map(isExecutableFile));
   return candidates.find((_, index) => usable[index]) ?? null;
 };
+
+export const findCodex = (directories: readonly string[]): Promise<string | null> =>
+  findExecutable('codex', directories);
+
+export const findAgy = (directories: readonly string[]): Promise<string | null> =>
+  findExecutable('agy', directories);

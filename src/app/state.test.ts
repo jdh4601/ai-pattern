@@ -5,8 +5,21 @@ import { initialState, reduce, type AppAction, type AppState } from './state';
 const session = (source: string) => ({ source }) as PatternSession;
 const original = session('original');
 const preview = (source: string) => ({ before: original, after: session(source) }) as SolutionPreview;
-const cards = ['one', 'two', 'three'].map((name) => ({ preview: preview(name), reason: name }));
-const analysis: SymptomAnalysis = { conversationTitle: '카라 처짐', symptoms: [{ id: 'seam-wavy', reason: '' }], evidence: [] };
+const cards = ['one', 'two', 'three'].map((name) => ({
+  preview: preview(name),
+  title: `${name} 제목`,
+  guide: `${name} 안내`,
+  description: [`${name} 설명`],
+  appliedSummary: `${name} 적용됨`,
+  reason: name,
+}));
+const analysis: SymptomAnalysis = {
+  conversationTitle: '카라 처짐',
+  heading: '카라 진단',
+  intro: '진단 요약',
+  symptoms: [{ id: 'neck-tension', title: '목둘레 당김', summary: '당김', checkPoint: '확인', canModify: true }],
+  evidence: [],
+};
 const area = { x: 0, y: 0, width: 1, height: 1 };
 const edges = [{ pieceId: 'front', edgeId: 'neck' }];
 
@@ -15,10 +28,15 @@ const opened: AppAction = { type: 'opened', documentId: 'd1', fileName: 'polo.dx
 const composed = run([opened, { type: 'select', selection: { area, edges } }, { type: 'draft-text', text: '카라가 처져요' }]);
 const sent: AppAction = { type: 'send', requestId: 'r1', conversationId: 'c1', selectionLabels: ['앞목둘레'] };
 const symptoms = run([sent, { type: 'analyzed', requestId: 'r1', analysis }], composed);
-const solutions = run([{ type: 'propose', requestId: 'r2' }, { type: 'proposed', requestId: 'r2', cards }], symptoms);
+const solutions = run([{ type: 'propose', requestId: 'r2' }, { type: 'proposed', requestId: 'r2', summary: '요약', cards }], symptoms);
 
 describe('asking', () => {
-  test('sending moves the draft into the question and clears the input on success', () => {
+  test('sending clears the input and selection immediately and keeps them empty on success', () => {
+    const pending = run([sent], composed);
+    expect(pending.step).toMatchObject({ name: 'analyzing', question: { text: '카라가 처져요', selectionLabels: ['앞목둘레'] } });
+    expect(pending.draft).toEqual({ text: '', attachments: [] });
+    expect(pending.selection.edges).toEqual([]);
+
     expect(symptoms.step).toMatchObject({ name: 'symptoms', question: { text: '카라가 처져요', selectionLabels: ['앞목둘레'] } });
     expect(symptoms.draft.text).toBe('');
     expect(symptoms.title).toBe('카라 처짐');

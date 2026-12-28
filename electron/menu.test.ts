@@ -20,7 +20,7 @@ it('has the Korean top-level menus', () => {
 it.each<[string, string, string | undefined, MenuCommand]>([
   ['AI 패턴', '설정…', 'Cmd+,', 'settings'],
   ['파일', '새 대화', 'Cmd+N', 'new-conversation'],
-  ['파일', '열기…', 'Cmd+O', 'open'],
+  ['파일', 'DXF 가져오기…', 'Cmd+O', 'open'],
   ['파일', 'DXF 내보내기…', 'Cmd+E', 'export'],
   ['편집', '실행 취소', 'Cmd+Z', 'undo'],
   ['편집', '다시 실행', 'Shift+Cmd+Z', 'redo'],

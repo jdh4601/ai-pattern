@@ -80,4 +80,9 @@ describe('extractPdf', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it('returns attachment-unreadable instead of throwing when the output directory does not exist', async () => {
+    const result = await extractPdf(new TextEncoder().encode('%PDF-1.4 sample'), '/tmp/nonexistent-pdf-dir-xyz', 'bad');
+    expect(result).toMatchObject({ ok: false, error: { code: 'attachment-unreadable' } });
+  });
 });

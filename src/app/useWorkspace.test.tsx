@@ -13,15 +13,43 @@ const session = (source: string) => ({
   pattern: { styleName: 'POLO', size: '50', sizes: ['50', '52'], pieces: [], placements: [] },
 }) as unknown as PatternSession;
 const analysis: SymptomAnalysis = {
-  conversationTitle: '카라 처짐', evidence: [],
-  symptoms: [{ id: 'seam-wavy', reason: '' }, { id: 'collar-tip-drops', reason: '' }],
+  conversationTitle: '카라 처짐',
+  heading: '카라 진단',
+  intro: '진단 요약',
+  evidence: [],
+  symptoms: [
+    { id: 'neck-tension', title: '목둘레 당김', summary: '당김', checkPoint: '확인', canModify: true },
+    { id: 'fabric-check', title: '원단 복원력', summary: '원단', checkPoint: '확인', canModify: false },
+  ],
 };
 const advice: SolutionAdvice = {
+  summary: '제안 요약',
   evidence: [],
   proposals: [
-    { adjustment: { kind: 'narrow-neck', mm: 5 }, reason: '목이 넓습니다.' },
-    { adjustment: { kind: 'raise-front-neck', mm: 999 }, reason: '' },
-    { adjustment: { kind: 'match-collar' }, reason: '' },
+    {
+      adjustment: { kind: 'narrow-neck', mm: 5 },
+      title: '목너비 축소',
+      guide: '목둘레 줄이기',
+      description: ['목너비를 줄입니다.'],
+      appliedSummary: '목너비를 줄였습니다.',
+      reason: '목이 넓습니다.',
+    },
+    {
+      adjustment: { kind: 'raise-front-neck', mm: 999 },
+      title: '앞목 과도 올림',
+      guide: '안내',
+      description: ['설명'],
+      appliedSummary: '적용됨',
+      reason: '',
+    },
+    {
+      adjustment: { kind: 'match-collar' },
+      title: '카라 길이 맞춤',
+      guide: '카라만 조정',
+      description: ['카라 길이를 맞춥니다.'],
+      appliedSummary: '카라 길이를 맞췄습니다.',
+      reason: '',
+    },
   ],
 };
 
@@ -64,16 +92,16 @@ function setup(overrides: Partial<DesktopApi> = {}, engineOverrides: Partial<Pat
   };
   const reachSolutions = async () => {
     await ask();
-    await act(async () => { await hook.result.current.chooseSymptom('seam-wavy'); });
+    await act(async () => { await hook.result.current.chooseSymptom('neck-tension'); });
   };
   return { desktop, engine, hook, command, ask, reachSolutions, current: () => hook.result.current };
 }
 
-test('asking and choosing the first symptom reaches the solutions', async () => {
+test('asking and choosing a modifiable diagnosis reaches the solutions', async () => {
   const { current, reachSolutions, desktop } = setup();
   await reachSolutions();
   expect(current().state.step.name).toBe('solutions');
-  expect(desktop.propose.mock.calls[0]![1]).toMatchObject({ symptomId: 'seam-wavy', question: '카라가 처져요', measurements: m });
+  expect(desktop.propose.mock.calls[0]![1]).toMatchObject({ symptomId: 'neck-tension', question: '카라가 처져요', measurements: m });
 });
 
 test('a proposal that breaks the outline is left out and reported', async () => {
@@ -229,6 +257,31 @@ test('sending a question before opening a pattern asks the user to open a DXF fi
   await act(async () => { await current().send(); });
   expect(current().notice).toContain('DXF');
   expect(desktop.analyze).not.toHaveBeenCalled();
+});
+test('intentionally empty proposals stay on solutions step with the AI summary', async () => {
+  const emptyAdvice: SolutionAdvice = {
+    summary: '목둘레와 카라를 모두 고정한 채 차이를 0으로 만들 수 없습니다.',
+    proposals: [],
+    evidence: [],
+  };
+  const { current, reachSolutions } = setup({ propose: jest.fn(async () => ok(emptyAdvice)) });
+  await reachSolutions();
+  expect(current().state.step).toMatchObject({
+    name: 'solutions',
+    summary: '목둘레와 카라를 모두 고정한 채 차이를 0으로 만들 수 없습니다.',
+    cards: [],
+  });
+  expect(current().state.error).toBeNull();
+});
+
+test('follow-up questions carry previous conversation history', async () => {
+  const { current, ask, desktop } = setup();
+  await ask();
+  act(() => current().setDraftText('그럼 카라만 맞추면 어때요?'));
+  await act(async () => { await current().send(); });
+  expect(desktop.analyze.mock.calls[1]![1].history).toEqual([
+    { question: '카라가 처져요', heading: '카라 진단', intro: '진단 요약' },
+  ]);
 });
 
 test('opening a saved conversation before opening a pattern asks the user to open a DXF first', async () => {

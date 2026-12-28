@@ -15,7 +15,7 @@ import Anthropic from '@anthropic-ai/sdk';
 
 import { createAdvisor, createCliAdvisor } from '../src/ai/advisor';
 import type { AttachmentContent, ReadAttachment } from '../src/ai/attachments';
-import { findCodex, searchDirectories } from '../src/ai/cli-path';
+import { findAgy, findCodex, searchDirectories } from '../src/ai/cli-path';
 import type { AiError, PatternAdvisor, PatternContext } from '../src/shared/ai';
 import { err, ok } from '../src/shared/result';
 import type { Result } from '../src/shared/result';
@@ -55,9 +55,10 @@ const report = <T>(title: string, startedAt: number, result: Result<T, AiError>)
 
 const connect = async (useCli: boolean, readAttachment: ReadAttachment): Promise<PatternAdvisor> => {
   if (!useCli) return createAdvisor({ client: new Anthropic(), readAttachment });
-  const executable = await findCodex(searchDirectories(process.env, homedir()));
+  const dirs = searchDirectories(process.env, homedir());
+  const [executable, agyExecutable] = await Promise.all([findCodex(dirs), findAgy(dirs)]);
   const workingDirectory = await mkdtemp(join(tmpdir(), 'try-ai-'));
-  return createCliAdvisor({ executable, workingDirectory, env: process.env, readAttachment });
+  return createCliAdvisor({ executable, agyExecutable, workingDirectory, env: process.env, readAttachment });
 };
 
 const main = async (): Promise<void> => {
@@ -87,8 +88,14 @@ const main = async (): Promise<void> => {
     return;
   }
 
+  const modifiable = analysis.value.symptoms.find(({ canModify }) => canModify);
+  if (!modifiable) {
+    console.log('\n[해결안] 자동 수정 가능한 항목이 없어 진단 단계에서 종료합니다.');
+    return;
+  }
+
   const adviceStart = Date.now();
-  const advice = await advisor.propose({ ...context, symptomId: 'seam-wavy', analysis: analysis.value }, controller.signal);
+  const advice = await advisor.propose({ ...context, symptomId: modifiable.id, analysis: analysis.value }, controller.signal);
   report('해결안', adviceStart, advice);
   if (!advice.ok) process.exitCode = 1;
 };

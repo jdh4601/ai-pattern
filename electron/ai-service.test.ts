@@ -47,10 +47,10 @@ describe('createAiService', () => {
 
   it('passes requests on and returns the reply', async () => {
     const analyze = jest.fn(async () => ok(analysisReply));
-    const propose = jest.fn(async () => ok({ proposals: [], evidence: [] }));
+    const propose = jest.fn(async () => ok({ summary: '', proposals: [], evidence: [] }));
     const service = serviceWith({ analyze, propose });
     expect(await service.analyze('r1', context)).toEqual(ok(analysisReply));
-    expect(await service.propose('r2', solutionRequest)).toEqual(ok({ proposals: [], evidence: [] }));
+    expect(await service.propose('r2', solutionRequest)).toEqual(ok({ summary: '', proposals: [], evidence: [] }));
     expect(analyze).toHaveBeenCalledWith(context, expect.any(AbortSignal));
     expect(propose).toHaveBeenCalledWith(solutionRequest, expect.any(AbortSignal));
   });

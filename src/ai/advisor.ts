@@ -3,6 +3,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { AiError, AttachmentEvidence, PatternAdvisor } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
+import { sendWithAgyCli } from './agy-cli';
 import { sendWithApi } from './api';
 import type { ApiClient } from './api';
 import { readAttachments } from './attachments';
@@ -12,12 +13,17 @@ import type { CliOptions } from './cli';
 import { ADVICE_FORMAT, ANALYSIS_FORMAT, parseAdvice, parseAnalysis } from './contract';
 import { aiError } from './errors';
 import { checkEvidence } from './evidence';
-import { ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest } from './prompt';
+import { sendWithFallback } from './fallback';
+import { ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersSource } from './prompt';
 import type { SendRequest } from './request';
 
 export type AdvisorClient = ApiClient;
 export interface AdvisorOptions { client: AdvisorClient; readAttachment: ReadAttachment }
-export interface CliAdvisorOptions extends CliOptions { readAttachment: ReadAttachment }
+export interface CliAdvisorOptions extends CliOptions {
+  readAttachment: ReadAttachment;
+  /** Optional Antigravity CLI (`agy`) path for automatic Gemini 4 Neon fallback when GPT usage is exhausted. */
+  agyExecutable?: string | null;
+}
 
 interface Task<T> {
   system: string;
@@ -36,37 +42,57 @@ const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
   if (!attachments.ok) return attachments;
 
   const { system, format } = task;
-  const reply = await send({ system, format, content: [...attachments.value.blocks, { type: 'text', text: task.prompt }] }, signal);
+  const texts = new Map(attachments.value.texts);
+  const reply = await send({
+    system,
+    format,
+    content: [...attachments.value.blocks, { type: 'text', text: task.prompt }],
+    onExtractedText: (id, text) => { texts.set(id, text); },
+  }, signal);
   if (signal?.aborted) return err(aiError('cancelled'));
   if (!reply.ok) return reply;
 
   const parsed = task.parse(reply.value, task.attachmentIds);
   return parsed.ok
-    ? ok({ ...parsed.value, evidence: checkEvidence(parsed.value.evidence, attachments.value.texts) })
+    ? ok({ ...parsed.value, evidence: checkEvidence(parsed.value.evidence, texts) })
     : err(aiError('invalid-response', `AI 응답의 형식이 맞지 않습니다. 다시 보내 주세요. (${parsed.error})`));
 };
 
 const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): PatternAdvisor => ({
-  analyze: (context, signal) => run(send, readAttachment, {
-    system: ANALYSIS_SYSTEM,
-    prompt: describeQuestion(context),
-    format: ANALYSIS_FORMAT,
-    attachmentIds: context.attachmentIds,
-    parse: parseAnalysis,
-  }, signal),
-  propose: (request, signal) => run(send, readAttachment, {
-    system: SOLUTION_SYSTEM,
-    prompt: describeSolutionRequest(request),
-    format: ADVICE_FORMAT,
-    attachmentIds: request.attachmentIds,
-    parse: parseAdvice,
-  }, signal),
+  analyze: (context, signal) => {
+    const known = knownNumbersSource(context);
+    return run(send, readAttachment, {
+      system: ANALYSIS_SYSTEM,
+      prompt: describeQuestion(context),
+      format: ANALYSIS_FORMAT,
+      attachmentIds: context.attachmentIds,
+      parse: (text, ids) => parseAnalysis(text, ids, known),
+    }, signal);
+  },
+  propose: (request, signal) => {
+    const known = knownNumbersSource(request);
+    return run(send, readAttachment, {
+      system: SOLUTION_SYSTEM,
+      prompt: describeSolutionRequest(request),
+      format: ADVICE_FORMAT,
+      attachmentIds: request.attachmentIds,
+      parse: (text, ids) => parseAdvice(text, ids, known),
+    }, signal);
+  },
 });
 
 /** Claude API with claude-opus-5-6. */
 export const createAdvisor = ({ client, readAttachment }: AdvisorOptions): PatternAdvisor =>
   createAdvisorWith(sendWithApi(client), readAttachment);
 
-/** Codex CLI with gpt-6.2-sol, on the account that is logged in on this Mac. */
-export const createCliAdvisor = ({ readAttachment, ...cli }: CliAdvisorOptions): PatternAdvisor =>
-  createAdvisorWith(sendWithCli(cli), readAttachment);
+/**
+ * Codex CLI with gpt-6.2-sol, automatically falling back to Gemini 4 Neon via Antigravity CLI (`agy`)
+ * when GPT usage is exhausted or Codex CLI is unavailable.
+ */
+export const createCliAdvisor = ({ readAttachment, agyExecutable = null, ...cli }: CliAdvisorOptions): PatternAdvisor => {
+  const primary = sendWithCli(cli);
+  const send = agyExecutable
+    ? sendWithFallback(primary, sendWithAgyCli({ ...cli, executable: agyExecutable }))
+    : primary;
+  return createAdvisorWith(send, readAttachment);
+};

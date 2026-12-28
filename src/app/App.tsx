@@ -38,7 +38,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   const session = document?.session ?? EMPTY_SESSION;
   const statusMessage = document
     ? (STATUS_MESSAGES[step.name] ?? null)
-    : '파일 > 열기(⌘O)로 DXF 패턴을 열 수 있습니다';
+    : '파일 > DXF 가져오기(⌘O)로 패턴을 열 수 있습니다';
 
   return (
     <>
@@ -63,11 +63,6 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               onSelect={workspace.select}
               onSnapModeChange={setSnapMode}
             />
-            {!document && (
-              <button type="button" className={styles.openDxf} onClick={() => void workspace.open()}>
-                DXF 열기
-              </button>
-            )}
           </div>
           <StatusBar tool={tool} message={statusMessage} snapMode={snapMode} onSnapModeChange={setSnapMode} />
         </section>

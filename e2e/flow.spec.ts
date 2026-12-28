@@ -15,7 +15,7 @@ test('opens a pattern, asks with an attachment, applies, undoes and exports a ne
   await writeFile(memo, '카라 달림선이 웁니다');
   try {
     await answerOpenDialog(app, original);
-    await page.getByRole('button', { name: 'DXF 열기' }).click();
+    await clickMenu(app, 'DXF 가져오기');
     await expect(page.getByText('Demo').first()).toBeVisible();
 
     await answerOpenDialog(app, memo);
@@ -60,7 +60,7 @@ test('a connection failure is shown and the question stays in the input', async 
   await writeFile(original, garment(), 'latin1');
   try {
     await answerOpenDialog(app, original);
-    await clickMenu(app, '열기');
+    await clickMenu(app, 'DXF 가져오기');
     await page.getByRole('textbox', { name: '질문' }).fill('연결을 끊어 주세요');
     await page.getByRole('button', { name: '보내기' }).click();
     await expect(page.getByRole('alert')).toContainText('연결 실패');

@@ -17,7 +17,7 @@ export async function startApp(): Promise<RunningApp> {
   });
   const page = await app.firstWindow();
   // Menu commands reach the page only after it has rendered.
-  await page.getByRole('button', { name: 'DXF 열기' }).waitFor();
+  await page.getByRole('img', { name: '패턴 도면' }).waitFor();
   return { app, page, folder, logPath };
 }
 
