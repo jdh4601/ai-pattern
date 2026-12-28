@@ -5,20 +5,54 @@ import type { PatternContext, SolutionAdvice, SolutionRequest, SymptomAnalysis }
 
 export const analysisReply: SymptomAnalysis = {
   conversationTitle: '카라 달림선 울음',
+  heading: '카라 달림선 당김 원인 분석',
+  intro: '목둘레가 카라보다 길어 봉제 시 당김으로 달림선이 울고 있습니다.',
   symptoms: [
-    { id: 'seam-wavy', reason: '목둘레가 카라보다 길어 이음선이 웁니다.' },
-    { id: 'collar-stands-away', reason: '목둘레에 여유가 있어 카라가 뜰 수 있습니다.' },
-    { id: 'collar-tip-drops', reason: '카라 끝의 처짐은 보이지 않습니다.' },
-    { id: 'collar-sags-over-time', reason: '착용 기간에 대한 언급이 없습니다.' },
+    {
+      id: 'neck-collar-tension',
+      title: '목둘레와 카라 길이 불일치',
+      summary: '목둘레가 카라보다 길어 이음선이 웁니다.',
+      checkPoint: '목둘레 전체 길이와 카라 달림선 길이를 비교해 보세요.',
+      canModify: true,
+    },
+    {
+      id: 'fabric-recovery',
+      title: '원단 복원력 및 심지 점검',
+      summary: '착용 중 늘어짐은 원단 복원력과 심지 강성에 영향을 받습니다.',
+      checkPoint: '카라 원단과 심지의 신축 회복 상태를 확인하세요.',
+      canModify: false,
+    },
   ],
   evidence: [],
 };
 
 export const adviceReply: SolutionAdvice = {
+  summary: '현재 목둘레가 카라보다 길어 앞목 보정, 목너비 축소, 카라 길이 맞춤 순으로 제안합니다.',
   proposals: [
-    { adjustment: { kind: 'raise-front-neck', mm: 5 }, reason: '앞목이 깊어 먼저 올립니다.' },
-    { adjustment: { kind: 'narrow-neck', mm: 5 }, reason: '카라를 유지하고 싶을 때 적합합니다.' },
-    { adjustment: { kind: 'match-collar' }, reason: '몸판을 유지하고 싶을 때 적합합니다.' },
+    {
+      adjustment: { kind: 'raise-front-neck', mm: 5 },
+      title: '앞목 깊이 올려 카라 당김 완화',
+      guide: '목둘레와 카라 차이를 유지하며 앞목을 보정합니다',
+      description: ['앞중심 목점을 올려 앞목 처짐을 줄입니다.', '줄어든 목둘레만큼 카라도 함께 조정합니다.'],
+      appliedSummary: '앞목 깊이와 카라 길이를 연동해 보정했습니다.',
+      reason: '앞목이 깊어 먼저 올립니다.',
+    },
+    {
+      adjustment: { kind: 'narrow-neck', mm: 5 },
+      title: '목너비를 줄여 목둘레 축소',
+      guide: '카라 길이는 유지하고 목둘레 차이를 좁힙니다',
+      description: ['앞뒤 옆목점을 안쪽으로 옮겨 목둘레를 줄입니다.', '어깨 끝점과 암홀은 유지합니다.'],
+      appliedSummary: '목너비를 줄여 목둘레와 카라 길이 차이를 좁혔습니다.',
+      reason: '카라를 유지하고 싶을 때 적합합니다.',
+    },
+    {
+      adjustment: { kind: 'match-collar' },
+      title: '카라 길이를 목둘레에 직접 맞춤',
+      guide: '몸판은 그대로 두고 카라만 조정합니다',
+      description: ['몸판 치수는 유지하고 카라 길이를 늘려 맞춥니다.'],
+      appliedSummary: '몸판은 유지하고 카라 길이만 목둘레에 맞췄습니다.',
+      reason: '몸판을 유지하고 싶을 때 적합합니다.',
+    },
   ],
   evidence: [],
 };
@@ -36,7 +70,11 @@ export const context: PatternContext = {
   attachmentIds: [],
 };
 
-export const solutionRequest: SolutionRequest = { ...context, symptomId: 'seam-wavy', analysis: analysisReply };
+export const solutionRequest: SolutionRequest = {
+  ...context,
+  symptomId: 'neck-collar-tension',
+  analysis: analysisReply,
+};
 
 interface Reply { text?: string; stopReason?: string }
 

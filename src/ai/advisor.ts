@@ -14,7 +14,7 @@ import { ADVICE_FORMAT, ANALYSIS_FORMAT, parseAdvice, parseAnalysis } from './co
 import { aiError } from './errors';
 import { checkEvidence } from './evidence';
 import { sendWithFallback } from './fallback';
-import { ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest } from './prompt';
+import { ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersSource } from './prompt';
 import type { SendRequest } from './request';
 
 export type AdvisorClient = ApiClient;
@@ -59,20 +59,26 @@ const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
 };
 
 const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): PatternAdvisor => ({
-  analyze: (context, signal) => run(send, readAttachment, {
-    system: ANALYSIS_SYSTEM,
-    prompt: describeQuestion(context),
-    format: ANALYSIS_FORMAT,
-    attachmentIds: context.attachmentIds,
-    parse: parseAnalysis,
-  }, signal),
-  propose: (request, signal) => run(send, readAttachment, {
-    system: SOLUTION_SYSTEM,
-    prompt: describeSolutionRequest(request),
-    format: ADVICE_FORMAT,
-    attachmentIds: request.attachmentIds,
-    parse: parseAdvice,
-  }, signal),
+  analyze: (context, signal) => {
+    const known = knownNumbersSource(context);
+    return run(send, readAttachment, {
+      system: ANALYSIS_SYSTEM,
+      prompt: describeQuestion(context),
+      format: ANALYSIS_FORMAT,
+      attachmentIds: context.attachmentIds,
+      parse: (text, ids) => parseAnalysis(text, ids, known),
+    }, signal);
+  },
+  propose: (request, signal) => {
+    const known = knownNumbersSource(request);
+    return run(send, readAttachment, {
+      system: SOLUTION_SYSTEM,
+      prompt: describeSolutionRequest(request),
+      format: ADVICE_FORMAT,
+      attachmentIds: request.attachmentIds,
+      parse: (text, ids) => parseAdvice(text, ids, known),
+    }, signal);
+  },
 });
 
 /** Claude API with claude-opus-5-6. */

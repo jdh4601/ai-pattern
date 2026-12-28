@@ -101,16 +101,19 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
     const requestId = crypto.randomUUID();
     const edges = state.selection.edges;
     const { labels } = describeSelection(session, edges);
+    const previousTurns = state.turns;
     setNotice(null);
     dispatch({ type: 'send', requestId, conversationId: crypto.randomUUID(), selectionLabels: labels });
     const question = { text: draft.text.trim(), attachments: draft.attachments, selectionLabels: labels };
-    const context = toPatternContext(session, session.measurements.value, question, edges);
+    const context = toPatternContext(session, session.measurements.value, question, edges, previousTurns);
     const result = await callAi(() => desktop.analyze(requestId, context));
     dispatch(result.ok ? { type: 'analyzed', requestId, analysis: result.value } : { type: 'ai-failed', requestId, error: result.error });
   };
 
   const chooseSymptom = async (symptomId: SymptomId) => {
-    if (!document?.session.measurements.ok || step.name !== 'symptoms' || symptomId !== 'seam-wavy') return;
+    if (!document?.session.measurements.ok || step.name !== 'symptoms') return;
+    const chosen = step.analysis.symptoms.find(({ id }) => id === symptomId);
+    if (!chosen?.canModify) return;
     const { lostAttachments } = step.question;
     if (lostAttachments.length > 0) {
       setNotice(`이 대화에 첨부했던 파일(${lostAttachments.join(', ')})을 다시 넣고 질문을 다시 보내 주세요.`);
@@ -118,7 +121,9 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
     }
     const { session } = document;
     const requestId = crypto.randomUUID();
-    const context = toPatternContext(session, document.session.measurements.value, step.question, step.question.edges);
+    const context = toPatternContext(
+      session, document.session.measurements.value, step.question, step.question.edges, state.turns.slice(0, -1),
+    );
     setNotice(null);
     dispatch({ type: 'propose', requestId });
     const result = await callAi(() => desktop.propose(requestId, { ...context, symptomId, analysis: step.analysis }));
@@ -126,8 +131,11 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
     const now = latest.current.step;
     if (now.name !== 'proposing' || now.requestId !== requestId) return;
     const { cards, rejected } = toSolutionCards(engine, session, result.value);
-    if (cards.length === 0) { dispatch({ type: 'ai-failed', requestId, error: NO_SOLUTION }); return; }
-    dispatch({ type: 'proposed', requestId, cards });
+    if (result.value.proposals.length > 0 && cards.length === 0) {
+      dispatch({ type: 'ai-failed', requestId, error: NO_SOLUTION });
+      return;
+    }
+    dispatch({ type: 'proposed', requestId, summary: result.value.summary, cards });
     if (rejected > 0) setNotice(`도형이 성립하지 않는 해결안 ${rejected}개를 제외했습니다.`);
   };
 

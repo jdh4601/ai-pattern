@@ -65,8 +65,8 @@ describe('request', () => {
     const { advisor, bodies } = setUp(replyJson(adviceReply));
     expect(await advisor.propose(solutionRequest)).toEqual({ ok: true, value: adviceReply });
     const sent = JSON.stringify(userContentOf(bodies[0]));
-    expect(sent).toContain('seam-wavy');
-    expect(sent).toContain(analysisReply.symptoms[0]?.reason);
+    expect(sent).toContain('neck-collar-tension');
+    expect(sent).toContain(analysisReply.symptoms[0]?.summary);
   });
 });
 

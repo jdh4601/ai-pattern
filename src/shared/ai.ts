@@ -1,8 +1,7 @@
 import type { Adjustment, Measurements } from './pattern';
 import type { Result } from './result';
 
-export const SYMPTOM_IDS = ['seam-wavy', 'collar-tip-drops', 'collar-stands-away', 'collar-sags-over-time'] as const;
-export type SymptomId = (typeof SYMPTOM_IDS)[number];
+export type SymptomId = string;
 
 export interface AttachmentInfo {
   id: string;
@@ -13,6 +12,13 @@ export interface AttachmentInfo {
   thumbnail?: string;
 }
 
+export interface ConversationTurn {
+  question: string;
+  heading: string;
+  intro: string;
+  appliedTitle?: string;
+}
+
 export interface PatternContext {
   question: string;
   styleName: string;
@@ -21,26 +27,46 @@ export interface PatternContext {
   selection: readonly { label: string; mm: number }[];
   measurements: Measurements;
   attachmentIds: readonly string[];
+  history?: readonly ConversationTurn[];
 }
 
 /** How the model used each attachment. Every attachment appears exactly once. */
 /** `note` is empty when every sentence quoted a number that the attached text does not contain. */
 export interface AttachmentEvidence { attachmentId: string; note: string }
 
+export interface DiagnosedSymptom {
+  id: string;
+  title: string;
+  summary: string;
+  checkPoint: string;
+  /** True only when the current geometry engine can safely modify the drawing for this diagnosis. */
+  canModify: boolean;
+}
+
 export interface SymptomAnalysis {
   conversationTitle: string;
-  /** All four symptoms, most likely first. */
-  /** `reason` is empty when every sentence in it contained a number. */
-  symptoms: readonly { id: SymptomId; reason: string }[];
+  heading: string;
+  intro: string;
+  /** Dynamic diagnoses tailored to the question and DXF measurements, most relevant first. */
+  symptoms: readonly DiagnosedSymptom[];
   evidence: readonly AttachmentEvidence[];
 }
 
-export interface SolutionRequest extends PatternContext { symptomId: 'seam-wavy'; analysis: SymptomAnalysis }
+export interface SolutionRequest extends PatternContext { symptomId: SymptomId; analysis: SymptomAnalysis }
 
 /** The app computes every displayed measurement from `adjustment`. */
-export interface SolutionProposal { adjustment: Adjustment; reason: string }
+export interface SolutionProposal {
+  adjustment: Adjustment;
+  title: string;
+  guide: string;
+  description: readonly string[];
+  appliedSummary: string;
+  reason: string;
+}
+
 export interface SolutionAdvice {
-  /** One of each adjustment kind, best first. */
+  summary: string;
+  /** Zero to three applicable adjustments, best first. */
   proposals: readonly SolutionProposal[];
   evidence: readonly AttachmentEvidence[];
 }

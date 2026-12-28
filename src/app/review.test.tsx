@@ -14,8 +14,25 @@ const session = (source: string) => ({
     { id: 'p', name: 'FR', edges: [{ id: 'neck', role: 'front-neck', points: [] }, { id: 'back', role: 'back-neck', points: [] }] },
   ], placements: [] },
 }) as unknown as PatternSession;
-const analysis = (title: string): SymptomAnalysis => ({ conversationTitle: title, evidence: [], symptoms: [{ id: 'seam-wavy', reason: '' }] });
-const proposals = (kinds: readonly Adjustment[]): SolutionAdvice => ({ evidence: [], proposals: kinds.map((adjustment) => ({ adjustment, reason: '' })) });
+const analysis = (title: string): SymptomAnalysis => ({
+  conversationTitle: title,
+  heading: title,
+  intro: '요약',
+  evidence: [],
+  symptoms: [{ id: 'neck-tension', title: '목둘레 당김', summary: '근거', checkPoint: '확인', canModify: true }],
+});
+const proposals = (kinds: readonly Adjustment[]): SolutionAdvice => ({
+  summary: '요약',
+  evidence: [],
+  proposals: kinds.map((adjustment) => ({
+    adjustment,
+    title: adjustment.kind,
+    guide: '안내',
+    description: ['설명'],
+    appliedSummary: '적용됨',
+    reason: '',
+  })),
+});
 const ALL: readonly Adjustment[] = [{ kind: 'raise-front-neck', mm: 5 }, { kind: 'narrow-neck', mm: 5 }, { kind: 'match-collar' }];
 
 function deferred<T>() {
@@ -56,7 +73,7 @@ function setup() {
   const type = (text: string) => act(() => now().setDraftText(text));
   const pick = (edgeId: string) => act(() => now().select({ area: null, edges: [{ pieceId: 'p', edgeId }] }));
   const send = async (text: string) => { type(text); await act(async () => { await now().send(); }); };
-  const choose = () => act(async () => { await now().chooseSymptom('seam-wavy'); });
+  const choose = () => act(async () => { await now().chooseSymptom('neck-tension'); });
   const solve = async (text: string) => { await send(text); await choose(); };
   const apply = () => act(() => now().apply());
   return { api, records, refused, now, command, openFile, type, pick, send, choose, solve, apply };
@@ -204,7 +221,7 @@ test('a late proposal for the previous file shows nothing on the new one', async
   t.api.propose.mockReturnValueOnce(slow.promise);
   t.refused.add('match-collar');
   let proposing!: Promise<void>;
-  act(() => { proposing = t.now().chooseSymptom('seam-wavy'); });
+  act(() => { proposing = t.now().chooseSymptom('neck-tension'); });
   await t.openFile('B');
   await act(async () => { slow.resolve(ok(proposals(ALL))); await proposing; });
   expect(t.now().notice).toBeNull();

@@ -1,4 +1,4 @@
-import type { PatternContext } from '../shared/ai';
+import type { ConversationTurn, PatternContext } from '../shared/ai';
 import type { EdgeRef, EdgeRole, Measurements, PatternEdge, PatternSession } from '../shared/pattern';
 import type { MeasureRow, SentQuestion } from '../shared/ui';
 
@@ -72,6 +72,7 @@ function contextSelection(session: PatternSession, refs: readonly EdgeRef[]): re
 
 export function toPatternContext(
   session: PatternSession, measurements: Measurements, question: SentQuestion, refs: readonly EdgeRef[],
+  history?: readonly ConversationTurn[],
 ): PatternContext {
   return {
     question: question.text,
@@ -81,5 +82,6 @@ export function toPatternContext(
     selection: contextSelection(session, refs),
     measurements,
     attachmentIds: question.attachments.map(({ id }) => id),
+    ...(history && history.length > 0 ? { history } : {}),
   };
 }
