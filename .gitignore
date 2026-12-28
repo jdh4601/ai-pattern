@@ -11,3 +11,4 @@ credentials.json
 fixtures/private/
 test-results/
 design-ref/
+dist-electron/

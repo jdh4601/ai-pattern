@@ -5,7 +5,10 @@
   "scripts": {
     "test": "jest --passWithNoTests",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "build": "vite build && node scripts/build-electron.mjs",
+    "start": "npm run build && electron .",
+    "e2e": "npm run build && playwright test"
   },
   "repository": {
     "type": "git",
@@ -40,9 +43,12 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
+    "@fontsource/gothic-a1": "^6.0.0",
+    "@fontsource/inter": "^6.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
-  "private": true
+  "private": true,
+  "main": "dist-electron/main.cjs"
 }

@@ -1,0 +1,35 @@
+:root {
+  color-scheme: dark;
+  --canvas: #0a0a0b;
+  --window: #1f1f21;
+  --sidebar: #28282a;
+  --dark: #1c1c1e;
+  --label: #f2f2f3;
+  --secondary: #a6a6ab;
+  --change: #ff9f0a;
+  --change-fill: #ff9f0a2e;
+  --separator: #ffffff1a;
+  --border: #ffffff33;
+  --border-strong: #ffffff5c;
+  --control: #ffffff24;
+  --bubble: #ffffff29;
+  --card: #ffffff12;
+  --card-border: #ffffff21;
+  --input: #0a0a0b8c;
+  /* Inter draws Latin and digits, Gothic A1 draws Hangul, as in the Figma file. */
+  --font: 'Inter', 'Gothic A1', -apple-system, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  overflow: hidden;
+  background: var(--window);
+  color: var(--label);
+  font: 400 14px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+button, input, textarea { color: inherit; font: inherit; }
+button { padding: 0; border: 0; background: none; }
+:focus-visible { outline: 2px solid var(--change); outline-offset: 2px; }

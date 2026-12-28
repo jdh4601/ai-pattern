@@ -1,0 +1,100 @@
+import type { ReactNode } from 'react';
+
+import type { AiError, AttachmentInfo, SymptomAnalysis, SymptomId } from './ai';
+import type { ConversationSummary } from './desktop';
+import type { EdgeRef, EdgeRole, PatternEngine, PatternSession, PieceRole, Rect, SnapMode, SolutionPreview } from './pattern';
+
+export type Tool = 'select' | 'length' | 'tape' | 'ask';
+export interface PatternSelection { area: Rect | null; edges: readonly EdgeRef[] }
+
+// ---- src/canvas/index.ts exports PatternCanvas, Toolbar, StatusBar, SolutionDrawing ----
+
+export interface PatternCanvasProps {
+  session: PatternSession;
+  engine: Pick<PatternEngine, 'selectEdges' | 'snap'>;
+  tool: Tool;
+  snapMode: SnapMode;
+  selection: PatternSelection;
+  /** Draws `after`, with the changed edges highlighted and the original edges faint. */
+  preview: SolutionPreview | null;
+  /** Empty edges with a null area clears the selection. */
+  onSelect(selection: PatternSelection): void;
+  onSnapModeChange(mode: SnapMode): void;
+}
+/** Leaves the first 80px free for the native window buttons and is the window drag region. */
+export interface ToolbarProps { styleName: string; size: string; tool: Tool; onToolChange(tool: Tool): void }
+export interface StatusBarProps { tool: Tool; snapMode: SnapMode; onSnapModeChange(mode: SnapMode): void }
+/** The 400x168 close-up inside a solution. Fills its container. */
+export interface SolutionDrawingProps { preview: SolutionPreview }
+
+// ---- src/panel/index.ts exports Panel, ExportDialog, ExportDoneDialog, PieceDialog, ApiKeyDialog ----
+
+export interface MeasureRow { label: string; mm: number }
+export interface SentQuestion { text: string; attachments: readonly AttachmentInfo[]; selectionLabels: readonly string[] }
+/** `reason` is null when the model's text contradicted the computed numbers. */
+export interface SolutionCard { preview: SolutionPreview; reason: string | null }
+
+export type PanelView =
+  | { step: 'compose'; selected: readonly MeasureRow[]; related: readonly MeasureRow[] }
+  | { step: 'analyzing' | 'proposing'; question: SentQuestion }
+  | { step: 'symptoms'; question: SentQuestion; analysis: SymptomAnalysis }
+  | { step: 'solutions'; question: SentQuestion; cards: readonly SolutionCard[]; index: number }
+  | { step: 'applied'; card: SolutionCard };
+
+export interface Draft { text: string; attachments: readonly AttachmentInfo[]; hasSelection: boolean }
+
+export interface PanelProps {
+  title: string;
+  view: PanelView;
+  draft: Draft;
+  /** Shown above the input. The draft is kept so that the question can be sent again. */
+  error: AiError | null;
+  history: readonly ConversationSummary[];
+  /** The panel cannot import src/canvas, so the app passes SolutionDrawing in. */
+  renderDrawing(preview: SolutionPreview): ReactNode;
+  onDraftTextChange(text: string): void;
+  onRemoveSelection(): void;
+  onAttach(source: 'files' | 'folder'): void;
+  onRemoveAttachment(id: string): void;
+  onSend(): void;
+  onCancel(): void;
+  onOpenSettings(): void;
+  onChooseSymptom(id: SymptomId): void;
+  onSolutionIndexChange(index: number): void;
+  onApply(): void;
+  /** Solutions go back to symptoms. The applied step has no buttons: undo and export are in the macOS menu. */
+  onBack(): void;
+  onNewConversation(): void;
+  onOpenConversation(id: string): void;
+  onCollapse(): void;
+  onWidthChange(width: number): void;
+}
+
+export interface ExportDialogProps {
+  fileName: string;
+  pieceCount: number;
+  size: string;
+  otherSizeCount: number;
+  warnings: readonly string[];
+  isSaving: boolean;
+  error: string | null;
+  onCancel(): void;
+  onExport(): void;
+}
+export interface ExportDoneDialogProps { fileName: string; originalFileName: string; onClose(): void }
+export interface PieceDialogProps {
+  pieces: readonly { id: string; name: string; role: PieceRole | null }[];
+  /** Empty when only pieces are missing. */
+  edges: readonly { ref: EdgeRef; label: string; role: EdgeRole }[];
+  message: string;
+  onCancel(): void;
+  onConfirm(roles: { pieceRoles: Readonly<Record<string, PieceRole>>; edgeRoles: Readonly<Record<string, EdgeRole>> }): void;
+}
+export interface ApiKeyDialogProps {
+  hasKey: boolean;
+  isSaving: boolean;
+  error: string | null;
+  onSave(key: string): void;
+  onClear(): void;
+  onClose(): void;
+}

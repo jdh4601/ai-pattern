@@ -7,5 +7,5 @@ module.exports = {
       module: { type: 'commonjs' },
     }],
   },
-  moduleNameMapper: { '\\.css$': 'identity-obj-proxy' },
+  moduleNameMapper: { '\\.css$': 'identity-obj-proxy', '\\.svg$': '<rootDir>/test/asset-stub.cjs' },
 };
