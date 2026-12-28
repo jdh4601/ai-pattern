@@ -139,8 +139,9 @@ function replaceNumber(line: string, value: number, precision: number) {
     const decimals = base!.split('.')[1]?.length ?? 0;
     const n = value / 10 ** power;
     const digits = Math.max(decimals, precision, precision + power);
-    const result = n.toFixed(Math.min(100, digits));
-    const sign = base!.startsWith('+') && n >= 0 ? '+' : '';
+    const formatted = n.toFixed(Math.min(100, digits));
+    const result = /^-0(?:\.0+)?$/.test(formatted) ? formatted.slice(1) : formatted;
+    const sign = base!.startsWith('+') && !result.startsWith('-') ? '+' : '';
     return sign + result + exponent;
   });
 }

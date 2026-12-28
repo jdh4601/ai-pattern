@@ -1,3 +1,4 @@
+import { formatNeckCollarDifference } from '../shared/measure';
 import type {
   Adjustment, EdgeRef, Measurements, Pattern, PatternError, PatternSession, SolutionPreview,
 } from '../shared/pattern';
@@ -47,20 +48,50 @@ function preserved(a: Adjustment, before: Measurements, after: Measurements, g: 
     near(before.neckTotal - before.collarLength, after.neckTotal - after.collarLength);
 }
 
-function changes(before: Pattern, after: Pattern): EdgeRef[] {
-  return before.pieces.flatMap((piece, i) => piece.edges.flatMap(edge => {
-    const other = after.pieces[i]!.edges.find(e => e.id === edge.id);
-    if (other && edge.points.length === other.points.length &&
-      edge.points.every((p, j) => distance(p, other.points[j]!) < 1e-6)) return [];
-    return [{ pieceId: piece.id, edgeId: edge.id }];
-  }));
+export function mismatchWarning(before: Measurements, after: Measurements): string | null {
+  const beforeGap = Math.abs(before.neckTotal - before.collarLength);
+  const afterGap = Math.abs(after.neckTotal - after.collarLength);
+  if (afterGap <= beforeGap + 0.1 + 1e-9) return null;
+  const beforeText = `${formatNeckCollarDifference(before)}cm`;
+  const afterText = `${formatNeckCollarDifference(after)}cm`;
+  const direction = after.collarLength > after.neckTotal ? '더 남게 됩니다' : '더 모자라게 됩니다';
+  return `수정 후 카라가 목둘레보다 ${direction} (목둘레-카라 차이: ${beforeText} → ${afterText}).`;
 }
 
-function notes(a: Adjustment, before: Pattern, after: Pattern) {
+export function changes(before: Pattern, after: Pattern): EdgeRef[] {
+  const afterById = new Map(after.pieces.map((piece) => [piece.id, piece]));
+  return before.pieces.flatMap((piece) => {
+    const afterPiece = afterById.get(piece.id);
+    return piece.edges.flatMap((edge) => {
+      const other = afterPiece?.edges.find((e) => e.id === edge.id);
+      if (other && edge.points.length === other.points.length &&
+        edge.points.every((p, j) => distance(p, other.points[j]!) < 1e-6)) return [];
+      return [{ pieceId: piece.id, edgeId: edge.id }];
+    });
+  });
+}
+
+function notchesMoved(before: Pattern, after: Pattern): boolean {
+  const afterById = new Map(after.pieces.map((piece) => [piece.id, piece]));
+  return before.pieces.some((piece) => {
+    const afterPiece = afterById.get(piece.id);
+    if (!afterPiece) return piece.notches.length > 0;
+    if (piece.notches.length !== afterPiece.notches.length) return true;
+    return piece.notches.some((p, j) => distance(p, afterPiece.notches[j]!) > 1e-6);
+  });
+}
+
+function notes(
+  a: Adjustment, before: Pattern, after: Pattern,
+  measurementsBefore: Measurements, measurementsAfter: Measurements,
+) {
   const warnings = ['수정한 선의 시접을 확인해 주세요.'];
-  if (a.kind === 'raise-front-neck') warnings.push('앞트임의 길이와 위치를 확인해 주세요.');
-  if (before.pieces.some((piece, i) => piece.notches.some((p, j) =>
-    distance(p, after.pieces[i]!.notches[j]!) > 1e-6))) {
+  if (a.kind === 'raise-front-neck') {
+    warnings.push('앞트임이 있는 디자인이라면 트임 길이와 위치를 확인해 주세요.');
+  }
+  const mismatch = mismatchWarning(measurementsBefore, measurementsAfter);
+  if (mismatch) warnings.push(mismatch);
+  if (notchesMoved(before, after)) {
     warnings.push('함께 이동한 노치의 위치를 확인해 주세요.');
   }
   return warnings;
@@ -98,6 +129,6 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
   return ok({
     adjustment, before, after, measurementsBefore, measurementsAfter: measurements.value,
     changedEdges: changes(before.pattern, after.pattern),
-    warnings: notes(adjustment, before.pattern, after.pattern),
+    warnings: notes(adjustment, before.pattern, after.pattern, measurementsBefore, measurements.value),
   });
 }
