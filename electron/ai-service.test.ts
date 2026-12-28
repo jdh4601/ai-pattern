@@ -125,10 +125,12 @@ describe('createAiService', () => {
     });
     expect(await chooseFail.propose('r1', solutionRequest)).toEqual(err({ code: 'missing-key', message: '키 없음' }));
 
+    let given: AbortSignal | undefined;
     const throwing = serviceWith({
-      analyze: async () => { throw new Error('boom'); },
+      analyze: async (_context, signal) => { given = signal; throw new Error('boom'); },
     });
     await expect(throwing.analyze('r2', context)).rejects.toThrow('boom');
-    expect(() => throwing.cancelAll()).not.toThrow();
+    throwing.cancelAll();
+    expect(given?.aborted).toBe(false); // The failed request is no longer listed as running.
   });
 });

@@ -78,6 +78,22 @@ test('formats scientific notation and leaves sub-1e-9 unchanged coordinates unto
   expect(text).toContain('4.00E+120');
 });
 
+test('writes a changed coordinate with a very large or very small exponent', () => {
+  const source = dxf(block('P', 'M', line(8, [1, 2], [3, 4]))).replace('4.0000', '4.00E+120').replace('3.0000', '3.00E-120');
+  const doc = unwrap(parseDxf(source));
+  const moved = movePoints(doc, doc.blocks[0]!, (p) => ({ x: p.x === 3e-120 ? 5 : p.x, y: p.y === 4e120 ? 5e120 : p.y }));
+  const [path] = unwrap(parseDxf(serializeDxf(moved))).blocks[0]!.paths;
+  expect(path?.points[1]?.x).toBeCloseTo(5, 6);
+  expect((path?.points[1]?.y ?? 0) / 5e120).toBeCloseTo(1, 6);
+});
+
+test('a point near zero in scientific notation can be moved', () => {
+  const doc = unwrap(parseDxf(dxf(block('P', 'M', line(8, [1, 2], [3, 4]))).replace('3.0000', '1.2246E-22')));
+  const text = serializeDxf(movePoints(doc, doc.blocks[0]!, (p) => (p.x < 1 ? { x: p.x - 5.25, y: p.y } : p)));
+  expect(text).toContain('-5.250000000E+00');
+  expect(unwrap(parseDxf(text)).blocks[0]!.paths[0]?.points[1]?.x).toBe(-5.25);
+});
+
 test('never writes -0.0000 for tiny negative coordinates and preserves + sign on non-negative results', () => {
   const source = dxf(block('P', 'M', line(8, [1, 2], [3, 4])))
     .replace('1.0000', '+1.0000')
