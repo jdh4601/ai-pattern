@@ -1,10 +1,10 @@
-import type { AiError, SymptomId } from '../../shared/ai';
+import type { AiError, PatternContext, SymptomId } from '../../shared/ai';
 import type { DesktopApi } from '../../shared/desktop';
 import type { PatternEngine } from '../../shared/pattern';
 import { err, type Result } from '../../shared/result';
 import { describeSelection, toPatternContext } from '../selection';
 import { toSolutionCards } from '../solutions';
-import { isPending } from '../state';
+import { isPending, type AskedQuestion } from '../state';
 import type { Screen } from './useScreen';
 
 const CONNECTION_FAILED: AiError = { code: 'connection-failed', message: '연결 실패. 잠시 후 다시 보내 주세요.' };
@@ -32,6 +32,11 @@ export async function stopRequest(desktop: DesktopApi, requestId: string): Promi
 export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen: Screen) {
   const { dispatch, latestState, showNotice } = screen;
 
+  const analyze = async (requestId: string, context: PatternContext) => {
+    const result = await callAi(() => desktop.analyze(requestId, context));
+    dispatch(result.ok ? { type: 'analyzed', requestId, analysis: result.value } : { type: 'ai-failed', requestId, error: result.error });
+  };
+
   const send = async () => {
     const { document, draft, step, selection: { edges }, turns } = latestState();
     if (!draft.text.trim() || isPending(step)) return;
@@ -43,19 +48,35 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
     dispatch({ type: 'send', requestId, conversationId: crypto.randomUUID(), selectionLabels: labels });
     const question = { text: draft.text.trim(), attachments: draft.attachments, selectionLabels: labels };
     const context = toPatternContext(session, question, edges, turns);
-    const result = await callAi(() => desktop.analyze(requestId, context));
-    dispatch(result.ok ? { type: 'analyzed', requestId, analysis: result.value } : { type: 'ai-failed', requestId, error: result.error });
+    await analyze(requestId, context);
+  };
+
+  const hasLostFiles = ({ lostAttachments }: AskedQuestion): boolean => {
+    if (lostAttachments.length === 0) return false;
+    showNotice(`이 대화에 첨부했던 파일(${lostAttachments.join(', ')})을 다시 넣고 질문을 다시 보내 주세요.`);
+    return true;
+  };
+
+  const answerSymptom = async (symptomId: SymptomId, answer: string) => {
+    const { document, step, turns } = latestState();
+    if (!document || step.name !== 'symptoms') return;
+    const clarification = step.analysis.symptoms.find(({ id }) => id === symptomId)?.clarification;
+    if (!clarification || hasLostFiles(step.question)) return;
+    // The next request only sees the summaries of earlier turns, so the answer carries its question.
+    const text = `${clarification.question}\n→ ${answer}`;
+    const requestId = crypto.randomUUID();
+    const context = toPatternContext(document.session, { ...step.question, text }, step.question.edges, turns);
+    showNotice(null);
+    dispatch({ type: 'answer', requestId, text });
+    await analyze(requestId, context);
   };
 
   const chooseSymptom = async (symptomId: SymptomId) => {
     const { document, step, turns } = latestState();
     if (!document || step.name !== 'symptoms') return;
     const { question, analysis } = step;
-    if (!analysis.symptoms.find(({ id }) => id === symptomId)?.canModify) return;
-    if (question.lostAttachments.length > 0) {
-      showNotice(`이 대화에 첨부했던 파일(${question.lostAttachments.join(', ')})을 다시 넣고 질문을 다시 보내 주세요.`);
-      return;
-    }
+    const symptom = analysis.symptoms.find(({ id }) => id === symptomId);
+    if (!symptom?.canModify || symptom.clarification || hasLostFiles(question)) return;
     const { session } = document;
     const requestId = crypto.randomUUID();
     // The last turn is the question itself.
@@ -83,5 +104,5 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
     await stopRequest(desktop, step.requestId);
   };
 
-  return { send, chooseSymptom, cancel };
+  return { send, answerSymptom, chooseSymptom, cancel };
 }

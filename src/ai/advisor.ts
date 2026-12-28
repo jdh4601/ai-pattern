@@ -1,6 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 
-import type { AiError, AttachmentEvidence, PatternAdvisor, PatternContext, SymptomAnalysis } from '../shared/ai';
+import type { AiError, AttachmentEvidence, DiagnosedSymptom, PatternAdvisor, PatternContext, SymptomAnalysis } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
 import { sendWithAgyCli } from './agy-cli';
@@ -85,6 +85,13 @@ const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
 const withoutChanges = (analysis: SymptomAnalysis, { measurements, lengthPieces = [] }: PatternContext): SymptomAnalysis => (measurements || lengthPieces.length > 0
   ? analysis : { ...analysis, symptoms: analysis.symptoms.map((symptom) => ({ ...symptom, canModify: false })) });
 
+/** Only what the user can press becomes a card. Anything else belongs to the answer itself. */
+const withoutDeadEnds = (analysis: SymptomAnalysis): SymptomAnalysis => {
+  const canPress = ({ canModify, clarification }: DiagnosedSymptom): boolean => canModify || clarification !== undefined;
+  const notes = analysis.symptoms.filter((symptom) => !canPress(symptom)).map(({ summary, checkPoint }) => `${summary} ${checkPoint}`);
+  return { ...analysis, intro: [analysis.intro, ...notes].join('\n\n'), symptoms: analysis.symptoms.filter(canPress) };
+};
+
 const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): PatternAdvisor => ({
   analyze: (context, signal) => run(send, readAttachment, {
     system: ANALYSIS_SYSTEM,
@@ -94,7 +101,7 @@ const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): P
     knownNumbers: knownNumbersSource(context),
     names: namesOf(context),
     parse: parseAnalysis,
-    check: (reply, known) => withoutChanges(checkAnalysis(reply, known), context),
+    check: (reply, known) => withoutDeadEnds(withoutChanges(checkAnalysis(reply, known), context)),
   }, signal),
   propose: (request, signal) => run(send, readAttachment, {
     system: SOLUTION_SYSTEM,

@@ -14,10 +14,21 @@ const shortenAdvice = {
   evidence: [],
 };
 
+const ARMHOLE = '암홀을 2cm 줄여';
+const unclearAnalysis = {
+  conversationTitle: '암홀 축소', heading: '암홀 축소 기준 확인', intro: '암홀을 줄이는 기준을 먼저 정해야 합니다.',
+  symptoms: [{
+    id: 'armhole', title: '암홀 줄이기', summary: '둘레와 깊이 중 하나를 정해야 합니다.', checkPoint: '소매산을 함께 확인하세요.', canModify: false,
+    clarification: { question: '둘레와 깊이 중 무엇을 줄일까요?', options: ['둘레를 줄입니다', '깊이를 줄입니다'] },
+  }],
+  evidence: [],
+};
+
 /** The same answers for every fake CLI. `prompt` names the attachments and `schema` tells which question was asked. */
 export const replyTo = (prompt, schema) => {
   const attachmentIds = [...prompt.matchAll(/첨부 자료 id="([^"]+)"/g)].map(([, id]) => id);
   const evidence = attachmentIds.map((attachmentId) => ({ attachmentId, note: '메모에서 요청 내용을 확인했습니다.' }));
+  if (prompt.includes(ARMHOLE) && !prompt.includes('→ 깊이')) return unclearAnalysis;
   if (prompt.includes(SHORTEN)) return schema.includes('raise-front-neck') ? shortenAdvice : shortenAnalysis;
   return schema.includes('raise-front-neck')
     ? {

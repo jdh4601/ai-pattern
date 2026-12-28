@@ -18,6 +18,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   const screen = useScreen();
   const { state, dialog, notice, dispatch, showDialog, showNotice, latestDialog } = screen;
   const [isPanelOpen, setIsPanelOpen] = useState(true);
+  const [focusRequest, setFocusRequest] = useState(0);
   const [fitRequest, setFitRequest] = useState(0);
   const files = useFiles(desktop, engine, screen, (requestId) => stopRequest(desktop, requestId));
   const questions = useQuestions(desktop, engine, screen);
@@ -25,6 +26,14 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   const { startExport, confirmExport } = useExport(desktop, engine, screen);
   const settings = useSettings(desktop, screen);
   const conversations = useConversations(desktop, engine, screen);
+  const select = (selection: PatternSelection) => dispatch({ type: 'select', selection });
+  /** A part is dragged to ask about it, so the question can be typed right away. */
+  const selectOnDrawing = (selection: PatternSelection) => {
+    select(selection);
+    if (selection.edges.length === 0) return;
+    setIsPanelOpen(true);
+    setFocusRequest((count) => count + 1);
+  };
   const togglePanel = () => setIsPanelOpen((isOpen) => !isOpen);
 
   const commands: Record<MenuCommand, () => unknown> = {
@@ -48,7 +57,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
     state, dialog, notice, isPanelOpen, fitRequest, togglePanel, confirmExport,
     ...files, ...questions, ...attachments, ...settings, ...conversations,
     setDraftText: (text: string) => dispatch({ type: 'draft-text', text }),
-    select: (selection: PatternSelection) => dispatch({ type: 'select', selection }),
+    select, selectOnDrawing, focusRequest,
     showSolution: (index: number) => dispatch({ type: 'solution-index', index }),
     back: () => dispatch({ type: 'back' }),
     apply: () => { showNotice(null); dispatch({ type: 'apply' }); },

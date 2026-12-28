@@ -1,76 +1,106 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 
-import type { AttachmentInfo, DiagnosedSymptom, SymptomAnalysis, SymptomId } from '../shared/ai';
+import type { AttachmentInfo, Clarification, DiagnosedSymptom, SymptomAnalysis, SymptomId } from '../shared/ai';
 import { EvidenceDetails } from './EvidenceDetails';
+import { InlineMarkdown, Markdown } from './Markdown';
 import styles from './SymptomList.module.css';
 
-interface SymptomCardProps { symptom: DiagnosedSymptom; onChoose(id: SymptomId): void }
+interface ActionProps { symptom: DiagnosedSymptom; onChoose(id: SymptomId): void; onAnswer(id: SymptomId, answer: string): void }
 
-function SymptomCard({ symptom, onChoose }: SymptomCardProps) {
-  const [isOpen, setOpen] = useState(false);
-  const detailsId = useId();
-  const { id, title, summary, checkPoint, canModify } = symptom;
+const canPress = ({ canModify, clarification }: DiagnosedSymptom): boolean => canModify || clarification !== undefined;
 
-  if (canModify) {
-    return (
-      <li className={styles.card}>
-        <button type="button" className={styles.choice} onClick={() => onChoose(id)}>
-          <span className={styles.body}>
-            <strong className={styles.name}>{title}</strong>
-            <span className={styles.summary}>{summary}</span>
-            <span className={styles.check}>확인할 점: {checkPoint}</span>
-          </span>
-          <span className={styles.arrow} aria-hidden="true">›</span>
-        </button>
-      </li>
-    );
-  }
-
+/** Only conversations saved by older versions hold these. New answers explain them in `intro`. */
+function Note({ symptom }: { symptom: DiagnosedSymptom }) {
   return (
-    <li className={styles.card}>
-      <button
-        type="button"
-        className={styles.choice}
-        aria-expanded={isOpen}
-        aria-controls={isOpen ? detailsId : undefined}
-        onClick={() => setOpen(!isOpen)}
-      >
-        <span className={styles.body}>
-          <span className={styles.titleRow}>
-            <strong className={styles.name}>{title}</strong>
-            <span className={styles.tag}>자동 수정 미지원</span>
-          </span>
-          <span className={styles.summary}>{summary}</span>
-        </span>
-        <span className={styles.toggle} aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
+    <p className={styles.note}>
+      <strong><InlineMarkdown text={symptom.title} /></strong>
+      <span><InlineMarkdown text={`${symptom.summary} ${symptom.checkPoint}`} /></span>
+    </p>
+  );
+}
+
+/** The text of the answer, shown as conversation and never as something to press. */
+function AnswerText({ analysis }: { analysis: SymptomAnalysis }) {
+  return (
+    <>
+      <Markdown text={analysis.intro} />
+      {analysis.symptoms.filter((symptom) => !canPress(symptom)).map((symptom) => <Note key={symptom.id} symptom={symptom} />)}
+    </>
+  );
+}
+
+/** The answers are visible at once, so that one click settles the question. */
+function Question({ symptom, clarification, onAnswer }: Pick<ActionProps, 'symptom' | 'onAnswer'> & { clarification: Clarification }) {
+  const questionId = useId();
+  const hintId = useId();
+  const next = symptom.canModify ? '답을 고르면 그 조건으로 다시 진단합니다.' : '답을 고르면 도면을 직접 고치는 방법을 안내합니다.';
+  return (
+    <>
+      <p id={questionId} className={styles.question}><InlineMarkdown text={clarification.question} /></p>
+      <div className={styles.options} role="group" aria-labelledby={questionId} aria-describedby={hintId}>
+        {clarification.options.map((option) => (
+          <button key={option} type="button" className={styles.option} onClick={() => onAnswer(symptom.id, option)}>{option}</button>
+        ))}
+      </div>
+      <p id={hintId} className={styles.hint}>{next} 다른 조건은 아래 입력창에 적어 주세요.</p>
+    </>
+  );
+}
+
+function Action({ symptom, onChoose, onAnswer }: ActionProps) {
+  const { id, title, summary, checkPoint, clarification } = symptom;
+  if (clarification) return <li><Question symptom={symptom} clarification={clarification} onAnswer={onAnswer} /></li>;
+  return (
+    <li>
+      <button type="button" className={styles.action} onClick={() => onChoose(id)}>
+        <strong className={styles.name}><InlineMarkdown text={title} /></strong>
+        <span className={styles.summary}><InlineMarkdown text={summary} /></span>
+        <span className={styles.check}>확인할 점: <InlineMarkdown text={checkPoint} /></span>
+        <span className={styles.next}>수정안 보기 <span aria-hidden="true">›</span></span>
       </button>
-      {isOpen && (
-        <div id={detailsId} className={styles.details}>
-          <p>{checkPoint}</p>
-          <p className={styles.notice}>현재 버전에서는 이 항목의 도면 자동 수정을 지원하지 않습니다.</p>
-        </div>
-      )}
     </li>
   );
 }
 
-interface SymptomListProps {
-  analysis: SymptomAnalysis;
-  attachments: readonly AttachmentInfo[];
-  onChoose(id: SymptomId): void;
+/** A diagnosis further up in the conversation. It can be read but not chosen again. */
+export function PastDiagnosis({ analysis }: { analysis: SymptomAnalysis }) {
+  const offered = analysis.symptoms.filter(canPress);
+  return (
+    <article className={styles.diagnosis} aria-label="이전 답변">
+      <AnswerText analysis={analysis} />
+      {offered.length > 0 && (
+        <>
+          <h3 className={styles.heading}>{analysis.heading}</h3>
+          <ul className={styles.offered} aria-label="이전 진단 항목">
+            {offered.map(({ id, title, clarification }) => (
+              <li key={id}>{clarification ? <InlineMarkdown text={clarification.question} /> : <strong><InlineMarkdown text={title} /></strong>}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </article>
+  );
 }
 
-export function SymptomList({ analysis, attachments, onChoose }: SymptomListProps) {
+interface SymptomListProps extends Pick<ActionProps, 'onChoose' | 'onAnswer'> {
+  analysis: SymptomAnalysis;
+  attachments: readonly AttachmentInfo[];
+}
+
+export function SymptomList({ analysis, attachments, onChoose, onAnswer }: SymptomListProps) {
+  const offered = analysis.symptoms.filter(canPress);
   return (
-    <div className={styles.diagnosis}>
-      <div className={styles.intro}>
-        <h3>{analysis.heading}</h3>
-        <p>{analysis.intro}</p>
-      </div>
-      <ul className={styles.list} aria-label="진단 항목">
-        {analysis.symptoms.map((symptom) => <SymptomCard key={symptom.id} symptom={symptom} onChoose={onChoose} />)}
-      </ul>
+    <article className={styles.diagnosis} aria-label="답변">
+      <AnswerText analysis={analysis} />
+      {offered.length > 0 && (
+        <>
+          <h3 className={styles.heading}>{analysis.heading}</h3>
+          <ul className={styles.list} aria-label="진단 항목">
+            {offered.map((symptom) => <Action key={symptom.id} symptom={symptom} onChoose={onChoose} onAnswer={onAnswer} />)}
+          </ul>
+        </>
+      )}
       <EvidenceDetails evidence={analysis.evidence} attachments={attachments} />
-    </div>
+    </article>
   );
 }

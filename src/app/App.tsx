@@ -9,7 +9,7 @@ import { err } from '../shared/result';
 import type { Tool } from '../shared/ui';
 import { Dialogs } from './Dialogs';
 import { useWorkspace } from './useWorkspace';
-import { statusMessage, toPanelView } from './view';
+import { statusMessage, toPanelView, toPastBlocks } from './view';
 
 import styles from './App.module.css';
 
@@ -51,7 +51,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               selection={selection}
               preview={shownCard?.preview ?? null}
               fitRequest={workspace.fitRequest}
-              onSelect={workspace.select}
+              onSelect={workspace.selectOnDrawing}
               onSnapModeChange={setSnapMode}
             />
           </div>
@@ -62,7 +62,9 @@ export function App({ desktop }: { desktop: DesktopApi }) {
             <Panel
               title={state.title}
               view={toPanelView(state)}
+              past={toPastBlocks(state)}
               draft={{ ...draft, hasSelection: selection.edges.length > 0 }}
+              focusRequest={workspace.focusRequest}
               error={state.error}
               history={workspace.history}
               renderDrawing={(preview) => <SolutionDrawing preview={preview} />}
@@ -74,6 +76,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               onCancel={() => void workspace.cancel()}
               onOpenSettings={() => void workspace.openSettings()}
               onChooseSymptom={(id) => void workspace.chooseSymptom(id)}
+              onAnswerSymptom={(id, answer) => void workspace.answerSymptom(id, answer)}
               onSolutionIndexChange={workspace.showSolution}
               onApply={workspace.apply}
               onBack={workspace.back}

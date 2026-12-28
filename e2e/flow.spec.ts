@@ -129,7 +129,8 @@ test('a jacket that cannot be measured is asked about and shortened without choo
 
     await page.getByRole('textbox', { name: '질문' }).fill('암홀이 좁아 팔이 당겨요');
     await page.getByRole('button', { name: '보내기' }).click();
-    await expect(page.getByText('자동 수정 미지원').first()).toBeVisible();
+    await expect(page.getByText('카라 심지 두께와 원단 탄성 회복률을 확인하세요.')).toBeVisible();
+    await expect(page.getByText('자동 수정 미지원')).toHaveCount(0);
     expect(await readFile(logPath, 'utf8')).toContain('Body_Front 1번 선');
 
     await page.getByRole('textbox', { name: '질문' }).fill('기장을 3cm 줄여 주세요');
@@ -140,6 +141,15 @@ test('a jacket that cannot be measured is asked about and shortened without choo
     await page.getByRole('button', { name: /적용/ }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
 
+    const earlier = page.getByRole('region', { name: '이전 대화' });
+    await expect(earlier).toContainText('암홀이 좁아 팔이 당겨요');
+    await expect(earlier).toContainText('기장을 3cm 줄여 주세요');
+    const first = earlier.getByText('암홀이 좁아 팔이 당겨요');
+    await expect(first).not.toBeInViewport();
+    await page.getByText('패턴 적용 완료').hover();
+    await page.mouse.wheel(0, -5000);
+    await expect(first).toBeInViewport();
+
     const exported = join(folder, 'jacket_v2.dxf');
     await answerSaveDialog(app, exported);
     await clickMenu(app, 'DXF 내보내기');
@@ -147,6 +157,60 @@ test('a jacket that cannot be measured is asked about and shortened without choo
     await expect(page.getByText('DXF로 내보냈습니다')).toBeVisible();
     expect(await readFile(original, 'latin1')).toBe(jacket());
     expect(await readFile(exported, 'latin1')).not.toBe(jacket());
+  } finally {
+    await app.close();
+  }
+});
+
+test('an unclear request is asked back and the picked answer is diagnosed again', async () => {
+  const { app, page, folder, logPath } = await startApp();
+  const original = join(folder, 'jacket.dxf');
+  await writeFile(original, jacket(), 'latin1');
+  try {
+    await answerOpenDialog(app, original);
+    await clickMenu(app, 'DXF 가져오기');
+    await page.getByRole('textbox', { name: '질문' }).fill('암홀을 2cm 줄여 주세요');
+    await page.getByRole('button', { name: '보내기' }).click();
+    await page.getByRole('button', { name: '깊이를 줄입니다' }).click();
+    await expect(page.getByText('→ 깊이를 줄입니다')).toBeVisible();
+    await expect(page.getByRole('list', { name: '진단 항목', exact: true })).toBeVisible();
+    const requests = (await readFile(logPath, 'utf8')).trim().split('\n');
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toContain('둘레와 깊이 중 무엇을 줄일까요?');
+  } finally {
+    await app.close();
+  }
+});
+
+test('dragging over the drawing puts the cursor in the input, also when the panel was closed', async () => {
+  const { app, page, folder } = await startApp();
+  const original = join(folder, 'demo.dxf');
+  await writeFile(original, garment(), 'latin1');
+  const drag = async (): Promise<void> => {
+    const box = (await page.getByRole('img', { name: '패턴 도면' }).boundingBox())!;
+    await page.mouse.move(box.x + 20, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 20, box.y + box.height - 20, { steps: 5 });
+    await page.mouse.up();
+  };
+  const input = page.getByRole('textbox', { name: '질문' });
+  const chip = page.getByRole('button', { name: '선택 영역 삭제' });
+  try {
+    await answerOpenDialog(app, original);
+    await clickMenu(app, 'DXF 가져오기');
+    await expect(page.getByText('Demo').first()).toBeVisible();
+    await drag();
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(chip).toBeHidden();
+
+    await page.getByRole('button', { name: /접기|닫기/ }).first().click();
+    await expect(input).toBeHidden();
+    await drag();
+    await expect(chip).toBeVisible();
+    await expect(input).toBeFocused();
+    await page.keyboard.type('이 부분 이름이 뭐야');
+    await expect(input).toHaveValue('이 부분 이름이 뭐야');
   } finally {
     await app.close();
   }

@@ -13,7 +13,9 @@ export function panelProps(overrides: Partial<PanelProps> = {}): PanelProps {
   return {
     title: '새 대화',
     view: { step: 'compose', selected: [], related: [] },
+    past: [],
     draft: { text: '', attachments: [], hasSelection: false },
+    focusRequest: 0,
     error: null,
     history: [],
     renderDrawing: () => <div>확대 그림</div>,
@@ -25,6 +27,7 @@ export function panelProps(overrides: Partial<PanelProps> = {}): PanelProps {
     onCancel: jest.fn(),
     onOpenSettings: jest.fn(),
     onChooseSymptom: jest.fn(),
+    onAnswerSymptom: jest.fn(),
     onSolutionIndexChange: jest.fn(),
     onApply: jest.fn(),
     onBack: jest.fn(),

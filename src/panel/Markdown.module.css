@@ -1,0 +1,21 @@
+.markdown { display: flex; flex-direction: column; gap: 10px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
+.markdown p, .markdown h4, .markdown ul, .markdown ol, .markdown blockquote, .markdown pre { margin: 0; }
+.markdown h4 { font-size: 15px; font-weight: 600; }
+.markdown strong { font-weight: 700; }
+.markdown ul, .markdown ol { padding-left: 22px; }
+.markdown li + li, .markdown li > ul, .markdown li > ol { margin-top: 4px; }
+.markdown li > p + p { margin-top: 6px; }
+.markdown blockquote { padding-left: 12px; border-left: 2px solid var(--border-strong); }
+.markdown hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--border); }
+.markdown code { padding: 1px 5px; border-radius: 4px; background: var(--control); font-size: 0.92em; }
+.markdown pre { padding: 10px 12px; border-radius: 8px; background: var(--control); overflow-x: auto; }
+.markdown pre code { padding: 0; background: none; }
+
+/* A wide table scrolls by itself, so that it never widens a narrow panel. */
+.table { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+.table:focus-visible { outline: 2px solid var(--label); outline-offset: 2px; }
+.table table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.45; }
+.table th, .table td { min-width: 72px; padding: 7px 10px; text-align: left; vertical-align: top; word-break: keep-all; }
+.table th { background: var(--control); font-weight: 600; }
+.table tr + tr td, .table tbody td { border-top: 1px solid var(--border); }
+.table th + th, .table td + td { border-left: 1px solid var(--border); }

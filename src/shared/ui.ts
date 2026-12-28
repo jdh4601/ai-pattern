@@ -54,12 +54,23 @@ export type PanelView =
     }
   | { step: 'applied'; card: SolutionCard };
 
+/** What was answered before the current step. It can be read but not pressed. */
+export type PastBlock =
+  | { kind: 'question'; question: SentQuestion }
+  | { kind: 'diagnosis'; analysis: SymptomAnalysis }
+  | { kind: 'solutions'; summary: string; cards: readonly SolutionCard[] }
+  | { kind: 'applied'; card: SolutionCard };
+
 export interface Draft { text: string; attachments: readonly AttachmentInfo[]; hasSelection: boolean }
 
 export interface PanelProps {
   title: string;
   view: PanelView;
+  /** Oldest first. */
+  past: readonly PastBlock[];
   draft: Draft;
+  /** Each increase moves the cursor to the input. */
+  focusRequest: number;
   /** Shown above the input. The draft is kept so that the question can be sent again. */
   error: AiError | null;
   history: readonly ConversationSummary[];
@@ -73,6 +84,8 @@ export interface PanelProps {
   onCancel(): void;
   onOpenSettings(): void;
   onChooseSymptom(id: SymptomId): void;
+  /** Sends the picked answer to the question of an unclear diagnosis. */
+  onAnswerSymptom(id: SymptomId, answer: string): void;
   onSolutionIndexChange(index: number): void;
   onApply(): void;
   /** Solutions go back to symptoms. The applied step has no buttons: undo and export are in the macOS menu. */

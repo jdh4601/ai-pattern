@@ -293,3 +293,55 @@ describe('undo/redo and multi-turn invariants', () => {
     expect(reduce(reidentified, { type: 'apply' })).toBe(reidentified);
   });
 });
+
+describe('the earlier conversation', () => {
+  const ask = (text: string, requestId: string): readonly AppAction[] => [
+    { type: 'draft-text', text }, { type: 'send', requestId, conversationId: 'c1', selectionLabels: [] },
+  ];
+  const second = run([...ask('다시 질문', 'r3'), { type: 'analyzed', requestId: 'r3', analysis }], reduce(solutions, { type: 'apply' }));
+
+  test('an answered step stays readable after the next answer', () => {
+    expect(symptoms.log).toEqual([]);
+    expect(second.log).toMatchObject([{ name: 'applied', from: { question: { text: '카라가 처져요' } } }]);
+  });
+
+  test('a failed question adds nothing', () => {
+    const failed = run([...ask('다시 질문', 'r3'), { type: 'ai-failed', requestId: 'r3', error: { code: 'connection-failed', message: '' } }], symptoms);
+    expect(failed.log).toEqual([]);
+  });
+
+  test('undo and redo bring back the conversation of that moment', () => {
+    const undone = reduce(second, { type: 'undo' });
+    expect(undone.log).toEqual([]);
+    expect(reduce(undone, { type: 'redo' }).log).toEqual(second.log);
+  });
+
+  test('a restored conversation lists its earlier turns, and a new one is empty', () => {
+    const turns = ['처음', '마지막'].map((question) => ({ question, heading: `${question} 제목`, intro: '요약' }));
+    if (symptoms.step.name !== 'symptoms') throw new Error('unexpected step');
+    const restored = reduce(second, { type: 'restored', conversationId: 'c2', title: '제목', step: symptoms.step, turns });
+    expect(restored.log).toMatchObject([{ name: 'symptoms', question: { text: '처음' }, analysis: { heading: '처음 제목', symptoms: [] } }]);
+    expect(reduce(restored, { type: 'new-conversation' }).log).toEqual([]);
+  });
+});
+
+describe('answering a question of the AI', () => {
+  const answered = reduce({ ...symptoms, draft: { text: '쓰던 글', attachments: [] } }, { type: 'answer', requestId: 'r4', text: '깊이를 줄입니다' });
+
+  test('sends the answer with the lines of the first question and keeps what was being typed', () => {
+    expect(answered.step).toMatchObject({ name: 'analyzing', question: { text: '깊이를 줄입니다', edges, selectionLabels: ['앞목둘레'] } });
+    expect(answered.draft.text).toBe('쓰던 글');
+  });
+
+  test('is ignored when no diagnosis is shown', () => {
+    expect(reduce(solutions, { type: 'answer', requestId: 'r4', text: '깊이' })).toBe(solutions);
+  });
+
+  test('comes back to the input when it fails', () => {
+    const sentAnswer = reduce(symptoms, { type: 'answer', requestId: 'r4', text: '깊이를 줄입니다' });
+    const failed = reduce(sentAnswer, { type: 'ai-failed', requestId: 'r4', error: { code: 'connection-failed', message: '' } });
+    expect(failed.step.name).toBe('symptoms');
+    expect(failed.draft.text).toBe('깊이를 줄입니다');
+    expect(failed.selection.edges).toEqual(edges);
+  });
+});

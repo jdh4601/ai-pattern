@@ -20,7 +20,7 @@ export const analysisReply: SymptomAnalysis = {
       title: '원단 복원력 및 심지 점검',
       summary: '착용 중 늘어짐은 원단 복원력과 심지 강성에 영향을 받습니다.',
       checkPoint: '카라 원단과 심지의 신축 회복 상태를 확인하세요.',
-      canModify: false,
+      canModify: true,
     },
   ],
   evidence: [],

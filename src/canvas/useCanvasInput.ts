@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { isAwaitingInput } from '../shared/awaiting-input';
 import type { PatternEngine, PatternSession, Point, SnapMode } from '../shared/pattern';
 import type { PatternSelection } from '../shared/ui';
 import { snapModeForKey } from './measure-tools';
@@ -26,7 +27,7 @@ export function pointerInElement(el: Element, clientX: number, clientY: number):
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
+  if (!(target instanceof HTMLElement) || isAwaitingInput(target)) return false;
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
 }
@@ -73,8 +74,8 @@ function isBlockedSpaceContext(e: KeyboardEvent, pointerOverCanvas: boolean): bo
   ) {
     return true;
   }
-  const focusedButton = isButtonElement(e.target) || isButtonElement(document.activeElement);
-  return focusedButton && !pointerOverCanvas;
+  const usesSpace = [e.target, document.activeElement].some((el) => isButtonElement(el) || (el instanceof Element && isAwaitingInput(el)));
+  return usesSpace && !pointerOverCanvas;
 }
 
 export function useContainerSize(ref: RefObject<HTMLDivElement | null>) {

@@ -1,4 +1,5 @@
 import type { AttachmentEvidence, AttachmentInfo } from '../shared/ai';
+import { InlineMarkdown } from './Markdown';
 import styles from './SymptomList.module.css';
 
 interface EvidenceDetailsProps {
@@ -20,7 +21,7 @@ export function EvidenceDetails({ evidence, attachments }: EvidenceDetailsProps)
         {rows.map(({ id, name, note }, index) => (
           <div key={`${id}-${index}`}>
             <dt>{name}</dt>
-            <dd>{note || '원본에서 확인되지 않은 숫자가 있어 설명을 숨겼습니다.'}</dd>
+            <dd><InlineMarkdown text={note || '원본에서 확인되지 않은 숫자가 있어 설명을 숨겼습니다.'} /></dd>
           </div>
         ))}
       </dl>

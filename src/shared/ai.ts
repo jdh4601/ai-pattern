@@ -41,6 +41,9 @@ export interface PatternContext {
 /** `note` is empty when every sentence quoted a number that the attached text does not contain. */
 export interface AttachmentEvidence { attachmentId: string; note: string }
 
+/** `options` holds two to four answers that the user can pick. */
+export interface Clarification { question: string; options: readonly string[] }
+
 export interface DiagnosedSymptom {
   id: string;
   title: string;
@@ -48,6 +51,8 @@ export interface DiagnosedSymptom {
   checkPoint: string;
   /** True only when the current geometry engine can safely modify the drawing for this diagnosis. */
   canModify: boolean;
+  /** Asked before anything else when the request can be read in more than one way. */
+  clarification?: Clarification;
 }
 
 export interface SymptomAnalysis {

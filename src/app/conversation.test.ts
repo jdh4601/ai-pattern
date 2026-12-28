@@ -166,7 +166,6 @@ describe('a damaged record is refused', () => {
   test.each([
     ['an amount of zero', { ...saved, proposals: [{ ...saved.proposals[0], adjustment: { kind: 'narrow-neck', mm: 0 } }] }],
     ['a negative amount', { ...saved, proposals: [{ ...saved.proposals[0], adjustment: { kind: 'narrow-neck', mm: -5 } }] }],
-    ['no diagnosis', { ...saved, analysis: { ...saved.analysis, symptoms: [] } }],
     ['two diagnoses with one id', { ...saved, analysis: { ...saved.analysis, symptoms: [...analysis.symptoms, ...analysis.symptoms] } }],
   ])('with %s', (_name, record) => {
     expect(readSnapshot(saved)).not.toBeNull();
@@ -179,4 +178,17 @@ test('a saved length change comes back with its pieces and its direction', () =>
   const shown = { ...solutions, cards: [{ ...solutions.cards[0]!, preview: { ...preview, adjustment: length } }] };
   const saved = roundTrip({ ...initialState, document, step: shown, turns: [turn] } as AppState);
   expect(readSnapshot(saved)).toMatchObject({ proposals: [{ adjustment: length }], chosen: length });
+});
+
+test('the question of an unclear diagnosis is saved with it', () => {
+  const clarification = { question: '무엇을 줄일까요?', options: ['둘레', '깊이'] };
+  const unclear = { ...analysis, symptoms: [{ ...analysis.symptoms[0]!, clarification }] };
+  const saved = roundTrip({ ...initialState, document, step: { name: 'symptoms', question, analysis: unclear }, turns: [turn] } as AppState);
+  expect(readSnapshot(saved)?.analysis.symptoms[0]).toMatchObject({ clarification });
+});
+
+test('a plain answer without diagnoses can be saved and read', () => {
+  const plain = { ...analysis, symptoms: [] };
+  const saved = roundTrip({ ...initialState, document, step: { name: 'symptoms', question, analysis: plain }, turns: [turn] } as AppState);
+  expect(readSnapshot(saved)?.analysis).toMatchObject({ intro: analysis.intro, symptoms: [] });
 });

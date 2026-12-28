@@ -7,12 +7,14 @@ import { ErrorNotice } from './ErrorNotice';
 import { MeasureList } from './MeasureList';
 import styles from './Panel.module.css';
 import { PanelHeader } from './PanelHeader';
+import { PastConversation } from './PastConversation';
 import { PendingStatus } from './PendingStatus';
 import { QuestionBubble } from './QuestionBubble';
 import { ResizeHandle } from './ResizeHandle';
 import { SolutionActions, SolutionView } from './SolutionView';
 import { SymptomList } from './SymptomList';
 import { useRetry } from './useRetry';
+import { useScrollToCurrent } from './useScrollToCurrent';
 
 function Conversation(props: PanelProps) {
   const { view } = props;
@@ -27,9 +29,9 @@ function Conversation(props: PanelProps) {
   if (view.step === 'applied') return <AppliedView card={view.card} />;
   return (
     <div className={view.step === 'solutions' ? `${styles.thread} ${styles.solving}` : styles.thread}>
-      <QuestionBubble question={view.question} />
+      {(view.step === 'analyzing' || view.step === 'symptoms') && <QuestionBubble question={view.question} />}
       {(view.step === 'analyzing' || view.step === 'proposing') && <PendingStatus step={view.step} onCancel={props.onCancel} />}
-      {view.step === 'symptoms' && <SymptomList analysis={view.analysis} attachments={view.question.attachments} onChoose={props.onChooseSymptom} />}
+      {view.step === 'symptoms' && <SymptomList analysis={view.analysis} attachments={view.question.attachments} onChoose={props.onChooseSymptom} onAnswer={props.onAnswerSymptom} />}
       {view.step === 'solutions' && (
         <SolutionView
           summary={view.summary}
@@ -49,13 +51,17 @@ export function Panel(props: PanelProps) {
   const ref = useRef<HTMLElement>(null);
   const { step } = props.view;
   const retry = useRetry(props);
+  const { scrollerRef, currentRef } = useScrollToCurrent(`${props.title}-${step}-${props.past.length}`);
   const isPending = step === 'analyzing' || step === 'proposing';
   return (
     <aside ref={ref} className={styles.panel} aria-label="도우미">
       <ResizeHandle panelRef={ref} onWidthChange={props.onWidthChange} />
       <PanelHeader {...props} isPending={isPending} />
-      <div className={styles.conversation}>
-        <Conversation {...props} />
+      <div ref={scrollerRef} className={styles.conversation} data-testid="conversation">
+        <PastConversation blocks={props.past} />
+        <div ref={currentRef} data-current="">
+          <Conversation {...props} />
+        </div>
       </div>
       {props.view.step === 'solutions' && (
         <SolutionActions canApply={props.view.cards.length > 0} onBack={props.onBack} onApply={props.onApply} />
