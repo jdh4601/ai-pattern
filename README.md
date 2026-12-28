@@ -1,43 +1,47 @@
 # AI Pattern
 
-옷 패턴 DXF를 열고, 고칠 내용을 말로 적으면 AI가 수정안을 만들어 주는 macOS 앱입니다. 수정안의 모양과 치수를 비교한 뒤 적용하고, 새 DXF로 저장합니다.
+English | [한국어](README.ko.md)
 
-[![재킷 기장과 암홀을 수정하고 이전 버전으로 돌아가는 시연](docs/demo/ai-pattern-demo.gif)](docs/demo/ai-pattern-demo.mp4)
+A macOS app for garment pattern makers. Open a pattern DXF, say what you want to change, and the AI suggests a fix. Compare the new shape and measurements, apply the change, and save a new DXF.
 
-견본 재킷의 기장을 3cm, 암홀 깊이를 1cm 줄이고 원본으로 돌아가는 과정입니다. AI를 기다리는 시간은 줄였습니다. 그림을 누르면 [원본 영상(50초)](docs/demo/ai-pattern-demo.mp4)이 열립니다.
+[![Shortening a jacket, making its armhole shallower, and going back to an earlier version](docs/demo/ai-pattern-demo-en.gif)](docs/demo/ai-pattern-demo-en.mp4)
 
-## 할 수 있는 일
+The demo shortens a sample jacket by 3 cm, makes the armhole 1 cm shallower, and then returns to the original. The time spent waiting for the AI is shortened. Click the image to open the [full video (50 seconds)](docs/demo/ai-pattern-demo-en.mp4).
 
-- **말로 수정하기:** "몸판 기장을 3cm 줄여 주세요"처럼 적으면 됩니다. 뜻이 분명하지 않으면 AI가 되묻습니다.
-- **부분을 가리켜 묻기:** 도면을 드래그하면 그 부분의 치수가 질문에 함께 들어갑니다.
-- **자료 첨부하기:** 도식화 이미지나 작업지시서를 대화 패널에 끌어다 놓습니다. 이미지, PDF, 텍스트, DXF를 읽습니다.
-- **적용하기 전에 비교하기:** 바뀌는 선은 주황색으로, 치수는 `76.7 → 73.7`처럼 표시합니다.
-- **이전 버전으로 돌아가기:** 적용한 수정이 왼쪽 수정 이력에 쌓입니다. 파일을 다시 열어도 남아 있습니다.
-- **현장 용어로 묻기:** 사이바, 미까시, 이세 같은 봉제 용어를 이해합니다.
+> The app's interface and the AI's instructions are in Korean. Button and menu names below are given in Korean with a translation.
 
-### AI가 직접 고칠 수 있는 부분
+## What it does
 
-| 부위 | 수정 |
+- **Change a pattern in plain words.** Write something like "몸판 기장을 3cm 줄여 주세요" (shorten the body by 3 cm). If the request is unclear, the AI asks back.
+- **Point at a part.** Drag over the drawing, and the measurements of that part go along with your question.
+- **Attach references.** Drop a technical sketch or a work order on the chat panel. It reads images, PDF, text and DXF files.
+- **Compare before applying.** Changed lines are shown in orange, and measurements as `76.7 → 73.7`.
+- **Go back to any version.** Applied changes are listed in the history on the left, and they are still there when you open the file again.
+- **Use workshop terms.** It knows the Korean sewing-room vocabulary, such as 사이바 (side panel), 미까시 (facing) and 이세 (ease).
+
+### What the AI can change by itself
+
+| Part | Change |
 |---|---|
-| 기장 | 몸판과 소매를 늘리거나 줄이기 |
-| 암홀 | 깊이 또는 둘레 조정 |
-| 품과 소매통 | 조각별 또는 완성 둘레로 조정 |
-| 목과 카라 | 목너비 줄이기, 앞목 올리기, 카라 길이 맞추기 |
+| Length | Lengthen or shorten the body and sleeves |
+| Armhole | Adjust the depth or the girth |
+| Body and sleeve width | Adjust each piece or the whole finished girth |
+| Neck and collar | Narrow the neck, raise the front neck, match the collar to the neckline |
 
-도면마다 할 수 있는 수정이 다릅니다. 앱이 먼저 계산해 보고 가능한 수정만 AI에 알려 줍니다. 나머지 질문에는 글로 답합니다.
+What is possible depends on the drawing. The app tries each change first and tells the AI only about the ones that work. Other questions are answered in writing.
 
-## 시작하기
+## Getting started
 
-### 준비물
+### Requirements
 
-- Apple Silicon Mac
-- Node.js (26에서 확인했습니다)
-- 다음 중 하나의 AI 연결
-  - 로그인된 Codex CLI
-  - 로그인된 Antigravity CLI(`agy`). Codex를 쓸 수 없을 때 자동으로 사용합니다.
-  - Claude API 키. 앱 설정에 등록하면 Claude를 사용합니다.
+- A Mac with Apple silicon
+- Node.js (tested with version 26)
+- One of these AI connections:
+  - Codex CLI, signed in
+  - Antigravity CLI (`agy`), signed in. It is used automatically when Codex is not available.
+  - A Claude API key. Once you add it in the app's settings, the app uses Claude.
 
-### 실행
+### Run
 
 ```bash
 git clone https://github.com/jdh4601/ai-pattern.git
@@ -46,50 +50,50 @@ npm install
 npm start
 ```
 
-앱으로 만들려면 `npm run package`를 실행합니다. `release/mac-arm64/AI Pattern.app`이 만들어지며, 임시 서명이라 만든 Mac에서만 쓸 수 있습니다.
+To build an app, run `npm run package`. It creates `release/mac-arm64/AI Pattern.app`. The signature is a temporary one, so the app runs only on the Mac that built it.
 
-### 사용 순서
+### Use
 
-1. `⌘O`로 DXF를 엽니다.
-2. 고칠 내용을 적습니다. 필요하면 도면을 드래그하거나 파일을 끌어다 놓습니다.
-3. **수정안 보기**를 누르고 모양과 치수를 확인한 뒤 **적용하기**를 누릅니다.
-4. `⌘E`로 새 DXF를 저장합니다.
+1. Press `⌘O` and open a DXF.
+2. Write what you want to change. If it helps, drag over the drawing or drop a file.
+3. Click **수정안 보기** (show the change), check the shape and measurements, and click **적용하기** (apply).
+4. Press `⌘E` to save a new DXF.
 
-`⌘Z`로 실행을 취소하고 `⇧⌘Z`로 다시 실행합니다.
+`⌘Z` undoes a change and `⇧⌘Z` redoes it.
 
-## 치수를 다루는 원칙
+## How measurements are handled
 
-- 치수와 도면은 AI가 아니라 앱이 계산합니다.
-- 앱의 치수, 질문, 첨부에 없는 수치를 AI가 쓰면 화면에 표시하지 않습니다.
-- 원본 DXF는 덮어쓰지 않습니다.
-- 질문하면 질문 내용과 첨부 파일, 도면의 치수가 연결된 AI 서비스로 전송됩니다. 치수를 계산할 수 없는 도면에서는 선의 위치와 모양도 전송됩니다.
+- The app calculates the measurements and the drawing, not the AI.
+- If the AI writes a number that is not in the app's measurements, your question or your attachments, the app does not show it.
+- The original DXF is never overwritten.
+- When you ask a question, the question, its attachments and the drawing's measurements are sent to the AI service you connected. For drawings the app cannot measure, the position and shape of the lines are sent as well.
 
-## 아직 안 되는 것
+## Limitations
 
-- 식서가 가로인 조각, 이름으로 부위를 알 수 없는 조각, 내부선이 수정할 선에 닿은 조각은 자동으로 고치지 못할 때가 많습니다.
-- 두 장으로 된 소매는 암홀을 고친 뒤 소매산을 직접 맞춰야 합니다.
-- 선과 곡선 그리기, 절개, 노치, 시접 편집, 그레이딩은 지원하지 않습니다.
-- 재단하기 전에 시접, 노치, 맞물리는 봉제선을 반드시 직접 확인해 주세요.
+- The app often cannot change pieces with a horizontal grainline, pieces whose name does not tell which part they are, or pieces with internal lines that touch the line to be changed.
+- With a two-piece sleeve, you need to match the sleeve cap by hand after changing the armhole.
+- Drawing lines and curves, slashing, editing notches and seam allowances, and grading are not supported.
+- Always check seam allowances, notches and matching seams yourself before cutting.
 
-## 개발
+## Development
 
-| 명령 | 하는 일 |
+| Command | What it does |
 |---|---|
-| `npm start` | 빌드하고 앱을 엽니다 |
-| `npm run check` | 타입 검사와 단위 테스트를 실행합니다 |
-| `npm run e2e` | 실제 앱 창에서 전체 흐름을 테스트합니다. 가짜 AI를 사용하므로 계정이 필요 없습니다 |
-| `npm run package` | macOS 앱을 만듭니다 |
+| `npm start` | Builds and opens the app |
+| `npm run check` | Runs the type check and unit tests |
+| `npm run e2e` | Tests the whole flow in a real app window. It uses a fake AI, so no account is needed |
+| `npm run package` | Builds the macOS app |
 
-Electron, React, TypeScript로 만들었습니다.
+Built with Electron, React and TypeScript.
 
-| 폴더 | 내용 |
+| Folder | Contents |
 |---|---|
-| `src/core/` | DXF 읽기와 쓰기, 치수 계산, 도면 수정 |
-| `src/canvas/` | 도면 화면과 도구 |
-| `src/panel/` | 대화 패널 |
-| `src/history/` | 수정 이력 창 |
-| `src/ai/` | AI 연결, 프롬프트, 답변 검사 |
-| `src/app/` | 화면 연결과 상태 |
-| `electron/` | 파일, 메뉴, 저장 |
+| `src/core/` | Reading and writing DXF, measuring, changing the drawing |
+| `src/canvas/` | The drawing view and its tools |
+| `src/panel/` | The chat panel |
+| `src/history/` | The version history |
+| `src/ai/` | AI connections, prompts, and checks on the answers |
+| `src/app/` | State, and the code that connects the parts |
+| `electron/` | Files, menus and storage |
 
-AI에게 용어나 현장 관행을 가르치려면 `src/ai/knowledge/`에 `# 제목`으로 시작하는 md 파일을 넣고 다시 빌드합니다. 반드시 지켜야 하는 규칙은 `src/ai/pattern-rules.md`에 적습니다. 파일별 안내는 [AGENTS.md](AGENTS.md)에 있습니다.
+To teach the AI new terms or workshop practices, add a Markdown file that starts with `# Title` to `src/ai/knowledge/` and build again. Rules that must always be followed go in `src/ai/pattern-rules.md`. [AGENTS.md](AGENTS.md) (in Korean) lists which file to change for what.
