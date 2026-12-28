@@ -4,10 +4,14 @@ import { err, ok, type Result } from '../shared/result';
 import { contour, dot, factorFor, last, notchLayers, paths, splitEdges } from './geometry';
 import { recognize, upDirection } from './neck';
 
+const SECONDARY_PART = /(?:^|[\s_-])(?:sleeves?|pocket|cuff|placket|yoke|facing|panel|tab|hood|stand)(?:$|[\s_-])/i;
+
 function identify(name: string): PieceRole | null {
-  if (/(?:FR|\bFRONT|앞판)$/i.test(name)) return 'front';
-  if (/(?:BK|\bBACK|뒤판)$/i.test(name)) return 'back';
-  if (/(?:CO|\bCOLLAR|카라|에리)$/i.test(name)) return 'collar';
+  const base = name.trim().replace(/(?:[\s_-]self(?:fabric)?)(?:[\s_-]\d+)?$/i, '');
+  if (SECONDARY_PART.test(base)) return null;
+  if (/(?:(?:^|[\s_\d-]|\d[A-Z])FR|(?:^|[\s_-])(?:FRONT(?:[\s_-](?:BODY|BODICE))?|앞판|앞몸판))$/i.test(base)) return 'front';
+  if (/(?:(?:^|[\s_\d-]|\d[A-Z])BK|(?:^|[\s_-])(?:BACK(?:[\s_-](?:BODY|BODICE))?|뒤판|뒤몸판))$/i.test(base)) return 'back';
+  if (/(?:(?:^|[\s_\d-]|\d[A-Z])CO|(?:^|[\s_-])(?:COLLAR|카라|칼라|에리))$/i.test(base)) return 'collar';
   return null;
 }
 
