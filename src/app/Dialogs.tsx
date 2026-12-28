@@ -1,0 +1,35 @@
+import { ApiKeyDialog, ExportDialog, ExportDoneDialog, PieceDialog } from '../panel';
+import { OpenOptionsDialog } from './OpenOptionsDialog';
+import { labelOf } from './selection';
+import type { useWorkspace } from './useWorkspace';
+
+export function Dialogs({ workspace }: { workspace: ReturnType<typeof useWorkspace> }) {
+  const { dialog, closeDialog, state: { document, past } } = workspace;
+  if (!dialog) return null;
+  if (dialog.name === 'settings') {
+    return (
+      <ApiKeyDialog hasKey={dialog.hasKey} isSaving={dialog.isSaving} error={dialog.error}
+        onSave={(key) => void workspace.saveApiKey(key)} onClear={() => void workspace.clearApiKey()} onClose={closeDialog} />
+    );
+  }
+  if (dialog.name === 'open-options') {
+    return <OpenOptionsDialog dialog={dialog} onCancel={closeDialog} onConfirm={workspace.chooseOpenOptions} />;
+  }
+  if (!document) return null;
+  const { pattern, measurements } = document.session;
+  if (dialog.name === 'pieces') {
+    const needsEdges = !measurements.ok && measurements.error.code === 'edges-unidentified';
+    const edges = needsEdges ? pattern.pieces.filter(({ role }) => role && role !== 'other').flatMap((piece) =>
+      piece.edges.map((edge, i) => ({ ref: { pieceId: piece.id, edgeId: edge.id }, role: edge.role, label: `${piece.name} ${i + 1}번 선 (${labelOf(edge)})` }))) : [];
+    return <PieceDialog pieces={pattern.pieces} edges={edges} message={dialog.message} onCancel={closeDialog} onConfirm={workspace.assignRoles} />;
+  }
+  if (dialog.name === 'exported') {
+    return <ExportDoneDialog fileName={dialog.fileName} originalFileName={dialog.originalFileName} onClose={closeDialog} />;
+  }
+  const warnings = [...new Set(past.flatMap(({ step }) => (step.name === 'solutions' ? step.cards[step.index]?.preview.warnings ?? [] : [])))];
+  return (
+    <ExportDialog fileName={dialog.fileName} format={/\bASTM\b/i.test(document.session.source) ? 'ASTM' : '원본과 같은 DXF'} pieceCount={pattern.pieces.length} size={pattern.size}
+      otherSizeCount={pattern.sizes.filter((size) => size !== pattern.size).length} warnings={warnings}
+      isSaving={dialog.isSaving} error={dialog.error} onCancel={closeDialog} onExport={() => void workspace.confirmExport()} />
+  );
+}
