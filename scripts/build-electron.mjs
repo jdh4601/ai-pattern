@@ -1,4 +1,4 @@
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, cpSync, rmSync } from 'node:fs';
 import { build } from 'esbuild';
 
 await build({
@@ -14,3 +14,6 @@ await build({
 });
 
 copyFileSync('src/ai/pattern-rules.md', 'dist-electron/pattern-rules.md');
+// A file that was renamed or removed must not stay in the app.
+rmSync('dist-electron/knowledge', { recursive: true, force: true });
+cpSync('src/ai/knowledge', 'dist-electron/knowledge', { recursive: true });

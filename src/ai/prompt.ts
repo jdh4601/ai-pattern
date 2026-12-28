@@ -1,9 +1,13 @@
 import type { ConversationTurn, PatternContext, SolutionRequest } from '../shared/ai';
 import { formatCm, formatNeckCollarDifference } from '../shared/measure';
 import type { Adjustment, Measurements } from '../shared/pattern';
-import { loadPatternRules } from './rules';
+import { loadKnowledge, loadPatternRules } from './rules';
 
 const COMMON_RULES = `${loadPatternRules()}
+
+아래는 참고 지식이다. 위의 규칙과 지식이 다르면 규칙을 따른다. 지식에 있다고 해서 앱이 그 수정을 할 수 있는 것은 아니다.
+
+${loadKnowledge()}
 
 너는 의류 패턴사를 돕는 패턴 전문가다. 앱이 DXF에서 계산한 모든 치수, 선택한 선, 사용자의 질문, 이전 대화 맥락, 모든 첨부 자료(텍스트·이미지·PDF·DXF 치수 요약)를 충분히 대조하고 원인을 깊이 추론한 뒤 판단한다.
 
