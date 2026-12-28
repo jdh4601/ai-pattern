@@ -175,12 +175,22 @@ test('the key is typed hidden and saved without surrounding spaces', async () =>
   expect(onSave).toHaveBeenCalledWith('test-key');
 });
 
-test('without a key the window says the signed-in Codex CLI is used', () => {
+test('without a key the window says Codex CLI is used with automatic Gemini fallback', () => {
   const { rerender } = render(<ApiKeyDialog {...keyProps} />);
   const notice = 'API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2)를 사용합니다.';
   expect(screen.getByRole('dialog')).toHaveTextContent(notice);
+  expect(screen.getByRole('dialog')).toHaveTextContent(/Gemini 4 Neon.*자동 전환/);
   rerender(<ApiKeyDialog {...keyProps} hasKey />);
   expect(screen.getByRole('dialog')).not.toHaveTextContent('CLI');
+  expect(screen.getByRole('dialog')).not.toHaveTextContent('Gemini');
+});
+
+test('a blank whitespace API key cannot be saved', async () => {
+  const onSave = jest.fn();
+  render(<ApiKeyDialog {...keyProps} onSave={onSave} />);
+  await userEvent.type(keyInput(), '   {Enter}');
+  expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
+  expect(onSave).not.toHaveBeenCalled();
 });
 
 test('a stored key is never shown again and can be removed', async () => {
