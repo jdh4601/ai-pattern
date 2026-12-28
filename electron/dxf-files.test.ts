@@ -40,6 +40,28 @@ describe('openDxf', () => {
     expect(missing).toMatchObject({ error: { code: 'unreadable' } });
     expect(JSON.stringify(missing)).not.toContain('secret');
   });
+
+  it('rejects a DXF larger than the 50MB limit before reading it', async () => {
+    const directory = await makeDirectory();
+    const file = path.join(directory, 'huge.dxf');
+    await writeFile(file, 'small');
+    const dialogs = createFakeDialogs();
+    dialogs.openFiles.mockResolvedValue([file]);
+    const realStat = fs.stat;
+    const readSpy = jest.spyOn(fs, 'readFile');
+    const statSpy = jest.spyOn(fs, 'stat').mockImplementation(async (target, opts) => {
+      const info = await realStat(target, opts as Parameters<typeof fs.stat>[1]);
+      return { ...info, size: 50_000_001n } as unknown as Awaited<ReturnType<typeof fs.stat>>;
+    });
+    try {
+      const result = await createDxfFiles(dialogs).openDxf();
+      expect(result).toMatchObject({ ok: false, error: { code: 'unsupported', message: expect.stringContaining('50MB') } });
+      expect(readSpy).not.toHaveBeenCalled();
+    } finally {
+      statSpy.mockRestore();
+      readSpy.mockRestore();
+    }
+  });
 });
 
 describe('suggestExportName', () => {
@@ -205,5 +227,29 @@ describe('saveDxf', () => {
     expect(await files.saveDxf('unknown', 'x.dxf', 'NEW')).toMatchObject({ error: { code: 'write-failed' } });
     dialogs.saveFile.mockResolvedValue(path.join(directory, 'x.dxf'));
     expect(await files.saveDxf(opened.documentId, 'x.dxf', '한글')).toMatchObject({ error: { code: 'write-failed' } });
+  });
+
+  it('sanitizes colons/dots in suggestedName and blocks NFD vs NFC overwrite of the original', async () => {
+    const { files, opened, dialogs, directory } = await setUp('패턴.dxf'.normalize('NFC'));
+    await files.saveDxf(opened.documentId, '...', 'NEW');
+    expect(path.basename(dialogs.saveFile.mock.calls[0]![0].defaultPath!)).toBe('패턴_v2.dxf');
+    await files.saveDxf(opened.documentId, 'a:b.dxf', 'NEW');
+    expect(path.basename(dialogs.saveFile.mock.calls[1]![0].defaultPath!)).toBe('a-b.dxf');
+
+    dialogs.saveFile.mockResolvedValue(path.join(directory, '패턴.dxf'.normalize('NFD')));
+    expect(await files.saveDxf(opened.documentId, 'x.dxf', 'NEW')).toMatchObject({ error: { code: 'would-overwrite-original' } });
+  });
+
+  it('preserves the original write error even when temporary file cleanup rm fails', async () => {
+    const { writeFileAtomic } = await import('./atomic-write');
+    const directory = await makeDirectory();
+    const target = path.join(directory, 'taken.dxf');
+    await mkdir(target); // rename over directory fails with EISDIR/ENOTEMPTY
+    const rmSpy = jest.spyOn(fs, 'rm').mockRejectedValueOnce(new Error('RM_CLEANUP_FAILED'));
+    try {
+      await expect(writeFileAtomic(target, Buffer.from('NEW'))).rejects.not.toThrow('RM_CLEANUP_FAILED');
+    } finally {
+      rmSpy.mockRestore();
+    }
   });
 });

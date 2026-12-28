@@ -181,9 +181,10 @@ export const createAttachmentStore = ({ dialogs, createThumbnail }: AttachmentSt
     read: async (id) => {
       const entry = entries.get(id);
       if (!entry) return err({ message: '첨부한 파일을 찾지 못했습니다. 다시 첨부해 주세요.' });
-      entries.set(id, { ...entry, wasSent: true });
       const loaded = await loadFile(entry.file, entry.version);
-      return loaded.ok ? ok(loaded.value.content) : err({ message: `${entry.name}: ${loaded.error}` });
+      if (!loaded.ok) return err({ message: `${entry.name}: ${loaded.error}` });
+      if (entries.get(id) === entry) entries.set(id, { ...entry, wasSent: true });
+      return ok(loaded.value.content);
     },
   };
 };
