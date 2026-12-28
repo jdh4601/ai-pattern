@@ -4,7 +4,7 @@
 .openDxf { position: absolute; right: 16px; bottom: 16px; z-index: 10; padding: 7px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--sidebar); color: var(--label); font-size: 13px; font-weight: 500; box-shadow: 0 4px 16px #0006; }
 .openDxf:hover { background: var(--control); }
 /* The toolbar needs this much room for all of its tools. */
-.panel { flex: none; min-height: 0; max-width: calc(100vw - 590px); }
+.panel { flex: none; min-height: 0; max-width: calc(100vw - 696px); }
 .reopen { position: absolute; top: 11px; right: 16px; z-index: 10; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--control); font-size: 13px; font-weight: 500; -webkit-app-region: no-drag; }
 .reopen:hover { background: var(--bubble); }
 .notice { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; max-width: 560px; padding: 9px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--dark); box-shadow: 0 8px 24px #0008; }

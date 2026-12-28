@@ -112,8 +112,8 @@ test('a narrow window limits the panel so that the toolbar keeps its room', () =
   const { props } = renderPanel();
   fireEvent.pointerDown(separator(), { button: 0, clientX: 1000 });
   fireEvent.pointerMove(window, { clientX: 100 });
-  expect(props.onWidthChange).toHaveBeenLastCalledWith(510);
-  expect(separator()).toHaveAttribute('aria-valuemax', '510');
+  expect(props.onWidthChange).toHaveBeenLastCalledWith(404);
+  expect(separator()).toHaveAttribute('aria-valuemax', '404');
 });
 
 test('the limit follows the window when it is resized', () => {
@@ -121,7 +121,7 @@ test('the limit follows the window when it is resized', () => {
   expect(separator()).toHaveAttribute('aria-valuemax', '720');
   setWindowWidth(1100);
   fireEvent(window, new Event('resize'));
-  expect(separator()).toHaveAttribute('aria-valuemax', '510');
+  expect(separator()).toHaveAttribute('aria-valuemax', '404');
 });
 
 test('a drag ends when the app window loses focus', () => {
