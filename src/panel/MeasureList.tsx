@@ -13,8 +13,9 @@ export function MeasureList({ title, rows }: MeasureListProps) {
     <section className={styles.measures} aria-labelledby={titleId}>
       <h3 id={titleId} className={styles.sectionTitle}>{title}</h3>
       <dl>
-        {rows.map(({ label, mm }) => (
-          <div key={label} className={styles.measureRow}>
+        {rows.map(({ label, mm }, index) => (
+          // Unnamed lines share one label, and the rows are never reordered in place.
+          <div key={`${label}-${index}`} className={styles.measureRow}>
             <dt>{label}</dt>
             <dd>{formatCm(mm)}</dd>
           </div>

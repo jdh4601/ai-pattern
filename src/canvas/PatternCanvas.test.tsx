@@ -388,3 +388,138 @@ describe('PatternCanvas (Task 4: solution preview overlay)', () => {
     expect(afterEdges[0]).toHaveAttribute('vector-effect', 'non-scaling-stroke');
   });
 });
+
+describe('PatternCanvas (cross-review fixes 1-6)', () => {
+  it('#1 clears length, tape, and snap overlays when displayed pattern changes (preview switch, apply, undo)', () => {
+    const before = createSampleSession();
+    const preview = createNeckRaisePreview(before);
+    const props = makeProps({ session: before, tool: 'length', preview: null });
+    const { rerender } = render(<PatternCanvas {...props} />);
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+
+    // Click collar attach edge -> 44.0 cm
+    fireEvent.mouseDown(svg, { button: 0, clientX: 851.436, clientY: 252 });
+    fireEvent.mouseUp(window, { clientX: 851.436, clientY: 252 });
+    expect(screen.getByTestId('measure-readout')).toHaveTextContent('44.0 cm');
+
+    // Switching to preview clears the measurement
+    rerender(<PatternCanvas {...props} preview={preview} />);
+    expect(screen.queryByTestId('measure-readout')).not.toBeInTheDocument();
+
+    // Measure tape on preview, then apply (session changes & preview -> null) -> clears tape
+    rerender(<PatternCanvas {...props} tool="tape" preview={preview} />);
+    fireEvent.mouseDown(svg, { button: 0, clientX: 82.8, clientY: 36 });
+    fireEvent.mouseUp(window, { clientX: 82.8, clientY: 36 });
+    fireEvent.mouseDown(svg, { button: 0, clientX: 82.8 + 32.4, clientY: 36 + 43.2 });
+    fireEvent.mouseUp(window, { clientX: 82.8 + 32.4, clientY: 36 + 43.2 });
+    expect(screen.getByTestId('measure-readout')).toBeInTheDocument();
+
+    rerender(<PatternCanvas {...props} tool="tape" session={preview.after} preview={null} />);
+    expect(screen.queryByTestId('measure-readout')).not.toBeInTheDocument();
+  });
+
+  it('#2 picks the edge nearest the actual clicked point rather than the snapped corner in length tool', () => {
+    // Engine snaps near the armhole/side corner (270, 280 in sheet coords) to the exact corner (270, 280)
+    // Front piece has placement e=0, f=40:
+    // - e-front-armhole ends at sheet (270, 280) (length ~196mm)
+    // - e-front-side goes from sheet (270, 280) to (270, 760) (length 480mm = 48.0 cm)
+    // Click 5mm below the corner on the side seam: sheet (270, 285) -> screen (82.8 + 270*1.08, 36 + 285*1.08) = (374.4, 343.8)
+    const snap = jest.fn(() => ({ x: 270, y: 280 }));
+    const props = makeProps({
+      tool: 'length',
+      snapMode: 'endpoint',
+      engine: { selectEdges: jest.fn(() => []), snap },
+    });
+    render(<PatternCanvas {...props} />);
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+
+    fireEvent.mouseDown(svg, { button: 0, clientX: 374.4, clientY: 343.8 });
+    fireEvent.mouseUp(window, { clientX: 374.4, clientY: 343.8 });
+
+    // Must measure e-front-side (48.0 cm), NOT e-front-armhole (~19.6 cm)
+    expect(screen.getByTestId('measure-readout')).toHaveTextContent('48.0 cm');
+  });
+
+  it('#3 prevents Space keydown/keyup default while panning over canvas, but keeps Space working on focused button outside canvas and inside input/dialog/menu', () => {
+    render(
+      <div>
+        <PatternCanvas {...makeProps()} />
+        <button type="button">다음 해결안</button>
+        <input aria-label="입력란" />
+      </div>,
+    );
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+    const btn = screen.getByRole('button', { name: '다음 해결안' });
+    btn.focus();
+
+    // Pointer NOT over canvas while button is focused -> Space keydown/keyup NOT prevented
+    const downOff = new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true });
+    const upOff = new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true, cancelable: true });
+    act(() => {
+      btn.dispatchEvent(downOff);
+      btn.dispatchEvent(upOff);
+    });
+    expect(downOff.defaultPrevented).toBe(false);
+    expect(upOff.defaultPrevented).toBe(false);
+
+    // Pointer IS over canvas while button is focused -> Space keydown AND keyup ARE prevented
+    fireEvent.mouseEnter(svg);
+    const downOn = new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true });
+    const upOn = new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true, cancelable: true });
+    act(() => {
+      btn.dispatchEvent(downOn);
+      btn.dispatchEvent(upOn);
+    });
+    expect(downOn.defaultPrevented).toBe(true);
+    expect(upOn.defaultPrevented).toBe(true);
+
+    // Focus in input even while pointer is over canvas -> Space NOT prevented
+    const input = screen.getByLabelText('입력란');
+    input.focus();
+    const downInput = new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true });
+    act(() => {
+      input.dispatchEvent(downInput);
+    });
+    expect(downInput.defaultPrevented).toBe(false);
+  });
+
+  it('#5 clears Space pan state when window loses focus', () => {
+    const selectEdges = jest.fn(() => []);
+    const props = makeProps({
+      tool: 'ask',
+      engine: { selectEdges, snap: jest.fn((_s, p) => p) },
+    });
+    const { container } = render(<PatternCanvas {...props} />);
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+
+    fireEvent.keyDown(window, { code: 'Space', key: ' ' });
+    expect(svg.getAttribute('class')).toContain('spaceReady');
+
+    fireEvent.blur(window);
+    expect(svg.getAttribute('class')).not.toContain('spaceReady');
+
+    // Dragging after returning should perform box selection, not pan
+    fireEvent.mouseDown(svg, { button: 0, clientX: 82.8, clientY: 36 });
+    fireEvent.mouseMove(window, { clientX: 180, clientY: 140 });
+    expect(container.querySelector('[data-part="drag-marquee"]')).toBeInTheDocument();
+    fireEvent.mouseUp(window, { clientX: 180, clientY: 140 });
+    expect(selectEdges).toHaveBeenCalledTimes(1);
+  });
+
+  it('#6 fits primary pieces when fitRequest increases, without altering initial open viewport', () => {
+    const props = makeProps({ fitRequest: 3 });
+    const { container, rerender } = render(<PatternCanvas {...props} />);
+    const stage = container.querySelector('[data-part="viewport-stage"]');
+
+    // Initial render ignores initial fitRequest value and keeps Figma opening viewport
+    expect(stage).toHaveAttribute('transform', 'translate(82.8, 36) scale(1.08)');
+
+    // Increasing fitRequest (e.g. Cmd+0) fits primary pieces into 958x750
+    rerender(<PatternCanvas {...props} fitRequest={4} />);
+    const fittedTransform = stage?.getAttribute('transform') ?? '';
+    expect(fittedTransform).not.toBe('translate(82.8, 36) scale(1.08)');
+    const scale = Number(fittedTransform.match(/scale\(([^)]+)\)/)?.[1]);
+    expect(scale).toBeGreaterThan(0.82);
+    expect(scale).toBeLessThan(0.95);
+  });
+});

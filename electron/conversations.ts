@@ -61,7 +61,7 @@ export const createConversationStore = (directory: string): ConversationStore =>
       const record = conversationRecord.parse(input);
       const write = async (): Promise<void> => {
         await mkdir(directory, { recursive: true, mode: 0o700 });
-        await writeFileAtomic(fileOf(record.id), Buffer.from(JSON.stringify(record)), 0o600);
+        await writeFileAtomic(fileOf(record.id), Buffer.from(JSON.stringify(record)), { mode: 0o600 });
       };
       // One at a time and in order, whether or not the previous save worked.
       const current = lastSave.then(write, write);

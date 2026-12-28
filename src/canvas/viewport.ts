@@ -101,7 +101,8 @@ export function isMouseWheelZoom(wheel: WheelInput): boolean {
     wheel.deltaY !== 0 &&
     typeof wheel.wheelDeltaY === 'number' &&
     wheel.wheelDeltaY !== 0 &&
-    wheel.wheelDeltaY % 120 === 0
+    wheel.wheelDeltaY % 120 === 0 &&
+    wheel.wheelDeltaY !== wheel.deltaY * -3
   );
 }
 

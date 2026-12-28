@@ -195,3 +195,30 @@ test('the fit command asks the canvas once per use', async () => {
   await command('fit-view');
   expect(current().fitRequest).toBe(2);
 });
+
+test('a piece with a new role loses the line roles chosen for its old role', async () => {
+  const opened = (source: string, options = {}) => {
+    const base = session(source);
+    const pieces = [{ id: 'p', role: 'front', edges: [] }, { id: 'q', role: 'back', edges: [] }];
+    return ok({ ...base, options, pattern: { ...base.pattern, pieces } });
+  };
+  const open = jest.fn(opened);
+  const { current, command } = setup({}, { open } as never);
+  await command('open');
+  act(() => current().assignRoles({ pieceRoles: { p: 'front', q: 'back' }, edgeRoles: { 'p/1': 'front-neck', 'q/1': 'back-neck' } }));
+  act(() => current().assignRoles({ pieceRoles: { p: 'collar', q: 'back' }, edgeRoles: {} }));
+  expect(open).toHaveBeenLastCalledWith('original', {
+    pieceRoles: { p: 'collar', q: 'back' }, edgeRoles: { 'q/1': 'back-neck' },
+  });
+});
+
+test('a pattern that no choice can make measurable shows the reason, not the piece dialog', async () => {
+  const seams = { ...session('x'), measurements: err({ code: 'unsupported-pattern', message: '재봉선이 따로 있습니다.' }) } as PatternSession;
+  const { current, command, desktop } = setup({}, { open: jest.fn(() => ok(seams)) } as never);
+  await command('open');
+  expect(current()).toMatchObject({ dialog: null, notice: '재봉선이 따로 있습니다.' });
+  act(() => { current().dismissNotice(); current().setDraftText('카라가 처져요'); });
+  await act(async () => { await current().send(); });
+  expect(current()).toMatchObject({ dialog: null, notice: '재봉선이 따로 있습니다.' });
+  expect(desktop.analyze).not.toHaveBeenCalled();
+});

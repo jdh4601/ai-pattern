@@ -83,11 +83,13 @@ export function PatternCanvas({
   snapMode,
   selection,
   preview,
+  fitRequest,
   onSelect,
   onSnapModeChange,
 }: PatternCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const pointerOverCanvasRef = useRef(false);
   const size = useContainerSize(containerRef);
   const [viewport, setViewport] = useState<Viewport>(DEFAULT_VIEWPORT);
   const [panOrigin, setPanOrigin] = useState<Point | null>(null);
@@ -112,6 +114,7 @@ export function PatternCanvas({
   });
 
   const spacePressed = useCanvasKeys(
+    pointerOverCanvasRef,
     () => setPanOrigin(null),
     () => {
       setDragBox(null);
@@ -124,14 +127,17 @@ export function PatternCanvas({
     onSnapModeChange,
   );
 
+  const activeSession = preview ? preview.after : session;
+
   useEffect(() => {
     setLengthMeasure(null);
     setTapeMeasure(null);
     setHoverSnap(null);
-  }, [tool]);
+  }, [tool, session, preview]);
 
   const prevPreviewRef = useRef(preview);
   const prevSessionRef = useRef(session);
+  const prevFitRequestRef = useRef(fitRequest);
 
   useEffect(() => {
     const wasPreview = prevPreviewRef.current !== null;
@@ -143,18 +149,19 @@ export function PatternCanvas({
     }
   }, [preview, session, size.width, size.height]);
 
-  const activeSession = preview ? preview.after : session;
+  useEffect(() => {
+    if (fitRequest > prevFitRequestRef.current) {
+      setViewport(fitPatternViewport(activeSession.pattern, size.width, size.height));
+    }
+    prevFitRequestRef.current = fitRequest;
+  }, [fitRequest, activeSession.pattern, size.width, size.height]);
 
   const handleMeasureClick = (screenPt: Point) => {
     const sheetPt = screenToSheet(screenPt, viewport);
-    const resolved = resolveSnapPoint(activeSession, engine, sheetPt, snapMode, viewport.scale);
-    setHoverSnap(resolved);
 
     if (tool === 'length') {
       const tolMm = EDGE_HIT_PX / viewport.scale;
-      const hit =
-        findNearestEdge(activeSession, resolved.point, tolMm) ??
-        findNearestEdge(activeSession, sheetPt, tolMm);
+      const hit = findNearestEdge(activeSession, sheetPt, tolMm);
       setLengthMeasure(
         hit
           ? {
@@ -169,6 +176,8 @@ export function PatternCanvas({
     }
 
     if (tool === 'tape') {
+      const resolved = resolveSnapPoint(activeSession, engine, sheetPt, snapMode, viewport.scale);
+      setHoverSnap(resolved);
       setTapeMeasure((prev) =>
         !prev || prev.end !== null
           ? { kind: 'tape', start: resolved.point, end: null }
@@ -232,9 +241,15 @@ export function PatternCanvas({
           role="img"
           aria-label="패턴 도면"
           className={svgClass}
+          onMouseEnter={() => {
+            pointerOverCanvasRef.current = true;
+          }}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
-          onMouseLeave={() => setHoverSnap(null)}
+          onMouseLeave={() => {
+            pointerOverCanvasRef.current = false;
+            setHoverSnap(null);
+          }}
         >
           <g data-part="grid" aria-hidden="true">
             <path d={grid.minor} className={styles.gridMinor} />

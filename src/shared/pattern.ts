@@ -65,6 +65,8 @@ export type Adjustment =
 export type PatternErrorCode =
   | 'invalid-dxf' | 'unknown-units' | 'size-required' | 'size-not-found'
   | 'pieces-unidentified' | 'edges-unidentified'
+  /** Can be shown but not measured or adjusted, whatever roles the user chooses. */
+  | 'unsupported-pattern'
   | 'invalid-adjustment' | 'invalid-geometry' | 'verification-failed';
 
 /** message is Korean copy that can be shown to the user. */

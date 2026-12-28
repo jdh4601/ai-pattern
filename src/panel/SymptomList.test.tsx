@@ -70,7 +70,7 @@ test.each([
   expect(card).toHaveAttribute('aria-expanded', 'false');
 });
 
-const summary = () => screen.queryByText('첨부에서 확인한 내용');
+const summary = () => screen.queryByText('첨부에서 AI가 읽은 내용');
 const evidence = [
   { attachmentId: 'dxf', note: '카라 달림선이 목둘레보다 짧습니다.' },
   { attachmentId: 'gone', note: '없는 첨부의 설명' },
@@ -89,6 +89,14 @@ test('what was read in the attachments opens below the symptoms', async () => {
   expect(within(details).queryByText('없는 첨부의 설명')).not.toBeInTheDocument();
 });
 
+test('opening what was read reminds the user to check the numbers', async () => {
+  renderPanel({ view: symptoms(SYMPTOM_IDS, { evidence }) });
+  const reminder = screen.getByText('숫자는 원본과 비교해 확인해 주세요.');
+  expect(reminder).not.toBeVisible();
+  await userEvent.click(summary()!);
+  expect(reminder).toBeVisible();
+});
+
 test.each([
   ['there is no evidence', {}],
   ['there are no attachments', { evidence, attachments: [] }],
@@ -96,6 +104,12 @@ test.each([
 ])('the screen stays as designed when %s', (_case, options) => {
   renderPanel({ view: symptoms(SYMPTOM_IDS, options) });
   expect(summary()).not.toBeInTheDocument();
+});
+
+test('an attachment whose whole note was hidden says so', async () => {
+  renderPanel({ view: symptoms(SYMPTOM_IDS, { evidence: [{ attachmentId: 'dxf', note: '' }] }) });
+  await userEvent.click(summary()!);
+  expect(screen.getByRole('definition')).toHaveTextContent('원본에서 확인되지 않은 숫자가 있어 설명을 숨겼습니다.');
 });
 
 test('an empty reason leaves no empty description behind', async () => {

@@ -7,17 +7,15 @@ export type ChooseAdvisor = () => Promise<Result<PatternAdvisor, AiError>>;
 
 export interface AdvisorSources {
   readStoredKey(): Promise<Result<string | null, AiError>>;
-  env: NodeJS.ProcessEnv;
   createApi(apiKey: string): PatternAdvisor;
   createCli(): Promise<PatternAdvisor>;
 }
 
-/** API with any key, CLI without one. A failure is reported as it is and never answered by the other way. */
-export const chooseAdvisor = ({ readStoredKey, env, createApi, createCli }: AdvisorSources): ChooseAdvisor => async () => {
+/** API with the key registered in the settings, CLI without one. A failure is reported as it is and never answered by the other way. */
+export const chooseAdvisor = ({ readStoredKey, createApi, createCli }: AdvisorSources): ChooseAdvisor => async () => {
   const stored = await readStoredKey();
   if (!stored.ok) return stored;
-  const key = stored.value ?? env.ANTHROPIC_API_KEY?.trim() ?? '';
-  return ok(key === '' ? await createCli() : createApi(key));
+  return ok(stored.value === null ? await createCli() : createApi(stored.value));
 };
 
 export interface AiServiceOptions {

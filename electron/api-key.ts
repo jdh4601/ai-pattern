@@ -54,7 +54,7 @@ export const createApiKeyStore = ({ directory, encryption }: { directory: string
         }
         const encrypted = await encryption.encrypt(key);
         await mkdir(directory, { recursive: true });
-        await writeFileAtomic(file, encrypted, 0o600);
+        await writeFileAtomic(file, encrypted, { mode: 0o600 });
         return ok(undefined);
       } catch (error) {
         logFailure('save API key', error);

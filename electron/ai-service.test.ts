@@ -7,30 +7,28 @@ import { chooseAdvisor, createAiService } from './ai-service';
 describe('chooseAdvisor', () => {
   const api = { name: 'api' } as unknown as PatternAdvisor;
   const cli = { name: 'cli' } as unknown as PatternAdvisor;
-  const setUp = (stored: Result<string | null, AiError>, env: NodeJS.ProcessEnv = {}) => {
+  const setUp = (stored: Result<string | null, AiError>) => {
     const createApi = jest.fn((_key: string) => api);
-    return { createApi, choose: chooseAdvisor({ readStoredKey: async () => stored, env, createApi, createCli: async () => cli }) };
+    return { createApi, choose: chooseAdvisor({ readStoredKey: async () => stored, createApi, createCli: async () => cli }) };
   };
 
-  it('uses the API with the stored key before the one in the environment', async () => {
-    const { choose, createApi } = setUp(ok('stored'), { ANTHROPIC_API_KEY: 'from-env' });
+  it('uses the API with the stored key', async () => {
+    const { choose, createApi } = setUp(ok('stored'));
     expect(await choose()).toEqual(ok(api));
     expect(createApi).toHaveBeenCalledWith('stored');
   });
 
-  it('uses the API with the key in the environment', async () => {
-    const { choose, createApi } = setUp(ok(null), { ANTHROPIC_API_KEY: 'from-env' });
-    expect(await choose()).toEqual(ok(api));
-    expect(createApi).toHaveBeenCalledWith('from-env');
-  });
-
-  it.each([{}, { ANTHROPIC_API_KEY: ' ' }])('uses the CLI without any key', async (env) => {
-    expect(await setUp(ok(null), env).choose()).toEqual(ok(cli));
+  it('uses the CLI without a stored key, even when the environment has one', async () => {
+    const env = jest.replaceProperty(process, 'env', { ...process.env, ANTHROPIC_API_KEY: 'from-env' });
+    const { choose, createApi } = setUp(ok(null));
+    expect(await choose()).toEqual(ok(cli));
+    expect(createApi).not.toHaveBeenCalled();
+    env.restore();
   });
 
   it('does not switch to another way when the stored key cannot be read', async () => {
     const failure = err<AiError>({ code: 'missing-key', message: '다시 등록해 주세요.' });
-    expect(await setUp(failure, { ANTHROPIC_API_KEY: 'from-env' }).choose()).toEqual(failure);
+    expect(await setUp(failure).choose()).toEqual(failure);
   });
 });
 

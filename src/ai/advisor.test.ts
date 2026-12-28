@@ -118,6 +118,30 @@ describe('attachments', () => {
   });
 });
 
+describe('numbers in the evidence', () => {
+  const noteAfter = async (attachmentId: string, note: string): Promise<string | undefined> => {
+    const { advisor } = setUp(replyJson({ ...analysisReply, evidence: [{ attachmentId, note }] }));
+    const result = await advisor.analyze(withAttachments([attachmentId]));
+    return result.ok ? result.value.evidence[0]?.note : undefined;
+  };
+
+  it('hides a sentence whose number is not in the attached text or DXF summary', async () => {
+    expect(await noteAfter('memo', '앞목을 7mm 올려 달라고 적혀 있습니다. 카라는 9mm 줄입니다.')).toBe('앞목을 7mm 올려 달라고 적혀 있습니다.');
+    expect(await noteAfter('pattern', '목둘레는 455mm입니다. 카라는 440mm입니다.')).toBe('목둘레는 455mm입니다.');
+  });
+
+  it('checks each note against its own attachment, for solutions as well', async () => {
+    const evidence = [{ attachmentId: 'memo', note: '목둘레는 455mm입니다.' }, { attachmentId: 'pattern', note: '목둘레는 455mm입니다.' }];
+    const { advisor } = setUp(replyJson({ ...adviceReply, evidence }));
+    expect(await advisor.propose({ ...solutionRequest, attachmentIds: ['memo', 'pattern'] }))
+      .toMatchObject({ value: { evidence: [{ attachmentId: 'memo', note: '' }, evidence[1]] } });
+  });
+
+  it.each(['photo', 'sheet'])('leaves the note on an image or PDF as it is (%s)', async (id) => {
+    expect(await noteAfter(id, '주름이 3개 보입니다.')).toBe('주름이 3개 보입니다.');
+  });
+});
+
 describe('unusable replies', () => {
   const complete = JSON.stringify(analysisReply);
   it.each([

@@ -12,7 +12,9 @@ import type { AttachmentKind } from './attachment-content';
 import type { Dialogs } from './dialogs';
 import { logFailure } from './log';
 
-interface Candidate { file: string; name: string; kind: AttachmentKind; bytes: number }
+/** Tells whether a file is still the one that was attached. */
+interface FileVersion { size: bigint; mtimeNs: bigint; ino: bigint }
+interface Candidate { file: string; name: string; kind: AttachmentKind; bytes: number; version: FileVersion }
 interface Rejection { name: string; reason: string }
 interface Entry extends Candidate { wasSent: boolean }
 
@@ -35,16 +37,29 @@ const LISTED_NAMES = 20;
 const fail = (code: FileError['code'], message: string): Result<never, FileError> => err({ code, message });
 const nameOf = (file: string): string => path.basename(file).normalize('NFC');
 
-const loadFile = async (file: string): Promise<Result<{ content: AttachmentContent; bytes: number }, string>> => {
+const CHANGED_AFTER_ATTACHING = '첨부한 뒤 파일이 바뀌었습니다. 다시 첨부해 주세요.';
+const CHANGED_WHILE_READING = '파일을 읽는 동안 내용이 바뀌었습니다. 다시 첨부해 주세요.';
+
+const isSameVersion = (a: FileVersion, b: FileVersion): boolean =>
+  a.size === b.size && a.mtimeNs === b.mtimeNs && a.ino === b.ino;
+
+interface LoadedFile { content: AttachmentContent; bytes: number; version: FileVersion }
+
+/** With `attached`, only that version of the file is accepted. */
+const loadFile = async (file: string, attached?: FileVersion): Promise<Result<LoadedFile, string>> => {
   const kind = kindOf(file);
   if (!kind) return err('지원하지 않는 형식입니다.');
   try {
-    const info = await stat(file);
+    const info = await stat(file, { bigint: true });
+    if (attached && !isSameVersion(info, attached)) return err(CHANGED_AFTER_ATTACHING);
     if (!info.isFile()) return err('파일이 아닙니다.');
-    const size = checkSize(kind, info.size);
+    const bytes = Number(info.size);
+    const size = checkSize(kind, bytes);
     if (!size.ok) return size;
-    const content = loadContent(nameOf(file), await readFile(file));
-    return content.ok ? ok({ content: content.value, bytes: info.size }) : content;
+    const data = await readFile(file);
+    if (!isSameVersion(info, await stat(file, { bigint: true }))) return err(attached ? CHANGED_AFTER_ATTACHING : CHANGED_WHILE_READING);
+    const content = loadContent(nameOf(file), data);
+    return content.ok ? ok({ content: content.value, bytes, version: info }) : content;
   } catch (error) {
     logFailure('read attachment', error);
     return err('파일을 읽지 못했습니다. 옮기거나 지웠다면 다시 첨부해 주세요.');
@@ -64,13 +79,14 @@ const inspect = async (files: readonly string[]): Promise<{ accepted: Candidate[
       rejected.push({ name, reason: loaded.ok ? '지원하지 않는 형식입니다.' : loaded.error });
       continue;
     }
-    const payload = payloadBytes(kind, loaded.value.bytes);
+    const { bytes, version } = loaded.value;
+    const payload = payloadBytes(kind, bytes);
     if (total + payload > REQUEST_LIMIT) {
       rejected.push({ name, reason: TOO_LARGE_TOGETHER });
       continue;
     }
     total += payload;
-    accepted.push({ file, name, kind, bytes: loaded.value.bytes });
+    accepted.push({ file, name, kind, bytes, version });
   }
   return { accepted, rejected };
 };
@@ -166,7 +182,7 @@ export const createAttachmentStore = ({ dialogs, createThumbnail }: AttachmentSt
       const entry = entries.get(id);
       if (!entry) return err({ message: '첨부한 파일을 찾지 못했습니다. 다시 첨부해 주세요.' });
       entries.set(id, { ...entry, wasSent: true });
-      const loaded = await loadFile(entry.file);
+      const loaded = await loadFile(entry.file, entry.version);
       return loaded.ok ? ok(loaded.value.content) : err({ message: `${entry.name}: ${loaded.error}` });
     },
   };

@@ -21,3 +21,4 @@
 .evidence dl > div + div { margin-top: 8px; }
 .evidence dt { font-weight: 600; overflow-wrap: anywhere; }
 .evidence dd { margin: 0; color: var(--secondary); overflow-wrap: anywhere; }
+.evidence p { margin: 8px 0 0; padding: 0 14px; color: var(--secondary); font-size: 11px; }

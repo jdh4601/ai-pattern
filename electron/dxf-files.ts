@@ -82,6 +82,14 @@ const open = async (dialogs: Dialogs, documents: Map<string, OpenDocument>): Pro
   }
 };
 
+/** Returns why `target` must not be written, or null when it may be. */
+const refuseTarget = async (target: string, chosen: string, document: OpenDocument): Promise<Result<never, FileError> | null> => {
+  if (await isOriginal(target, document)) return wouldOverwrite;
+  // The save dialog asked about `chosen`, not about the name with the added extension.
+  if (target === chosen || !await identify(target)) return null;
+  return fail('write-failed', `${path.basename(target).normalize('NFC')} 파일이 이미 있습니다. 다른 이름을 입력해 주세요.`);
+};
+
 const save = async (
   dialogs: Dialogs, document: OpenDocument | undefined, suggestedName: string, text: string,
 ): Promise<Result<SavedDxf, FileError>> => {
@@ -94,12 +102,10 @@ const save = async (
   if (chosen === null) return cancelled;
   const target = isDxf(chosen) ? chosen : `${chosen}.dxf`;
   try {
-    if (await isOriginal(target, document)) return wouldOverwrite;
-    const fileName = path.basename(target).normalize('NFC');
-    // The save dialog asked about `chosen`, not about the name with the added extension.
-    if (target !== chosen && await identify(target)) return fail('write-failed', `${fileName} 파일이 이미 있습니다. 다른 이름을 입력해 주세요.`);
-    await writeFileAtomic(target, data);
-    return ok({ fileName, originalFileName: document.fileName });
+    const refuse = () => refuseTarget(target, chosen, document);
+    // Checked again before the rename, because files can be moved while a large DXF is being written.
+    const refusal = await refuse() ?? await writeFileAtomic(target, data, { refuse });
+    return refusal ?? ok({ fileName: path.basename(target).normalize('NFC'), originalFileName: document.fileName });
   } catch (error) {
     logFailure('save DXF', error);
     return fail('write-failed', '파일을 저장하지 못했습니다. 폴더의 쓰기 권한과 남은 공간을 확인해 주세요.');

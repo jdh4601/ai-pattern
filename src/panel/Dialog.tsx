@@ -1,6 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 import styles from './Dialog.module.css';
+import { isComposing } from './isComposing';
 
 interface DialogProps {
   labelledBy: string;
@@ -36,7 +37,8 @@ export function Dialog({ labelledBy, onClose, children }: DialogProps) {
   }, []);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && !isComposing(event)) {
+      event.preventDefault();
       event.stopPropagation();
       onClose();
     }

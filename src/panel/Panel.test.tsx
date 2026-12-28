@@ -10,6 +10,10 @@ beforeAll(() => {
   window.PointerEvent ??= class extends MouseEvent {} as typeof PointerEvent;
 });
 
+const setWindowWidth = (width: number) => Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+// The default window of the app, wide enough for the widest panel.
+beforeEach(() => setWindowWidth(1416));
+
 const separator = () =>screen.getByRole('separator', { name: '대화 패널 폭 조절' });
 
 test('the compose view lists the selected and related measurements in centimetres', () => {
@@ -83,4 +87,55 @@ test('the width stays between 360 and 720', () => {
   expect(props.onWidthChange).toHaveBeenLastCalledWith(720);
   fireEvent.pointerMove(window, { clientX: 1900 });
   expect(props.onWidthChange).toHaveBeenLastCalledWith(360);
+});
+
+test('Escape that closes the history is marked as handled, so the drawing keeps its selection', async () => {
+  renderPanel();
+  const trigger = screen.getByRole('button', { name: '대화 기록' });
+  await userEvent.click(trigger);
+  expect(fireEvent.keyDown(trigger, { key: 'Escape' })).toBe(false);
+  expect(screen.queryByRole('group', { name: '대화 기록' })).not.toBeInTheDocument();
+  expect(fireEvent.keyDown(trigger, { key: 'Escape' })).toBe(true);
+});
+
+test('several lines with the same name are all listed', () => {
+  const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const line = { label: '선택한 선 길이' };
+  renderPanel({ view: { step: 'compose', selected: [{ ...line, mm: 100 }, { ...line, mm: 200 }], related: [] } });
+  expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual(['10.0', '20.0']);
+  expect(error).not.toHaveBeenCalled();
+  error.mockRestore();
+});
+
+test('a narrow window limits the panel so that the toolbar keeps its room', () => {
+  setWindowWidth(1100);
+  const { props } = renderPanel();
+  fireEvent.pointerDown(separator(), { button: 0, clientX: 1000 });
+  fireEvent.pointerMove(window, { clientX: 100 });
+  expect(props.onWidthChange).toHaveBeenLastCalledWith(510);
+  expect(separator()).toHaveAttribute('aria-valuemax', '510');
+});
+
+test('the limit follows the window when it is resized', () => {
+  renderPanel();
+  expect(separator()).toHaveAttribute('aria-valuemax', '720');
+  setWindowWidth(1100);
+  fireEvent(window, new Event('resize'));
+  expect(separator()).toHaveAttribute('aria-valuemax', '510');
+});
+
+test('a drag ends when the app window loses focus', () => {
+  const { props } = renderPanel();
+  fireEvent.pointerDown(separator(), { button: 0, clientX: 1000 });
+  fireEvent.blur(window);
+  fireEvent.pointerMove(window, { clientX: 900 });
+  expect(props.onWidthChange).not.toHaveBeenCalled();
+});
+
+test('a drag keeps the pointer, so a release outside the window is still received', () => {
+  renderPanel();
+  const capture = jest.fn();
+  separator().setPointerCapture = capture;
+  fireEvent.pointerDown(separator(), { button: 0, clientX: 1000, pointerId: 7 });
+  expect(capture).toHaveBeenCalledTimes(1);
 });

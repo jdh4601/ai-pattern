@@ -26,7 +26,7 @@ export function ApiKeyDialog({ hasKey, isSaving, error, onSave, onClear, onClose
   }
 
   return (
-    <Dialog labelledBy={titleId} onClose={onClose}>
+    <Dialog labelledBy={titleId} onClose={() => { if (!isSaving) onClose(); }}>
       <form onSubmit={submit}>
         <h2 id={titleId} className={styles.title}>API 키 설정</h2>
         <p className={styles.text}>
@@ -37,13 +37,13 @@ export function ApiKeyDialog({ hasKey, isSaving, error, onSave, onClear, onClose
         </p>
         <label className={styles.field}>
           API 키
-          <input type="password" value={key} data-autofocus autoComplete="off" spellCheck={false}
+          <input type="password" value={key} data-autofocus readOnly={isSaving} autoComplete="off" spellCheck={false}
             onChange={(event) => setKey(event.target.value)} />
         </label>
         {error && <p className={styles.alert} role="alert">{error}</p>}
         <div className={styles.actions}>
           {hasKey && <button type="button" className={styles.secondary} disabled={isSaving} onClick={onClear}>키 삭제</button>}
-          <button type="button" className={styles.secondary} onClick={onClose}>닫기</button>
+          <button type="button" className={styles.secondary} disabled={isSaving} onClick={onClose}>닫기</button>
           <button type="submit" className={styles.primary} disabled={!canSave}>{isSaving ? '저장 중' : '저장'}</button>
         </div>
       </form>
