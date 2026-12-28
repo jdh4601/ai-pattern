@@ -4,6 +4,7 @@ import type { AttachmentEvidence, AttachmentInfo } from '../shared/ai';
 import type { SolutionPreview } from '../shared/pattern';
 import type { SolutionCard } from '../shared/ui';
 import { EvidenceDetails } from './EvidenceDetails';
+import { InlineMarkdown, Markdown } from './Markdown';
 import { MeasureTable } from './MeasureTable';
 import styles from './Solution.module.css';
 
@@ -47,7 +48,7 @@ export function SolutionView({ summary, cards, index, evidence, attachments, ren
     return (
       <div className={styles.empty}>
         <div className={styles.description}>
-          <p>{summary || '이 패턴에 안전하게 적용할 수 있는 해결안이 없습니다.'}</p>
+          <Markdown text={summary || '이 패턴에 안전하게 적용할 수 있는 해결안이 없습니다.'} />
         </div>
         <EvidenceDetails evidence={evidence} attachments={attachments} />
       </div>
@@ -55,19 +56,19 @@ export function SolutionView({ summary, cards, index, evidence, attachments, ren
   }
   return (
     <div>
-      {summary.trim() !== '' && <p className={styles.summary}>{summary}</p>}
+      {summary.trim() !== '' && <div className={styles.summary}><Markdown text={summary} /></div>}
       <div className={styles.head}>
         <div className={styles.label}>
           <strong>해결안</strong>
-          <span>{card.guide}</span>
+          <span><InlineMarkdown text={card.guide} /></span>
         </div>
         <Pager index={index} count={cards.length} onIndexChange={onIndexChange} />
       </div>
       <div className={styles.drawing}>{renderDrawing(card.preview)}</div>
-      <h3 className={styles.title}>{card.title}</h3>
+      <h3 className={styles.title}><InlineMarkdown text={card.title} /></h3>
       <div className={styles.description}>
-        {card.description.map((line, i) => <p key={`${i}-${line}`}>{line}</p>)}
-        {card.reason && <p className={styles.reason}>{card.reason}</p>}
+        {card.description.map((line, i) => <p key={`${i}-${line}`}><InlineMarkdown text={line} /></p>)}
+        {card.reason && <p className={styles.reason}><InlineMarkdown text={card.reason} /></p>}
       </div>
       <h4 className={`${styles.sectionTitle} ${styles.values}`}>계산한 값 (cm)</h4>
       <MeasureTable preview={card.preview} showsBefore />

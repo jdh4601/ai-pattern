@@ -2,6 +2,7 @@ import { useId } from 'react';
 
 import type { AttachmentInfo, Clarification, DiagnosedSymptom, SymptomAnalysis, SymptomId } from '../shared/ai';
 import { EvidenceDetails } from './EvidenceDetails';
+import { InlineMarkdown, Markdown } from './Markdown';
 import styles from './SymptomList.module.css';
 
 interface ActionProps { symptom: DiagnosedSymptom; onChoose(id: SymptomId): void; onAnswer(id: SymptomId, answer: string): void }
@@ -12,8 +13,8 @@ const canPress = ({ canModify, clarification }: DiagnosedSymptom): boolean => ca
 function Note({ symptom }: { symptom: DiagnosedSymptom }) {
   return (
     <p className={styles.note}>
-      <strong>{symptom.title}</strong>
-      <span>{symptom.summary} {symptom.checkPoint}</span>
+      <strong><InlineMarkdown text={symptom.title} /></strong>
+      <span><InlineMarkdown text={`${symptom.summary} ${symptom.checkPoint}`} /></span>
     </p>
   );
 }
@@ -22,7 +23,7 @@ function Note({ symptom }: { symptom: DiagnosedSymptom }) {
 function AnswerText({ analysis }: { analysis: SymptomAnalysis }) {
   return (
     <>
-      <p className={styles.answer}>{analysis.intro}</p>
+      <Markdown text={analysis.intro} />
       {analysis.symptoms.filter((symptom) => !canPress(symptom)).map((symptom) => <Note key={symptom.id} symptom={symptom} />)}
     </>
   );
@@ -35,7 +36,7 @@ function Question({ symptom, clarification, onAnswer }: Pick<ActionProps, 'sympt
   const next = symptom.canModify ? '답을 고르면 그 조건으로 다시 진단합니다.' : '답을 고르면 도면을 직접 고치는 방법을 안내합니다.';
   return (
     <>
-      <p id={questionId} className={styles.question}>{clarification.question}</p>
+      <p id={questionId} className={styles.question}><InlineMarkdown text={clarification.question} /></p>
       <div className={styles.options} role="group" aria-labelledby={questionId} aria-describedby={hintId}>
         {clarification.options.map((option) => (
           <button key={option} type="button" className={styles.option} onClick={() => onAnswer(symptom.id, option)}>{option}</button>
@@ -52,9 +53,9 @@ function Action({ symptom, onChoose, onAnswer }: ActionProps) {
   return (
     <li>
       <button type="button" className={styles.action} onClick={() => onChoose(id)}>
-        <strong className={styles.name}>{title}</strong>
-        <span className={styles.summary}>{summary}</span>
-        <span className={styles.check}>확인할 점: {checkPoint}</span>
+        <strong className={styles.name}><InlineMarkdown text={title} /></strong>
+        <span className={styles.summary}><InlineMarkdown text={summary} /></span>
+        <span className={styles.check}>확인할 점: <InlineMarkdown text={checkPoint} /></span>
         <span className={styles.next}>수정안 보기 <span aria-hidden="true">›</span></span>
       </button>
     </li>
@@ -72,7 +73,7 @@ export function PastDiagnosis({ analysis }: { analysis: SymptomAnalysis }) {
           <h3 className={styles.heading}>{analysis.heading}</h3>
           <ul className={styles.offered} aria-label="이전 진단 항목">
             {offered.map(({ id, title, clarification }) => (
-              <li key={id}>{clarification ? clarification.question : <strong>{title}</strong>}</li>
+              <li key={id}>{clarification ? <InlineMarkdown text={clarification.question} /> : <strong><InlineMarkdown text={title} /></strong>}</li>
             ))}
           </ul>
         </>

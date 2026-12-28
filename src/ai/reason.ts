@@ -1,4 +1,4 @@
-const SENTENCE_END = /(?<=[.!?。])\s+|\n+/u;
+const SENTENCE_END = /(?<=[.!?。](?:\*\*)?)\s+/u;
 
 /** `밀리` alone is not listed because the sewing verb 밀리다 is common in these texts. */
 const NUMBER_OR_UNIT = new RegExp([
@@ -21,19 +21,28 @@ const isStyleCode = (word: string): boolean => {
 
 const hasQuantity = (text: string): boolean => NUMBER_OR_UNIT.test(text) || SPELLED_MILLI.test(text);
 
-/** The number of a step belongs to its line and is not a sentence. */
-const LIST_MARKER = /^\s*((?:\d{1,2}[.)]|[-•·])\s+)?(.*)$/u;
+/** The indentation, the number of a step and a heading mark belong to the line and are not sentences. */
+const LINE_MARK = /^(\s*(?:(?:\d{1,2}[.)]|[-*+•·>]|#{1,6})\s+)*)(.*)$/u;
+const HIDDEN_CELL = ' 수치 미확인 ';
+
+/** Hides single cells, because a table without one of its rows or headers says something else. */
+const keepCells = (row: string, shouldKeep: (cell: string) => boolean): string =>
+  row.split('|').map((cell) => (cell.trim() === '' || shouldKeep(cell.trim()) ? cell : HIDDEN_CELL)).join('|');
+
+/** A bold mark whose other half went away with a sentence would be shown as asterisks. */
+const withoutHalfBold = (text: string): string => (text.split('**').length % 2 === 0 ? text.replaceAll('**', '') : text);
 
 export const keepSentences = (text: string, shouldKeep: (sentence: string) => boolean): string =>
   text.split('\n').flatMap((line) => {
     if (line.trim() === '') return [''];
-    const [, marker = '', rest = ''] = LIST_MARKER.exec(line) ?? [];
+    if (line.trimStart().startsWith('|')) return [keepCells(line, shouldKeep)];
+    const [, marker = '', rest = ''] = LINE_MARK.exec(line) ?? [];
     const kept = rest
       .split(SENTENCE_END)
       .map((sentence) => sentence.trim())
       .filter((sentence) => sentence !== '' && shouldKeep(sentence))
       .join(' ');
-    return kept === '' ? [] : [`${marker}${kept}`];
+    return kept === '' ? [] : [`${marker}${withoutHalfBold(kept)}`];
   }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
 const GENERAL_TITLE = '패턴 상담';
