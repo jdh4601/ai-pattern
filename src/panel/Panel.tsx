@@ -13,6 +13,7 @@ import { QuestionBubble } from './QuestionBubble';
 import { ResizeHandle } from './ResizeHandle';
 import { SolutionActions, SolutionView } from './SolutionView';
 import { SymptomList } from './SymptomList';
+import { useFileDrop } from './useFileDrop';
 import { useRetry } from './useRetry';
 import { useScrollToCurrent } from './useScrollToCurrent';
 
@@ -51,10 +52,11 @@ export function Panel(props: PanelProps) {
   const ref = useRef<HTMLElement>(null);
   const { step } = props.view;
   const retry = useRetry(props);
+  const { isDraggingFiles, handlers } = useFileDrop(props.onDropFiles);
   const { scrollerRef, currentRef } = useScrollToCurrent(`${props.title}-${step}-${props.past.length}`);
   const isPending = step === 'analyzing' || step === 'proposing';
   return (
-    <aside ref={ref} className={styles.panel} aria-label="도우미">
+    <aside ref={ref} className={styles.panel} aria-label="도우미" {...handlers}>
       <ResizeHandle panelRef={ref} onWidthChange={props.onWidthChange} />
       <PanelHeader {...props} isPending={isPending} />
       <div ref={scrollerRef} className={styles.conversation} data-testid="conversation">
@@ -68,7 +70,7 @@ export function Panel(props: PanelProps) {
       )}
       <div className={styles.inputArea}>
         {props.error && <ErrorNotice error={props.error} onRetry={retry} onOpenSettings={props.onOpenSettings} />}
-        <Composer {...props} isPending={isPending} isFirstQuestion={step === 'compose'} />
+        <Composer {...props} isPending={isPending} isFirstQuestion={step === 'compose'} isDraggingFiles={isDraggingFiles} />
       </div>
     </aside>
   );

@@ -276,3 +276,33 @@ test('an earlier version is reached from the history, branched from, and still l
     await app.close();
   }
 });
+
+test('a work order dropped on the panel from outside the app is attached', async () => {
+  const { app, page, folder, logPath } = await startApp();
+  const order = join(folder, '작업지시서.txt');
+  await writeFile(order, '총장 74');
+  try {
+    const box = (await page.getByRole('complementary', { name: '도우미' }).boundingBox())!;
+    const browser = await page.context().newCDPSession(page);
+    const drag = (type: 'dragEnter' | 'dragOver' | 'drop') => browser.send('Input.dispatchDragEvent', {
+      type, x: box.x + box.width / 2, y: box.y + box.height / 2, data: { items: [], files: [order], dragOperationsMask: 1 },
+    });
+    await expect(page.getByText('도식화 이미지나 작업지시서를 드래그하여 넣어보세요')).toBeVisible();
+    await drag('dragEnter');
+    await drag('dragOver');
+    await expect(page.getByText('여기에 놓으면 첨부합니다')).toBeVisible();
+    await drag('drop');
+    await expect(page.getByRole('button', { name: /작업지시서\.txt/ }).first()).toBeVisible();
+
+    await answerOpenDialog(app, join(folder, 'demo.dxf'));
+    await writeFile(join(folder, 'demo.dxf'), garment(), 'latin1');
+    await clickMenu(app, 'DXF 가져오기');
+    await expect(page.getByText('Demo').first()).toBeVisible();
+    await page.getByRole('textbox', { name: '질문' }).fill('카라가 처져요');
+    await page.getByRole('button', { name: '보내기' }).click();
+    await expect(page.getByRole('button', { name: /달림선/ })).toBeVisible();
+    expect(await readFile(logPath, 'utf8')).toContain('총장 74');
+  } finally {
+    await app.close();
+  }
+});

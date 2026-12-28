@@ -22,6 +22,7 @@ export function panelProps(overrides: Partial<PanelProps> = {}): PanelProps {
     onDraftTextChange: jest.fn(),
     onRemoveSelection: jest.fn(),
     onAttach: jest.fn(),
+    onDropFiles: jest.fn(),
     onRemoveAttachment: jest.fn(),
     onSend: jest.fn(),
     onCancel: jest.fn(),

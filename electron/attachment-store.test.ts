@@ -209,3 +209,30 @@ describe('reading for the AI', () => {
     expect(store.checkTotal([a, b, extra]).ok).toBe(false);
   });
 });
+
+describe('dropped files', () => {
+  it('are attached at once, without a dialog', async () => {
+    const { store, directory, dialogs } = await setUp({ 'photo.png': pngBytes(10, 10), 'order.pdf': PDF });
+    const dropped = await store.drop(['photo.png', 'order.pdf'].map((name) => path.join(directory, name)));
+    expect(dropped).toMatchObject({ ok: true, value: [{ name: 'photo.png', kind: 'image' }, { name: 'order.pdf', kind: 'pdf' }] });
+    expect(dialogs.confirm).not.toHaveBeenCalled();
+  });
+
+  it('ask first when a folder brings in files that were not dropped one by one', async () => {
+    const { store, directory, dialogs } = await setUp({ 'photo.png': pngBytes(10, 10), 'memo.txt': '메모' });
+    dialogs.confirm.mockResolvedValue(true);
+    expect(await store.drop([directory])).toMatchObject({ ok: true, value: [{ name: 'memo.txt' }, { name: 'photo.png' }] });
+    expect(dialogs.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('are refused with a reason when nothing can be used', async () => {
+    const { store, directory } = await setUp({ 'sheet.xlsx': 'x' });
+    expect(await store.drop([path.join(directory, 'sheet.xlsx')])).toMatchObject({ error: { code: 'unsupported', message: expect.stringContaining('sheet.xlsx') } });
+    expect(await store.drop([path.join(directory, 'gone.png')])).toMatchObject({ error: { code: 'unsupported', message: expect.stringContaining('gone.png') } });
+  });
+
+  it('give the reason of an empty folder', async () => {
+    const { store, directory } = await setUp();
+    expect(await store.drop([directory])).toMatchObject({ error: { code: 'unsupported', message: expect.stringContaining('폴더') } });
+  });
+});

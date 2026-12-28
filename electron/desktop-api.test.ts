@@ -13,7 +13,7 @@ const setUp = (isTyping = false) => {
     on: (channel: string, listener: (...args: unknown[]) => void) => { events.on(channel, listener); },
     removeListener: (channel: string, listener: (...args: unknown[]) => void) => { events.removeListener(channel, listener); },
   };
-  const api = createDesktopApi(ipc as unknown as Parameters<typeof createDesktopApi>[0], () => isTyping);
+  const api = createDesktopApi(ipc as unknown as Parameters<typeof createDesktopApi>[0], () => isTyping, ({ name }) => `/files/${name}`);
   const press = (command: MenuCommand) => events.emit(MENU_COMMAND, { sender: 'secret' }, command);
   return { api, ipc, press, events };
 };
@@ -26,6 +26,12 @@ it('passes arguments to the main process and returns its reply', async () => {
   const { api, ipc } = setUp();
   expect(await api.saveDxf('d', 'a.dxf', 'text')).toBe('reply');
   expect(ipc.invoke).toHaveBeenCalledWith('saveDxf', 'd', 'a.dxf', 'text');
+});
+
+it('hands over the paths of dropped files, which the page does not know', async () => {
+  const { api, ipc } = setUp();
+  await api.attachDropped([new File([], 'a.png'), new File([], 'b.pdf')]);
+  expect(ipc.invoke).toHaveBeenCalledWith('attachDropped', ['/files/a.png', '/files/b.pdf']);
 });
 
 it('tells the window about menu commands until it stops listening', () => {

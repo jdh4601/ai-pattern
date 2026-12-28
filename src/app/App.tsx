@@ -82,6 +82,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               onDraftTextChange={workspace.setDraftText}
               onRemoveSelection={() => workspace.select({ area: null, edges: [] })}
               onAttach={(source) => void workspace.attach(source)}
+              onDropFiles={(files) => void workspace.attachDropped(files)}
               onRemoveAttachment={(id) => void workspace.removeAttachment(id)}
               onSend={() => void workspace.send()}
               onCancel={() => void workspace.cancel()}

@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
-import { fireEvent, screen } from '@testing-library/react';
+import { createEvent, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { isAwaitingInput } from '../shared/awaiting-input';
@@ -138,11 +138,49 @@ test('follow-up steps show the follow-up placeholder and block sending while pro
 
 test('composer hint switches when a selection or attachment is present', () => {
   const { update } = renderPanel();
-  expect(screen.getByText('도면을 드래그하거나 파일을 넣어 보세요')).toBeInTheDocument();
+  expect(screen.getByText('도식화 이미지나 작업지시서를 드래그하여 넣어보세요')).toBeInTheDocument();
   update({ draft: { text: '', attachments: [], hasSelection: true } });
   expect(screen.getByText('드래그한 부분이나 파일을 더 넣을 수 있습니다')).toBeInTheDocument();
   update({ draft: { text: '', attachments: [drawing], hasSelection: false } });
   expect(screen.getByText('드래그한 부분이나 파일을 더 넣을 수 있습니다')).toBeInTheDocument();
+});
+
+describe('files held over the panel', () => {
+  const panel = () => screen.getByRole('complementary', { name: '도우미' });
+  const file = new File(['x'], '작업지시서.pdf');
+  const dragged = { types: ['Files'], files: [file] };
+  /** jsdom has no drag events, so it drops the element that the pointer went to. */
+  const leaveTo = (relatedTarget: Element) => {
+    const event = createEvent.dragLeave(panel());
+    Object.defineProperty(event, 'relatedTarget', { value: relatedTarget });
+    fireEvent(panel(), event);
+  };
+
+  test('are announced, and attached when they are dropped', () => {
+    const { props } = renderPanel();
+    expect(fireEvent.dragOver(panel(), { dataTransfer: dragged })).toBe(false); // false: the drop is accepted
+    expect(screen.getByText('여기에 놓으면 첨부합니다')).toBeInTheDocument();
+    fireEvent.drop(input(), { dataTransfer: dragged });
+    expect(props.onDropFiles).toHaveBeenCalledWith([file]);
+    expect(screen.queryByText('여기에 놓으면 첨부합니다')).not.toBeInTheDocument();
+  });
+
+  test('are forgotten when they leave the panel, but not when they move inside it', () => {
+    const { props } = renderPanel();
+    fireEvent.dragOver(panel(), { dataTransfer: dragged });
+    leaveTo(input());
+    expect(screen.getByText('여기에 놓으면 첨부합니다')).toBeInTheDocument();
+    leaveTo(document.body);
+    expect(screen.queryByText('여기에 놓으면 첨부합니다')).not.toBeInTheDocument();
+    expect(props.onDropFiles).not.toHaveBeenCalled();
+  });
+
+  test('dragged text is left to the input', () => {
+    const { props } = renderPanel();
+    expect(fireEvent.dragOver(input(), { dataTransfer: { types: ['text/plain'], files: [] } })).toBe(true);
+    fireEvent.drop(input(), { dataTransfer: { types: ['text/plain'], files: [] } });
+    expect(props.onDropFiles).not.toHaveBeenCalled();
+  });
 });
 
 test('attach menu cycles with ArrowUp, closes on Tab, and toggles off on trigger re-click', async () => {

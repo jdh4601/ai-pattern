@@ -70,6 +70,7 @@ export const createServices = (dialogs: Dialogs): Services => {
     handlers: {
       ...files,
       pickAttachments: attachments.pick,
+      attachDropped: attachments.drop,
       removeAttachment: async (id) => attachments.remove(id),
       analyze: ai.analyze,
       propose: ai.propose,

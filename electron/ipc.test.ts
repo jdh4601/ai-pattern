@@ -22,6 +22,7 @@ const setUp = (isTrusted = true) => {
     suggestExportName: jest.fn(async () => 'a_v2.dxf'),
     saveDxf: jest.fn(async () => ok({ fileName: 'a_v2.dxf', originalFileName: 'a.dxf' })),
     pickAttachments: jest.fn(async () => ok([])),
+    attachDropped: jest.fn(async () => ok([])),
     removeAttachment: jest.fn(async () => undefined),
     analyze: jest.fn(async () => ok(analysisReply)),
     propose: jest.fn(async () => ok({ summary: '', proposals: [], evidence: [] })),
@@ -42,7 +43,7 @@ const setUp = (isTrusted = true) => {
 };
 
 const VALID: Readonly<Record<keyof DesktopHandlers, readonly unknown[]>> = {
-  openDxf: [], suggestExportName: [ID], saveDxf: [ID, 'a.dxf', 'text'], pickAttachments: ['files'], removeAttachment: [ID],
+  openDxf: [], suggestExportName: [ID], saveDxf: [ID, 'a.dxf', 'text'], pickAttachments: ['files'], attachDropped: [['/files/a.png']], removeAttachment: [ID],
   analyze: ['r1', context], propose: ['r1', solutionRequest], cancelAi: ['r1'], hasApiKey: [], setApiKey: ['key'],
   clearApiKey: [], listConversations: [], loadConversation: [ID], saveConversation: [record],
   loadVersionHistory: [ID, scope], appendVersion: [ID, scope, version],
@@ -67,6 +68,8 @@ it.each<[keyof DesktopHandlers, readonly unknown[]]>([
   ['saveDxf', [ID, 'a'.repeat(1001), 'text']],
   ['saveDxf', [ID, 'a.dxf', 'x'.repeat(60_000_001)]],
   ['pickAttachments', ['/etc']],
+  ['attachDropped', [[]]],
+  ['attachDropped', ['/files/a.png']],
   ['analyze', ['r1', { ...context, measurements: { ...context.measurements, neckTotal: Number.NaN } }]],
   ['analyze', ['r1', { ...context, measurements: { ...context.measurements, neckTotal: Number.POSITIVE_INFINITY } }]],
   ['analyze', ['r1', { ...context, measurements: { ...context.measurements, neckTotal: Number.NEGATIVE_INFINITY } }]],

@@ -63,6 +63,7 @@ function setup(overrides: Partial<DesktopApi> = {}, engineOverrides: Partial<Pat
     suggestExportName: jest.fn(async () => 'polo_v2.dxf'),
     saveDxf: jest.fn(async () => ok({ fileName: 'polo_v2.dxf', originalFileName: 'polo.dxf' })),
     pickAttachments: jest.fn(async () => ok([{ id: 'a', name: 'a.png', kind: 'image', bytes: 1 }])),
+    attachDropped: jest.fn(async () => ok([{ id: 'b', name: 'b.pdf', kind: 'pdf', bytes: 1 }])),
     removeAttachment: jest.fn(async () => undefined),
     analyze: jest.fn(async () => ok(analysis)),
     propose: jest.fn(async () => ok(advice)),
@@ -560,4 +561,13 @@ test('a delayed version list cannot replace another opened file or selected size
   await act(async () => { complete([{ id: 'old', parentId: 'original', title: '첫 파일', createdAt: '2026-12-28T01:00:00Z', adjustment: { kind: 'match-collar' } }]); });
   expect(current().state.document?.id).toBe('other');
   expect(current().state.versionHistory?.entries).toEqual([]);
+});
+
+test('dropped files join the ones that were attached before', async () => {
+  const { current, desktop } = setup();
+  await act(async () => { await current().attach('files'); });
+  const files = [new File(['x'], 'b.pdf')];
+  await act(async () => { await current().attachDropped(files); });
+  expect(desktop.attachDropped).toHaveBeenCalledWith(files);
+  expect(current().state.draft.attachments.map(({ name }) => name)).toEqual(['a.png', 'b.pdf']);
 });

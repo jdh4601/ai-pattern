@@ -11,10 +11,10 @@ export function useAttachments(desktop: DesktopApi, screen: Screen) {
     }
   };
 
-  const attach = async (source: 'files' | 'folder') => {
+  const add = async (choose: () => ReturnType<DesktopApi['pickAttachments']>) => {
     const startedAt = screen.visit();
     try {
-      const picked = await desktop.pickAttachments(source);
+      const picked = await choose();
       if (startedAt !== screen.visit()) {
         if (picked.ok) await Promise.all(picked.value.map(({ id }) => forget(id)));
         return;
@@ -26,10 +26,13 @@ export function useAttachments(desktop: DesktopApi, screen: Screen) {
     }
   };
 
+  const attach = (source: 'files' | 'folder') => add(() => desktop.pickAttachments(source));
+  const attachDropped = (files: readonly File[]) => add(() => desktop.attachDropped(files));
+
   const removeAttachment = async (id: string) => {
     screen.dispatch({ type: 'attachment-removed', id });
     await forget(id);
   };
 
-  return { attach, removeAttachment };
+  return { attach, attachDropped, removeAttachment };
 }
