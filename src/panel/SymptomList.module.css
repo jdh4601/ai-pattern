@@ -1,0 +1,15 @@
+.diagnosis { display: flex; flex-direction: column; gap: 14px; }
+.intro { display: flex; flex-direction: column; gap: 5px; }
+.intro h3 { margin: 0; font-size: 18px; font-weight: 600; }
+.intro p { margin: 0; color: var(--secondary); }
+.list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.card { border: 1px solid var(--card-border); border-radius: 10px; background: var(--card); }
+.choice { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; border-radius: 10px; text-align: left; }
+.choice:hover { background: var(--card); }
+.body { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.name { font-weight: 600; }
+.check { color: var(--secondary); font-size: 13px; }
+.arrow { color: var(--secondary); font-size: 20px; font-weight: 500; }
+.details { padding: 8px 14px 10px; border-top: 1px solid var(--card-border); font-size: 13px; }
+.details p { margin: 0; }
+.details .notice { margin-top: 4px; color: var(--secondary); }

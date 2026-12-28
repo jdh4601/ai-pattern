@@ -5,16 +5,26 @@ import { Composer } from './Composer';
 import { MeasureList } from './MeasureList';
 import styles from './Panel.module.css';
 import { PanelHeader } from './PanelHeader';
+import { QuestionBubble } from './QuestionBubble';
 import { ResizeHandle } from './ResizeHandle';
+import { SymptomList } from './SymptomList';
 
 function Conversation(props: PanelProps) {
   const { view } = props;
-  if (view.step !== 'compose') return null;
+  if (view.step === 'compose') {
+    return (
+      <>
+        <MeasureList title="선택한 부분" rows={view.selected} />
+        <MeasureList title="함께 확인할 곳" rows={view.related} />
+      </>
+    );
+  }
+  if (view.step === 'applied') return null;
   return (
-    <>
-      <MeasureList title="선택한 부분" rows={view.selected} />
-      <MeasureList title="함께 확인할 곳" rows={view.related} />
-    </>
+    <div className={styles.thread}>
+      <QuestionBubble question={view.question} />
+      {view.step === 'symptoms' && <SymptomList analysis={view.analysis} onChoose={props.onChooseSymptom} />}
+    </div>
   );
 }
 
