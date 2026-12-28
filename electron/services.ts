@@ -2,10 +2,10 @@ import { mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-import Anthropic from '@anthropic-ai/sdk';
 import { app, nativeImage, safeStorage } from 'electron';
 
 import { createAdvisor, createCliAdvisor } from '../src/ai/advisor';
+import { createApiClient } from '../src/ai/api';
 import type { ReadAttachment } from '../src/ai/attachments';
 import { findClaude, searchDirectories } from '../src/ai/cli-path';
 import type { PatternAdvisor } from '../src/shared/ai';
@@ -32,9 +32,8 @@ const createThumbnail = async (file: string): Promise<string | undefined> => {
   return image.isEmpty() ? undefined : image.toDataURL();
 };
 
-/** Any other base URL is read by the SDK from ANTHROPIC_BASE_URL. */
 const createApi = (readAttachment: ReadAttachment) => (apiKey: string): PatternAdvisor =>
-  createAdvisor({ client: new Anthropic({ apiKey, authToken: null }), readAttachment });
+  createAdvisor({ client: createApiClient(apiKey), readAttachment });
 
 const createCli = (readAttachment: ReadAttachment, userData: string) => async (): Promise<PatternAdvisor> => {
   const workingDirectory = path.join(userData, 'claude-cli');
@@ -56,7 +55,6 @@ export const createServices = (dialogs: Dialogs): Services => {
   const ai = createAiService({
     choose: chooseAdvisor({
       readStoredKey: apiKey.read,
-      env: process.env,
       createApi: createApi(attachments.read),
       createCli: createCli(attachments.read, userData),
     }),

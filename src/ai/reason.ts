@@ -13,17 +13,20 @@ const SPELLED_MILLI = new RegExp(String.raw`(?:^|\s)${NUMERAL}\s*${MILLI}`, 'u')
 
 const hasQuantity = (text: string): boolean => NUMBER_OR_UNIT.test(text) || SPELLED_MILLI.test(text);
 
+export const keepSentences = (text: string, shouldKeep: (sentence: string) => boolean): string =>
+  text
+    .split(SENTENCE_END)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence !== '' && shouldKeep(sentence))
+    .join(' ');
+
 /**
  * The model cannot know the measurements the app computes, and a matching number
  * may still describe the wrong part. So no sentence with a number is displayed;
  * the app shows the amount and measurements itself. May return an empty string.
  */
 export const hideSentencesWithNumbers = (text: string): string =>
-  text
-    .split(SENTENCE_END)
-    .map((sentence) => sentence.trim())
-    .filter((sentence) => sentence !== '' && !hasQuantity(sentence))
-    .join(' ');
+  keepSentences(text, (sentence) => !hasQuantity(sentence));
 
 const GENERAL_TITLE = '패턴 상담';
 /** Words that only make sense in front of the quantity that follows them. */

@@ -14,8 +14,14 @@ export type AttachmentContent =
 /** `message` is Korean copy that can be shown to the user, without a file path. */
 export type ReadAttachment = (id: string) => Promise<Result<AttachmentContent, { message: string }>>;
 
+export interface SentAttachments {
+  blocks: Anthropic.ContentBlockParam[];
+  /** What was sent as text, by attachment id. */
+  texts: ReadonlyMap<string, string>;
+}
+
 const unreadable = (detail: string): Result<never, AiError> =>
-  err({ code: 'attachment-unreadable', message: `첨부를 읽지 못해 보내지 않았습니다. ${detail}` });
+  err({ code: 'attachment-unreadable', message: `첨부에 문제가 있어 보내지 않았습니다. ${detail}` });
 
 const isEmpty = (content: AttachmentContent): boolean => {
   if (content.kind === 'text') return content.text.trim() === '';
@@ -42,18 +48,27 @@ const toContentBlock = (content: AttachmentContent): Anthropic.ContentBlockParam
   }
 };
 
+const textOf = (content: AttachmentContent): string | null => {
+  if (content.kind === 'text') return content.text;
+  return content.kind === 'dxf' ? content.summary : null;
+};
+
 const KIND_LABELS: Readonly<Record<AttachmentContent['kind'], string>> = {
   image: '이미지', pdf: 'PDF', text: '텍스트', dxf: 'DXF 치수 요약',
 };
 
-const readOne = async (id: string, read: ReadAttachment): Promise<Result<Anthropic.ContentBlockParam[], AiError>> => {
+const readOne = async (id: string, read: ReadAttachment): Promise<Result<SentAttachments, AiError>> => {
   try {
     const result = await read(id);
     if (!result.ok) return unreadable(result.error.message);
     const { name, kind } = result.value;
     if (isEmpty(result.value)) return unreadable(`${name}: 내용이 비어 있습니다.`);
     const label = `첨부 자료 id=${JSON.stringify(id)} 이름=${JSON.stringify(name)} 종류=${KIND_LABELS[kind]}`;
-    return ok([{ type: 'text', text: label }, toContentBlock(result.value)]);
+    const text = textOf(result.value);
+    return ok({
+      blocks: [{ type: 'text', text: label }, toContentBlock(result.value)],
+      texts: new Map(text === null ? [] : [[id, text]]),
+    });
   } catch {
     // The thrown error may contain a local path, so it is not passed on.
     return unreadable('파일을 확인한 뒤 다시 보내 주세요.');
@@ -63,9 +78,13 @@ const readOne = async (id: string, read: ReadAttachment): Promise<Result<Anthrop
 /** Fails as a whole when any attachment cannot be read. */
 export const readAttachments = async (
   ids: readonly string[], read: ReadAttachment,
-): Promise<Result<Anthropic.ContentBlockParam[], AiError>> => {
+): Promise<Result<SentAttachments, AiError>> => {
   const results = await Promise.all(ids.map((id) => readOne(id, read)));
   const failure = results.find((result) => !result.ok);
   if (failure) return failure;
-  return ok(results.flatMap((result) => (result.ok ? result.value : [])));
+  const sent = results.flatMap((result) => (result.ok ? [result.value] : []));
+  return ok({
+    blocks: sent.flatMap(({ blocks }) => blocks),
+    texts: new Map(sent.flatMap(({ texts }) => [...texts])),
+  });
 };

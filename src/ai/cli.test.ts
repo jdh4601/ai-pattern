@@ -6,6 +6,7 @@ import type { CliOptions } from './cli';
 import { createFakeCli, emitting, isRunning, successResult, waitUntil } from './cli-testing';
 import type { FakeCli } from './cli-testing';
 import { ANALYSIS_FORMAT } from './contract';
+import { errorForStopReason } from './errors';
 import { ANALYSIS_SYSTEM } from './prompt';
 import { adviceReply, analysisReply, context, solutionRequest } from './testing';
 
@@ -58,6 +59,15 @@ describe('request', () => {
     const { env } = await cli.lastCall();
     expect(env.PATH).toBe(`${cli.directory}:/usr/bin`);
     expect(env.CLAUDE_CODE_MAX_RETRIES).toBe('2');
+  });
+
+  it('uses only the account that is logged in to the CLI', async () => {
+    const cli = await createFakeCli(emitting(successResult(analysisReply)));
+    const credentials = { ANTHROPIC_API_KEY: 'key', ANTHROPIC_AUTH_TOKEN: 'token', ANTHROPIC_BASE_URL: 'http://other.invalid' };
+    await advisorFor(cli, { env: { ...credentials, HOME: '/Users/someone' } }).analyze(context);
+    const { env } = await cli.lastCall();
+    for (const name of Object.keys(credentials)) expect(env).not.toHaveProperty(name);
+    expect(env.HOME).toBe('/Users/someone');
   });
 
   it('asks for solutions the same way', async () => {
@@ -168,6 +178,17 @@ describe('errors', () => {
     const result = await analyzeWith(emitting(...lines));
     expect(result).toMatchObject({ ok: false, error: { code } });
     if (!result.ok && code === 'connection-failed') expect(result.error.message).toMatch(/^연결 실패/);
+  });
+
+  it.each<[string, AiErrorCode]>([
+    ['max_tokens', 'invalid-response'],
+    ['model_context_window_exceeded', 'invalid-response'],
+    ['schema_enforcement_failed', 'invalid-response'],
+    ['refusal', 'refused'],
+  ])('discards structured output when the reply stops with %s', async (stopReason, code) => {
+    const reply = { ...successResult(analysisReply), stop_reason: stopReason };
+    expect(await analyzeWith(emitting(reply))).toEqual({ ok: false, error: errorForStopReason(stopReason) });
+    expect(errorForStopReason(stopReason)?.code).toBe(code);
   });
 
   it('tells the user to log in from the terminal', async () => {

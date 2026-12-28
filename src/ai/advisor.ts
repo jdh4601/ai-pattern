@@ -1,7 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 
-import type { AiError, PatternAdvisor } from '../shared/ai';
-import { err } from '../shared/result';
+import type { AiError, AttachmentEvidence, PatternAdvisor } from '../shared/ai';
+import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
 import { sendWithApi } from './api';
 import type { ApiClient } from './api';
@@ -11,6 +11,7 @@ import { sendWithCli } from './cli';
 import type { CliOptions } from './cli';
 import { ADVICE_FORMAT, ANALYSIS_FORMAT, parseAdvice, parseAnalysis } from './contract';
 import { aiError } from './errors';
+import { checkEvidence } from './evidence';
 import { ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest } from './prompt';
 import type { SendRequest } from './request';
 
@@ -26,7 +27,7 @@ interface Task<T> {
   parse(text: string, attachmentIds: readonly string[]): Result<T, string>;
 }
 
-const run = async <T>(
+const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
   send: SendRequest, readAttachment: ReadAttachment, task: Task<T>, signal: AbortSignal | undefined,
 ): Promise<Result<T, AiError>> => {
   if (signal?.aborted) return err(aiError('cancelled'));
@@ -35,13 +36,13 @@ const run = async <T>(
   if (!attachments.ok) return attachments;
 
   const { system, format } = task;
-  const reply = await send({ system, format, content: [...attachments.value, { type: 'text', text: task.prompt }] }, signal);
+  const reply = await send({ system, format, content: [...attachments.value.blocks, { type: 'text', text: task.prompt }] }, signal);
   if (signal?.aborted) return err(aiError('cancelled'));
   if (!reply.ok) return reply;
 
   const parsed = task.parse(reply.value, task.attachmentIds);
   return parsed.ok
-    ? parsed
+    ? ok({ ...parsed.value, evidence: checkEvidence(parsed.value.evidence, attachments.value.texts) })
     : err(aiError('invalid-response', `AI 응답의 형식이 맞지 않습니다. 다시 보내 주세요. (${parsed.error})`));
 };
 
