@@ -1,0 +1,79 @@
+import type { PatternContext } from '../shared/ai';
+import type { EdgeRef, EdgeRole, Measurements, PatternEdge, PatternSession } from '../shared/pattern';
+import type { MeasureRow, SentQuestion } from '../shared/ui';
+
+type RowKey = 'frontNeckWidth' | 'backNeckWidth' | 'frontShoulder' | 'backShoulder' | 'collarLength' | 'neckTotal' | 'armholeTotal';
+interface RoleInfo { label: string; row: RowKey; related: readonly RowKey[] }
+
+/** Also the display order. */
+const ROW_LABELS: Readonly<Record<RowKey, string>> = {
+  neckTotal: '목둘레 전체',
+  frontNeckWidth: '앞목너비 (반쪽)',
+  backNeckWidth: '뒤목너비 (반쪽)',
+  frontShoulder: '앞어깨선',
+  backShoulder: '뒤어깨선',
+  collarLength: '카라 달림선',
+  armholeTotal: '암홀 전체',
+};
+const ROW_ORDER = Object.keys(ROW_LABELS) as RowKey[];
+
+/** `related` lists the lines sewn to the selected one. */
+const ROLE_INFO: Readonly<Partial<Record<EdgeRole, RoleInfo>>> = {
+  'front-neck': { label: '앞목둘레', row: 'frontNeckWidth', related: ['collarLength'] },
+  'back-neck': { label: '뒤목둘레', row: 'backNeckWidth', related: ['collarLength'] },
+  'front-shoulder': { label: '앞어깨선', row: 'frontShoulder', related: ['backShoulder'] },
+  'back-shoulder': { label: '뒤어깨선', row: 'backShoulder', related: ['frontShoulder'] },
+  'collar-attach': { label: '카라 달림선', row: 'collarLength', related: ['neckTotal'] },
+  'front-armhole': { label: '앞암홀', row: 'armholeTotal', related: [] },
+  'back-armhole': { label: '뒤암홀', row: 'armholeTotal', related: [] },
+};
+const UNNAMED_LINE = '선택한 선';
+
+export interface SelectionDescription {
+  labels: readonly string[];
+  selected: readonly MeasureRow[];
+  related: readonly MeasureRow[];
+}
+
+const lengthOf = ({ points }: PatternEdge): number =>
+  points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y), 0); // slice(1) keeps i in range
+
+const labelOf = (edge: PatternEdge): string => ROLE_INFO[edge.role]?.label ?? UNNAMED_LINE;
+
+function findEdges(session: PatternSession, refs: readonly EdgeRef[]): readonly PatternEdge[] {
+  const keys = new Set(refs.map(({ pieceId, edgeId }) => `${pieceId}/${edgeId}`));
+  return session.pattern.pieces.flatMap((piece) => piece.edges.filter((edge) => keys.has(`${piece.id}/${edge.id}`)));
+}
+
+export function describeSelection(session: PatternSession, refs: readonly EdgeRef[]): SelectionDescription {
+  const edges = findEdges(session, refs);
+  const labels = [...new Set(edges.map(labelOf))];
+  const ownLength = (edge: PatternEdge): MeasureRow => ({ label: `${labelOf(edge)} 길이`, mm: lengthOf(edge) });
+  if (!session.measurements.ok) return { labels, selected: edges.map(ownLength), related: [] };
+
+  const values = session.measurements.value;
+  const infos = edges.flatMap((edge) => ROLE_INFO[edge.role] ?? []);
+  const selectedKeys = new Set(infos.map(({ row }) => row));
+  const relatedKeys = new Set(infos.flatMap(({ related }) => related));
+  const rows = (isShown: (key: RowKey) => boolean): MeasureRow[] =>
+    ROW_ORDER.filter(isShown).map((key) => ({ label: ROW_LABELS[key], mm: values[key] }));
+  return {
+    labels,
+    selected: [...rows((key) => selectedKeys.has(key)), ...edges.filter(({ role }) => !ROLE_INFO[role]).map(ownLength)],
+    related: rows((key) => relatedKeys.has(key) && !selectedKeys.has(key)),
+  };
+}
+
+export function toPatternContext(
+  session: PatternSession, measurements: Measurements, question: SentQuestion, refs: readonly EdgeRef[],
+): PatternContext {
+  return {
+    question: question.text,
+    styleName: session.pattern.styleName,
+    size: session.pattern.size,
+    pieceNames: session.pattern.pieces.map(({ name }) => name),
+    selection: describeSelection(session, refs).selected,
+    measurements,
+    attachmentIds: question.attachments.map(({ id }) => id),
+  };
+}
