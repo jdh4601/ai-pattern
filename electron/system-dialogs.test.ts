@@ -25,6 +25,13 @@ it('uses methods that were replaced after it was created', async () => {
   dialog.showOpenDialog = jest.fn(async () => ({ canceled: false, filePaths: ['/replaced'] }));
   expect(await dialogs.openFiles({})).toEqual(['/replaced']);
   expect(dialog.showOpenDialog).toHaveBeenCalledWith({});
+  expect(await dialogs.saveFile({ title: 's' })).toBe('/b');
+  expect(dialog.showSaveDialog).toHaveBeenCalledWith({ title: 's' });
+  expect(await dialogs.confirm({ message: 'm' })).toBe(true);
+  expect(dialog.showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ message: 'm' }));
+
+  dialog.showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: '' });
+  expect(await dialogs.saveFile({})).toBeNull();
 });
 
 it('reports cancellation', async () => {

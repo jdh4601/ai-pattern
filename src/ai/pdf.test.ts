@@ -85,4 +85,27 @@ describe('extractPdf', () => {
     const result = await extractPdf(new TextEncoder().encode('%PDF-1.4 sample'), '/tmp/nonexistent-pdf-dir-xyz', 'bad');
     expect(result).toMatchObject({ ok: false, error: { code: 'attachment-unreadable' } });
   });
+
+  it('returns cancelled immediately for a pre-aborted signal and rejects empty PDF bytes', async () => {
+    const aborted = await extractPdf(new Uint8Array([1, 2, 3]), '/tmp/nonexistent-dir', 'p', AbortSignal.abort());
+    expect(aborted).toMatchObject({ ok: false, error: { code: 'cancelled' } });
+
+    const empty = await extractPdf(new Uint8Array(0), '/tmp/nonexistent-dir', 'p');
+    expect(empty).toMatchObject({ ok: false, error: { code: 'attachment-unreadable', message: expect.stringContaining('비어') } });
+  });
+
+  it('accepts a PDF at the exact 20-page limit and renders blank-text pages', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'pdf-max-'));
+    try {
+      const pdf = await createPdfBytes(Array.from({ length: 20 }, (_, i) => (i === 0 ? '' : `p${i + 1}`)));
+      const result = await extractPdf(pdf, dir, 'max');
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value.pages).toHaveLength(20);
+      expect(result.value.pages[0]?.text.trim()).toBe('');
+      expect((await stat(result.value.pages[19]!.imagePath)).size).toBeGreaterThan(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
