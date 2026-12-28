@@ -1,3 +1,4 @@
+import { promises as fs } from 'node:fs';
 import { link, mkdir, readFile, readdir, rename, stat, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -148,6 +149,54 @@ describe('saveDxf', () => {
     expect(await files.saveDxf(opened.documentId, 'taken.dxf', 'NEW')).toMatchObject({ error: { code: 'write-failed' } });
     expect((await readdir(directory)).sort()).toEqual(['polo.dxf', 'taken.dxf']);
     expect((await stat(target)).isDirectory()).toBe(true);
+  });
+
+  describe('while the temporary file is being written', () => {
+    /** Runs `interfere` with the path of the temporary file after its contents have been written. */
+    const duringWrite = (interfere: (temporary: string) => Promise<void>) => {
+      const realOpen = fs.open;
+      return jest.spyOn(fs, 'open').mockImplementation(async (...args) => {
+        const handle = await realOpen(...args);
+        const sync = handle.sync.bind(handle);
+        handle.sync = async () => {
+          await sync();
+          await interfere(String(args[0]));
+        };
+        return handle;
+      });
+    };
+    let spy: ReturnType<typeof duringWrite> | undefined;
+    afterEach(() => spy?.mockRestore());
+
+    it('refuses when the original is moved to the chosen place', async () => {
+      const { files, opened, dialogs, directory, original } = await setUp();
+      const target = path.join(directory, 'new.dxf');
+      dialogs.saveFile.mockResolvedValue(target);
+      spy = duringWrite(() => rename(original, target));
+      expect(await files.saveDxf(opened.documentId, 'new.dxf', 'NEW')).toMatchObject({ error: { code: 'would-overwrite-original' } });
+      expect(await readFile(target, 'latin1')).toBe('ORIGINAL');
+      expect(await readdir(directory)).toEqual(['new.dxf']);
+    });
+
+    it('never replaces a file that appears under the name with the added extension', async () => {
+      const { files, opened, dialogs, directory } = await setUp();
+      dialogs.saveFile.mockResolvedValue(path.join(directory, 'fresh'));
+      spy = duringWrite(() => writeFile(path.join(directory, 'fresh.dxf'), 'OTHER'));
+      expect(await files.saveDxf(opened.documentId, 'x.dxf', 'NEW')).toMatchObject({ error: { code: 'write-failed' } });
+      expect(await readFile(path.join(directory, 'fresh.dxf'), 'latin1')).toBe('OTHER');
+      expect((await readdir(directory)).sort()).toEqual(['fresh.dxf', 'polo.dxf']);
+    });
+
+    it('fails and keeps the existing file when the written bytes differ', async () => {
+      const { files, opened, dialogs, directory } = await setUp();
+      const target = path.join(directory, 'old.dxf');
+      await writeFile(target, 'OLD');
+      dialogs.saveFile.mockResolvedValue(target);
+      spy = duringWrite((temporary) => writeFile(temporary, 'NEX'));
+      expect(await files.saveDxf(opened.documentId, 'old.dxf', 'NEW')).toMatchObject({ error: { code: 'write-failed' } });
+      expect(await readFile(target, 'latin1')).toBe('OLD');
+      expect((await readdir(directory)).sort()).toEqual(['old.dxf', 'polo.dxf']);
+    });
   });
 
   it('reports cancellation, unknown documents and text that latin1 cannot hold', async () => {
