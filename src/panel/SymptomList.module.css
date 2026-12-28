@@ -12,4 +12,12 @@
 .arrow { color: var(--secondary); font-size: 20px; font-weight: 500; }
 .details { padding: 8px 14px 10px; border-top: 1px solid var(--card-border); font-size: 13px; }
 .details p { margin: 0; }
-.details .notice { margin-top: 4px; color: var(--secondary); }
+.details .notice { color: var(--secondary); }
+.details p + .notice { margin-top: 4px; }
+
+.evidence { font-size: 13px; }
+.evidence summary { color: var(--secondary); font-weight: 600; cursor: pointer; }
+.evidence dl { margin: 8px 0 0; padding: 0 14px; }
+.evidence dl > div + div { margin-top: 8px; }
+.evidence dt { font-weight: 600; overflow-wrap: anywhere; }
+.evidence dd { margin: 0; color: var(--secondary); overflow-wrap: anywhere; }

@@ -2,7 +2,7 @@ import type { AiError, AiErrorCode } from '../shared/ai';
 import styles from './Status.module.css';
 
 const TITLES: Record<AiErrorCode, string> = {
-  'missing-key': 'API 키가 필요합니다',
+  'missing-key': 'AI를 사용할 준비가 되지 않았습니다',
   'invalid-key': 'API 키를 확인해 주세요',
   'connection-failed': '연결 실패',
   'rate-limited': '요청이 잠시 제한되었습니다',

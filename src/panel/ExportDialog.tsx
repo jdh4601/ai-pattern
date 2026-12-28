@@ -6,8 +6,8 @@ import styles from './Dialog.module.css';
 
 export function ExportDialog(props: ExportDialogProps) {
   const titleId = useId();
-  const { fileName, pieceCount, size, otherSizeCount, warnings, isSaving, error } = props;
-  const rows = [['파일 이름', fileName], ['형식', 'ASTM'], ['패턴 조각', `${pieceCount}개 전체`], ['사이즈', size]] as const;
+  const { fileName, format, pieceCount, size, otherSizeCount, warnings, isSaving, error } = props;
+  const rows = [['파일 이름', fileName], ['형식', format], ['패턴 조각', `${pieceCount}개 전체`], ['사이즈', size]] as const;
   return (
     <Dialog labelledBy={titleId} onClose={() => { if (!isSaving) props.onCancel(); }}>
       <h2 id={titleId} className={styles.title}>새 버전을 DXF로 내보내기</h2>

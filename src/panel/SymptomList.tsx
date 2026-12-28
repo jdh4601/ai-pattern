@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 
-import type { SymptomAnalysis, SymptomId } from '../shared/ai';
+import type { AttachmentInfo, SymptomAnalysis, SymptomId } from '../shared/ai';
+import { EvidenceDetails } from './EvidenceDetails';
 import { SYMPTOM_COPY } from './symptomCopy';
 import styles from './SymptomList.module.css';
 
@@ -14,7 +15,7 @@ function SymptomCard({ id, reason, onChoose }: SymptomCardProps) {
   const leadsToSolutions = id === 'seam-wavy';
   return (
     <li className={styles.card}>
-      <button type="button" className={styles.choice} title={leadsToSolutions ? reason : undefined}
+      <button type="button" className={styles.choice} title={leadsToSolutions && reason ? reason : undefined}
         aria-expanded={leadsToSolutions ? undefined : isOpen} aria-controls={isOpen ? detailsId : undefined}
         onClick={() => (leadsToSolutions ? onChoose(id) : setOpen(!isOpen))}>
         <span className={styles.body}>
@@ -25,7 +26,7 @@ function SymptomCard({ id, reason, onChoose }: SymptomCardProps) {
       </button>
       {isOpen && (
         <div id={detailsId} className={styles.details}>
-          <p>{reason}</p>
+          {reason && <p>{reason}</p>}
           <p className={styles.notice}>첫 버전에서는 이 증상의 도면을 수정하지 않습니다.</p>
         </div>
       )}
@@ -33,9 +34,13 @@ function SymptomCard({ id, reason, onChoose }: SymptomCardProps) {
   );
 }
 
-interface SymptomListProps { analysis: SymptomAnalysis; onChoose(id: SymptomId): void }
+interface SymptomListProps {
+  analysis: SymptomAnalysis;
+  attachments: readonly AttachmentInfo[];
+  onChoose(id: SymptomId): void;
+}
 
-export function SymptomList({ analysis, onChoose }: SymptomListProps) {
+export function SymptomList({ analysis, attachments, onChoose }: SymptomListProps) {
   return (
     <div className={styles.diagnosis}>
       <div className={styles.intro}>
@@ -45,6 +50,7 @@ export function SymptomList({ analysis, onChoose }: SymptomListProps) {
       <ul className={styles.list} aria-label="증상 선택">
         {analysis.symptoms.map(({ id, reason }) => <SymptomCard key={id} id={id} reason={reason} onChoose={onChoose} />)}
       </ul>
+      <EvidenceDetails evidence={analysis.evidence} attachments={attachments} />
     </div>
   );
 }

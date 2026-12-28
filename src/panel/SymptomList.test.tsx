@@ -10,13 +10,15 @@ import { drawing, photo, renderPanel } from './testFixtures';
 const question = { text: '카라가 처져요', attachments: [photo, drawing], selectionLabels: ['앞목둘레', '앞어깨선'] };
 const order: readonly SymptomId[] = ['collar-stands-away', 'seam-wavy', 'collar-sags-over-time', 'collar-tip-drops'];
 
-function symptoms(ids: readonly SymptomId[] = SYMPTOM_IDS): PanelView {
+interface Options { reason?: string; evidence?: SymptomAnalysis['evidence']; attachments?: typeof question.attachments }
+
+function symptoms(ids: readonly SymptomId[] = SYMPTOM_IDS, options: Options = {}): PanelView {
   const analysis: SymptomAnalysis = {
     conversationTitle: '카라 처짐',
-    symptoms: ids.map((id) => ({ id, reason: `${id} 근거` })),
-    evidence: [],
+    symptoms: ids.map((id) => ({ id, reason: options.reason ?? `${id} 근거` })),
+    evidence: options.evidence ?? [],
   };
-  return { step: 'symptoms', question, analysis };
+  return { step: 'symptoms', question: { ...question, attachments: options.attachments ?? question.attachments }, analysis };
 }
 
 const list = () => screen.getByRole('list', { name: '증상 선택' });
@@ -66,4 +68,40 @@ test.each([
   expect(props.onChooseSymptom).not.toHaveBeenCalled();
   await userEvent.click(card);
   expect(card).toHaveAttribute('aria-expanded', 'false');
+});
+
+const summary = () => screen.queryByText('첨부에서 확인한 내용');
+const evidence = [
+  { attachmentId: 'dxf', note: '카라 달림선이 목둘레보다 짧습니다.' },
+  { attachmentId: 'gone', note: '없는 첨부의 설명' },
+  { attachmentId: 'photo', note: '카라 끝이 뜹니다.' },
+];
+
+test('what was read in the attachments opens below the symptoms', async () => {
+  renderPanel({ view: symptoms(SYMPTOM_IDS, { evidence }) });
+  const title = summary()!;
+  expect(list().compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByText('카라 끝이 뜹니다.')).not.toBeVisible();
+  await userEvent.click(title);
+  expect(screen.getByText('카라 끝이 뜹니다.')).toBeVisible();
+  const details = title.closest('details')!;
+  expect(within(details).getAllByRole('term').map((term) => term.textContent)).toEqual(['SAMPLE.dxf', '착용 사진']);
+  expect(within(details).queryByText('없는 첨부의 설명')).not.toBeInTheDocument();
+});
+
+test.each([
+  ['there is no evidence', {}],
+  ['there are no attachments', { evidence, attachments: [] }],
+  ['no evidence matches an attachment', { evidence: [{ attachmentId: 'gone', note: '설명' }] }],
+])('the screen stays as designed when %s', (_case, options) => {
+  renderPanel({ view: symptoms(SYMPTOM_IDS, options) });
+  expect(summary()).not.toBeInTheDocument();
+});
+
+test('an empty reason leaves no empty description behind', async () => {
+  renderPanel({ view: symptoms(SYMPTOM_IDS, { reason: '' }) });
+  expect(screen.getByRole('button', { name: /울거나 늘어나요/ })).not.toHaveAttribute('title');
+  await userEvent.click(screen.getByRole('button', { name: /끝만 아래로/ }));
+  const notice = screen.getByText('첫 버전에서는 이 증상의 도면을 수정하지 않습니다.');
+  expect(notice.parentElement?.children).toHaveLength(1);
 });

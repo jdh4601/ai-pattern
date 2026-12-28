@@ -8,6 +8,7 @@
 
 .error { margin-bottom: 8px; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--card); overflow-wrap: anywhere; }
 .error strong { font-weight: 600; }
-.error p { margin: 2px 0 0; color: var(--secondary); font-size: 13px; }
+/* The message may give setup steps on separate lines. */
+.error p { white-space: pre-line; margin: 2px 0 0; color: var(--secondary); font-size: 13px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .actions:empty { display: none; }

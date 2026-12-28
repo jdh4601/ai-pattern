@@ -29,7 +29,7 @@ function Conversation(props: PanelProps) {
     <div className={view.step === 'solutions' ? `${styles.thread} ${styles.solving}` : styles.thread}>
       <QuestionBubble question={view.question} />
       {(view.step === 'analyzing' || view.step === 'proposing') && <PendingStatus step={view.step} onCancel={props.onCancel} />}
-      {view.step === 'symptoms' && <SymptomList analysis={view.analysis} onChoose={props.onChooseSymptom} />}
+      {view.step === 'symptoms' && <SymptomList analysis={view.analysis} attachments={view.question.attachments} onChoose={props.onChooseSymptom} />}
       {view.step === 'solutions' && (
         <SolutionView cards={view.cards} index={view.index} renderDrawing={props.renderDrawing}
           onIndexChange={props.onSolutionIndexChange} />
