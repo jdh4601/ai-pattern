@@ -48,7 +48,7 @@ export const toAiError = (error: unknown): AiError => {
 };
 
 /** Returns null only for a reply that ended normally. */
-export const errorForStopReason = (stopReason: Anthropic.StopReason | null): AiError | null => {
+export const errorForStopReason = (stopReason: string | null): AiError | null => {
   switch (stopReason) {
     case 'end_turn':
       return null;

@@ -1,21 +1,22 @@
 import type Anthropic from '@anthropic-ai/sdk';
 
 import type { AiError, PatternAdvisor } from '../shared/ai';
-import { err, ok } from '../shared/result';
+import { err } from '../shared/result';
 import type { Result } from '../shared/result';
+import { sendWithApi } from './api';
+import type { ApiClient } from './api';
 import { readAttachments } from './attachments';
 import type { ReadAttachment } from './attachments';
+import { sendWithCli } from './cli';
+import type { CliOptions } from './cli';
 import { ADVICE_FORMAT, ANALYSIS_FORMAT, parseAdvice, parseAnalysis } from './contract';
-import { aiError, errorForStopReason, toAiError } from './errors';
+import { aiError } from './errors';
 import { ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest } from './prompt';
+import type { SendRequest } from './request';
 
-const MODEL = 'claude-opus-5-6';
-/** Covers thinking and output that the API discards while enforcing the schema. */
-const MAX_TOKENS = 32_000;
-
-export interface AdvisorClient { messages: Pick<Anthropic['messages'], 'stream'> }
-
+export type AdvisorClient = ApiClient;
 export interface AdvisorOptions { client: AdvisorClient; readAttachment: ReadAttachment }
+export interface CliAdvisorOptions extends CliOptions { readAttachment: ReadAttachment }
 
 interface Task<T> {
   system: string;
@@ -25,34 +26,16 @@ interface Task<T> {
   parse(text: string, attachmentIds: readonly string[]): Result<T, string>;
 }
 
-const requestText = async (
-  client: AdvisorClient, body: Anthropic.MessageStreamParams, signal: AbortSignal | undefined,
-): Promise<Result<string, AiError>> => {
-  try {
-    const message = await client.messages.stream(body, { signal }).finalMessage();
-    const error = errorForStopReason(message.stop_reason);
-    if (error) return err(error);
-    return ok(message.content.findLast((block) => block.type === 'text')?.text ?? '');
-  } catch (error) {
-    return err(signal?.aborted ? aiError('cancelled') : toAiError(error));
-  }
-};
-
 const run = async <T>(
-  { client, readAttachment }: AdvisorOptions, task: Task<T>, signal: AbortSignal | undefined,
+  send: SendRequest, readAttachment: ReadAttachment, task: Task<T>, signal: AbortSignal | undefined,
 ): Promise<Result<T, AiError>> => {
   if (signal?.aborted) return err(aiError('cancelled'));
   const attachments = await readAttachments(task.attachmentIds, readAttachment);
   if (signal?.aborted) return err(aiError('cancelled'));
   if (!attachments.ok) return attachments;
 
-  const reply = await requestText(client, {
-    model: MODEL,
-    max_tokens: MAX_TOKENS,
-    system: task.system,
-    messages: [{ role: 'user', content: [...attachments.value, { type: 'text', text: task.prompt }] }],
-    output_config: { effort: 'medium', format: task.format },
-  }, signal);
+  const { system, format } = task;
+  const reply = await send({ system, format, content: [...attachments.value, { type: 'text', text: task.prompt }] }, signal);
   if (!reply.ok) return reply;
 
   const parsed = task.parse(reply.value, task.attachmentIds);
@@ -61,15 +44,15 @@ const run = async <T>(
     : err(aiError('invalid-response', `AI 응답의 형식이 맞지 않습니다. 다시 보내 주세요. (${parsed.error})`));
 };
 
-export const createAdvisor = (options: AdvisorOptions): PatternAdvisor => ({
-  analyze: (context, signal) => run(options, {
+const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): PatternAdvisor => ({
+  analyze: (context, signal) => run(send, readAttachment, {
     system: ANALYSIS_SYSTEM,
     prompt: describeQuestion(context),
     format: ANALYSIS_FORMAT,
     attachmentIds: context.attachmentIds,
     parse: parseAnalysis,
   }, signal),
-  propose: (request, signal) => run(options, {
+  propose: (request, signal) => run(send, readAttachment, {
     system: SOLUTION_SYSTEM,
     prompt: describeSolutionRequest(request),
     format: ADVICE_FORMAT,
@@ -77,3 +60,11 @@ export const createAdvisor = (options: AdvisorOptions): PatternAdvisor => ({
     parse: parseAdvice,
   }, signal),
 });
+
+/** Claude API with claude-opus-5-6. */
+export const createAdvisor = ({ client, readAttachment }: AdvisorOptions): PatternAdvisor =>
+  createAdvisorWith(sendWithApi(client), readAttachment);
+
+/** Claude CLI with claude-sonnet-5-6, on the account that is logged in on this Mac. */
+export const createCliAdvisor = ({ readAttachment, ...cli }: CliAdvisorOptions): PatternAdvisor =>
+  createAdvisorWith(sendWithCli(cli), readAttachment);
