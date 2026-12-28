@@ -51,7 +51,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               selection={selection}
               preview={shownCard?.preview ?? null}
               fitRequest={workspace.fitRequest}
-              onSelect={workspace.select}
+              onSelect={workspace.selectOnDrawing}
               onSnapModeChange={setSnapMode}
             />
           </div>
@@ -64,6 +64,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               view={toPanelView(state)}
               past={toPastBlocks(state)}
               draft={{ ...draft, hasSelection: selection.edges.length > 0 }}
+              focusRequest={workspace.focusRequest}
               error={state.error}
               history={workspace.history}
               renderDrawing={(preview) => <SolutionDrawing preview={preview} />}

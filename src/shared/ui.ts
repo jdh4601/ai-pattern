@@ -69,6 +69,8 @@ export interface PanelProps {
   /** Oldest first. */
   past: readonly PastBlock[];
   draft: Draft;
+  /** Each increase moves the cursor to the input. */
+  focusRequest: number;
   /** Shown above the input. The draft is kept so that the question can be sent again. */
   error: AiError | null;
   history: readonly ConversationSummary[];

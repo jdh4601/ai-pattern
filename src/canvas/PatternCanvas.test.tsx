@@ -521,3 +521,28 @@ describe('PatternCanvas (cross-review fixes 1-6)', () => {
     expect(scale).toBeLessThan(0.95);
   });
 });
+
+describe('PatternCanvas with the cursor in an input that was not typed in yet', () => {
+  const setUp = (isAwaiting: boolean) => {
+    const props = makeProps({ selection: { area: null, edges: [{ pieceId: 'front', edgeId: 'e-front-neck' }] } });
+    const { container } = render(<><PatternCanvas {...props} /><textarea aria-label="질문" data-awaiting-input={isAwaiting || undefined} /></>);
+    const input = screen.getByLabelText('질문');
+    input.focus();
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+    fireEvent.mouseEnter(svg);
+    fireEvent.mouseOver(svg);
+    return { props, input, container };
+  };
+
+  it.each([[true, 1], [false, 0]])('Escape clears the selection only while nothing was typed (%s)', (isAwaiting, calls) => {
+    const { props, input } = setUp(isAwaiting);
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(props.onSelect).toHaveBeenCalledTimes(calls);
+  });
+
+  it.each([true, false])('Space over the drawing moves it only while nothing was typed (%s)', (isAwaiting) => {
+    const { input } = setUp(isAwaiting);
+    const wasNotPrevented = fireEvent.keyDown(input, { code: 'Space', key: ' ' });
+    expect(wasNotPrevented).toBe(!isAwaiting);
+  });
+});
