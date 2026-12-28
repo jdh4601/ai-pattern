@@ -230,3 +230,10 @@ test('sending a question before opening a pattern asks the user to open a DXF fi
   expect(current().notice).toContain('DXF');
   expect(desktop.analyze).not.toHaveBeenCalled();
 });
+
+test('opening a saved conversation before opening a pattern asks the user to open a DXF first', async () => {
+  const { current, desktop } = setup();
+  await act(async () => { await current().openConversation('c1'); });
+  expect(current().notice).toContain('DXF');
+  expect(desktop.loadConversation).not.toHaveBeenCalled();
+});
