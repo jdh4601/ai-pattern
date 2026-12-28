@@ -1,12 +1,14 @@
 import { useRef } from 'react';
 
 import type { PanelProps } from '../shared/ui';
+import { AppliedView } from './AppliedView';
 import { Composer } from './Composer';
 import { MeasureList } from './MeasureList';
 import styles from './Panel.module.css';
 import { PanelHeader } from './PanelHeader';
 import { QuestionBubble } from './QuestionBubble';
 import { ResizeHandle } from './ResizeHandle';
+import { SolutionActions, SolutionView } from './SolutionView';
 import { SymptomList } from './SymptomList';
 
 function Conversation(props: PanelProps) {
@@ -19,11 +21,15 @@ function Conversation(props: PanelProps) {
       </>
     );
   }
-  if (view.step === 'applied') return null;
+  if (view.step === 'applied') return <AppliedView card={view.card} />;
   return (
-    <div className={styles.thread}>
+    <div className={view.step === 'solutions' ? `${styles.thread} ${styles.solving}` : styles.thread}>
       <QuestionBubble question={view.question} />
       {view.step === 'symptoms' && <SymptomList analysis={view.analysis} onChoose={props.onChooseSymptom} />}
+      {view.step === 'solutions' && (
+        <SolutionView cards={view.cards} index={view.index} renderDrawing={props.renderDrawing}
+          onIndexChange={props.onSolutionIndexChange} />
+      )}
     </div>
   );
 }
@@ -39,6 +45,9 @@ export function Panel(props: PanelProps) {
       <div className={styles.conversation}>
         <Conversation {...props} />
       </div>
+      {props.view.step === 'solutions' && (
+        <SolutionActions canApply={props.view.cards.length > 0} onBack={props.onBack} onApply={props.onApply} />
+      )}
       <div className={styles.inputArea}>
         <Composer {...props} isPending={isPending} isFirstQuestion={step === 'compose'} />
       </div>

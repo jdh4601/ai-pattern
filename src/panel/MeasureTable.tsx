@@ -1,0 +1,28 @@
+import type { SolutionPreview } from '../shared/pattern';
+import { measureColumns, type ComparedRow } from './measureColumns';
+import styles from './Solution.module.css';
+
+function Value({ row, showsBefore }: { row: ComparedRow; showsBefore: boolean }) {
+  if (row.before === row.after) return <>{row.after}</>;
+  if (showsBefore) return <>{row.before} → <span className={styles.changed}>{row.after}</span></>;
+  // The approved screen marks changes by colour only; the title carries the same fact in words.
+  return <span className={styles.changed} title={`${row.before}에서 바뀜`}>{row.after}</span>;
+}
+
+/** `showsBefore` is false once the solution has been applied. */
+export function MeasureTable({ preview, showsBefore }: { preview: SolutionPreview; showsBefore: boolean }) {
+  return (
+    <div className={showsBefore ? `${styles.table} ${styles.compared}` : styles.table}>
+      {measureColumns(preview).map((rows, column) => (
+        <dl key={column}>
+          {rows.map((row) => (
+            <div key={row.label} className={styles.row}>
+              <dt>{row.label}</dt>
+              <dd><Value row={row} showsBefore={showsBefore} /></dd>
+            </div>
+          ))}
+        </dl>
+      ))}
+    </div>
+  );
+}
