@@ -266,13 +266,6 @@ export function PatternCanvas({
               tapeMeasure={tapeMeasure}
               hoverPoint={hoverSnap?.point ?? null}
             />
-            {!preview && selection.area && (
-              <SelectionRect
-                rect={selection.area}
-                className={styles.selectionArea}
-                part="selection-area"
-              />
-            )}
             {liveRect && (
               <SelectionRect
                 rect={liveRect}

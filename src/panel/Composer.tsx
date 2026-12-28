@@ -42,7 +42,7 @@ export function Composer(props: ComposerProps) {
           </span>
         )}
         <textarea className={styles.input} aria-label="질문" rows={1} value={draft.text}
-          placeholder={props.isFirstQuestion ? '문제를 적어 주세요' : '이어서 물어보세요'}
+          placeholder={props.isFirstQuestion ? '무엇을 수정해볼까요?' : '이어서 물어보세요'}
           onChange={(event) => props.onDraftTextChange(event.target.value)} onKeyDown={handleKeyDown} />
       </div>
       <div className={styles.footer}>

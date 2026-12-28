@@ -9,8 +9,9 @@ const input = () => screen.getByRole('textbox', { name: '질문' });
 const sendButton = () => screen.getByRole('button', { name: '보내기' });
 const withText = { text: '카라가 처져요', attachments: [], hasSelection: false };
 
-test('typing reports the new draft text', async () => {
+test('typing reports the new draft text and shows the initial prompt placeholder', async () => {
   const { props } = renderPanel();
+  expect(input()).toHaveAttribute('placeholder', '무엇을 수정해볼까요?');
   await userEvent.type(input(), '가');
   expect(props.onDraftTextChange).toHaveBeenCalledWith('가');
 });

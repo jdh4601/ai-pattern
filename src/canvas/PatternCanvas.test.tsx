@@ -201,7 +201,7 @@ describe('PatternCanvas (Task 2: drag selection, outside release, and Esc guards
     expect(areaArg?.height).toBeCloseTo((750 - 36) / 1.08, 3);
   });
 
-  it('highlights selected edges and renders the selection box', () => {
+  it('highlights selected edges without leaving the drag rectangle on screen', () => {
     const props = makeProps({
       selection: {
         area: { x: -5, y: 20, width: 90, height: 70 },
@@ -215,9 +215,7 @@ describe('PatternCanvas (Task 2: drag selection, outside release, and Esc guards
     expect(selected).toHaveAttribute('data-edge-id', 'e-front-neck');
     expect(selected).toHaveAttribute('vector-effect', 'non-scaling-stroke');
 
-    const box = container.querySelector('[data-part="selection-area"]');
-    expect(box).toBeInTheDocument();
-    expect(box).toHaveAttribute('vector-effect', 'non-scaling-stroke');
+    expect(container.querySelector('[data-part="selection-area"]')).not.toBeInTheDocument();
   });
 
   it('clears selection on normal Escape and empty-space click, but ignores Escape in input/textarea, IME composition, open menu/dialog, or defaultPrevented events', () => {

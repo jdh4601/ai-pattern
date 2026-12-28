@@ -60,7 +60,7 @@
   box-shadow: 0 8px 24px #00000080;
 }
 .menuItem { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 7px; text-align: left; }
-.menuItem:hover, .menuItem:focus { background: var(--control); }
+.menuItem:hover { background: var(--control); }
 .menuIcon { display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; }
 .menuLabel { flex: 1; font-weight: 500; }
 .menuHint { color: var(--secondary); font-size: 12px; }

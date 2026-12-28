@@ -2,9 +2,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 20px;
   height: 52px;
-  padding: 0 16px 0 92px;
+  padding: 0 104px 0 92px;
   background: var(--window);
   border-bottom: 1px solid var(--separator);
   -webkit-app-region: drag;
@@ -16,6 +17,8 @@
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
+  max-width: 220px;
+  flex-shrink: 1;
 }
 
 .styleName {
