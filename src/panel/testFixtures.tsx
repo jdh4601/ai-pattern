@@ -15,6 +15,7 @@ export function panelProps(overrides: Partial<PanelProps> = {}): PanelProps {
     view: { step: 'compose', selected: [], related: [] },
     past: [],
     draft: { text: '', attachments: [], hasSelection: false },
+    focusRequest: 0,
     error: null,
     history: [],
     renderDrawing: () => <div>확대 그림</div>,

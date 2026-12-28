@@ -24,3 +24,7 @@ it('is true in editable content and false without focus', () => {
   expect(isEditingText(element)).toBe(true);
   expect(isEditingText(null)).toBe(false);
 });
+
+it('is false in an input that got the cursor by itself and was not typed in yet', () => {
+  expect(isEditingText(focus('<textarea id="x" data-awaiting-input="true"></textarea>'))).toBe(false);
+});

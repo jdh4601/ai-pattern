@@ -53,8 +53,7 @@
 
 .thread { display: flex; flex-direction: column; gap: 16px; padding-bottom: 8px; }
 .solving { gap: 12px; padding-bottom: 0; }
-/* Closed off by a line only: earlier answers stay as readable as the current one. */
-.past { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.past { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; }
 .pastSolutions { font-size: 13px; }
 .pastSolutions p { margin: 0; }
 .pastSolutions ul { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }

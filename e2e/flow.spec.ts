@@ -181,3 +181,37 @@ test('an unclear request is asked back and the picked answer is diagnosed again'
     await app.close();
   }
 });
+
+test('dragging over the drawing puts the cursor in the input, also when the panel was closed', async () => {
+  const { app, page, folder } = await startApp();
+  const original = join(folder, 'demo.dxf');
+  await writeFile(original, garment(), 'latin1');
+  const drag = async (): Promise<void> => {
+    const box = (await page.getByRole('img', { name: '패턴 도면' }).boundingBox())!;
+    await page.mouse.move(box.x + 20, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 20, box.y + box.height - 20, { steps: 5 });
+    await page.mouse.up();
+  };
+  const input = page.getByRole('textbox', { name: '질문' });
+  const chip = page.getByRole('button', { name: '선택 영역 삭제' });
+  try {
+    await answerOpenDialog(app, original);
+    await clickMenu(app, 'DXF 가져오기');
+    await expect(page.getByText('Demo').first()).toBeVisible();
+    await drag();
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(chip).toBeHidden();
+
+    await page.getByRole('button', { name: /접기|닫기/ }).first().click();
+    await expect(input).toBeHidden();
+    await drag();
+    await expect(chip).toBeVisible();
+    await expect(input).toBeFocused();
+    await page.keyboard.type('이 부분 이름이 뭐야');
+    await expect(input).toHaveValue('이 부분 이름이 뭐야');
+  } finally {
+    await app.close();
+  }
+});
