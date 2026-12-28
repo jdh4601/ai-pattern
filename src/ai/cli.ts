@@ -27,11 +27,12 @@ const DISABLED_FEATURES: readonly string[] = [
   'sleep_tool', 'goals', 'pets',
 ];
 
-/** Environment variables that would replace the ChatGPT account logged in to Codex CLI. */
-const OTHER_ACCOUNT: readonly string[] = [
-  'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_ORG_ID', 'OPENAI_ORGANIZATION', 'OPENAI_PROJECT',
-  'CODEX_API_KEY', 'CODEX_OSS_BASE_URL',
-];
+/**
+ * Environment variables that can redirect the account, provider or endpoint away from the logged-in Codex CLI.
+ * `CODEX_HOME` stays because it specifies where the login is kept.
+ */
+const OTHER_ACCOUNT = /^(?:OPENAI|CODEX)_/;
+const KEPT_CODEX_VARS: readonly string[] = ['CODEX_HOME'];
 
 const IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
@@ -135,7 +136,9 @@ const toArguments = (schemaPath: string, images: readonly string[]): string[] =>
 const toEnvironment = (executable: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
   const dirs = [...new Set([path.dirname(executable), ...searchDirectories(env, env.HOME || homedir())])];
   return {
-    ...Object.fromEntries(Object.entries(env).filter(([name]) => !OTHER_ACCOUNT.includes(name))),
+    ...Object.fromEntries(
+      Object.entries(env).filter(([name]) => KEPT_CODEX_VARS.includes(name) || !OTHER_ACCOUNT.test(name)),
+    ),
     PATH: dirs.join(path.delimiter),
   };
 };

@@ -118,7 +118,7 @@ describe('request', () => {
     await expect(cli.lastCall()).rejects.toThrow();
   });
 
-  it('strips OpenAI/Codex account override environment variables and preserves PATH next to codex', async () => {
+  it('strips OpenAI/Codex account override environment variables while keeping CODEX_HOME and PATH', async () => {
     const cli = await createFakeCli(emitting(...successEvents(analysisReply)));
     const overrides = {
       OPENAI_API_KEY: 'sk-other',
@@ -126,17 +126,20 @@ describe('request', () => {
       OPENAI_ORG_ID: 'org-1',
       OPENAI_ORGANIZATION: 'org-2',
       OPENAI_PROJECT: 'proj-1',
+      OPENAI_CUSTOM_HEADER: 'x-other: 1',
       CODEX_API_KEY: 'codex-key',
       CODEX_OSS_BASE_URL: 'http://oss.invalid',
+      CODEX_PROVIDER: 'other',
     };
-    await advisorFor(cli, { env: { ...overrides, PATH: '/usr/bin', HOME: '/Users/someone' } }).analyze(context);
+    const kept = { HOME: '/Users/someone', CODEX_HOME: '/Users/someone/.codex' };
+    await advisorFor(cli, { env: { ...overrides, ...kept, PATH: '/usr/bin' } }).analyze(context);
     const { env } = await cli.lastCall();
     for (const name of Object.keys(overrides)) expect(env).not.toHaveProperty(name);
     expect(env.PATH?.split(':')).toEqual([
       cli.directory, '/usr/bin', '/Users/someone/.local/bin', '/Users/someone/.npm-global/bin',
       '/Users/someone/.bun/bin', '/Users/someone/.volta/bin', '/opt/homebrew/bin', '/usr/local/bin',
     ]);
-    expect(env.HOME).toBe('/Users/someone');
+    expect(env).toMatchObject(kept);
   });
 
   it('picks the final_answer message over earlier commentary and ignores code-mode warnings', async () => {
