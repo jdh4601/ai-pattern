@@ -1,3 +1,4 @@
+import type { AiError } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import { ANALYSIS_FORMAT } from './contract';
 import { aiError } from './errors';
@@ -39,10 +40,33 @@ describe('sendWithFallback', () => {
     },
   );
 
+  const failing = (error: AiError): SendRequest => jest.fn(async () => err(error));
+  const rateLimit = aiError('rate-limited', 'GPT 한도입니다.');
+
   it('keeps the primary error when fallback CLI is missing', async () => {
-    const rateLimit = aiError('rate-limited', 'GPT usage limit');
-    const primary: SendRequest = jest.fn(async () => err(rateLimit));
-    const fallback: SendRequest = jest.fn(async () => err(aiError('missing-key', 'agy not found')));
-    expect(await sendWithFallback(primary, fallback)(request)).toEqual(err(rateLimit));
+    const fallback = failing(aiError('missing-key', 'agy not found'));
+    expect(await sendWithFallback(failing(rateLimit), fallback)(request)).toEqual(err(rateLimit));
+  });
+
+  it.each(['rate-limited', 'no-credit', 'connection-failed', 'invalid-key'] as const)(
+    'explains both failures when the fallback cannot answer because of %s', async (code) => {
+      const fallback = failing(aiError(code, 'Gemini 문제입니다.'));
+      const result = await sendWithFallback(failing(rateLimit), fallback)(request);
+      expect(result).toMatchObject({ ok: false, error: { code: 'rate-limited' } });
+      expect(!result.ok && result.error.message).toMatch(/GPT 한도입니다\..*Gemini 문제입니다\./);
+    });
+
+  it.each(['cancelled', 'refused', 'attachment-unreadable', 'invalid-response'] as const)(
+    'reports only the fallback error %s, because it is about this request', async (code) => {
+      const second = aiError(code, 'second');
+      expect(await sendWithFallback(failing(rateLimit), failing(second))(request)).toEqual(err(second));
+    });
+
+  it('does not start the fallback after the request was cancelled', async () => {
+    const controller = new AbortController();
+    const primary: SendRequest = async () => { controller.abort(); return err(rateLimit); };
+    const fallback = failing(rateLimit);
+    expect(await sendWithFallback(primary, fallback)(request, controller.signal)).toMatchObject({ error: { code: 'cancelled' } });
+    expect(fallback).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,11 @@
 import type { AiErrorCode } from '../shared/ai';
+import { err } from '../shared/result';
+import { aiError } from './errors';
 import type { SendRequest } from './request';
 
 const FALLBACK_ON: ReadonlySet<AiErrorCode> = new Set(['rate-limited', 'no-credit', 'missing-key']);
+/** Failures of the fallback service itself. Any other failure is about the request and stands on its own. */
+const FALLBACK_UNAVAILABLE: ReadonlySet<AiErrorCode> = new Set(['rate-limited', 'no-credit', 'connection-failed', 'invalid-key']);
 
 /**
  * Tries the primary sender (GPT Sol 6.2 via Codex CLI) and automatically switches to
@@ -11,8 +15,13 @@ const FALLBACK_ON: ReadonlySet<AiErrorCode> = new Set(['rate-limited', 'no-credi
 export const sendWithFallback = (primary: SendRequest, fallback: SendRequest): SendRequest =>
   async (request, signal) => {
     const first = await primary(request, signal);
-    if (first.ok || signal?.aborted || !FALLBACK_ON.has(first.error.code)) return first;
+    if (first.ok) return first;
+    if (signal?.aborted) return err(aiError('cancelled'));
+    if (!FALLBACK_ON.has(first.error.code)) return first;
     const second = await fallback(request, signal);
-    if (!second.ok && second.error.code === 'missing-key') return first;
-    return second;
+    // Without the second CLI, the first problem is the one the user can solve.
+    if (second.ok || second.error.code === 'missing-key') return second.ok ? second : first;
+    if (!FALLBACK_UNAVAILABLE.has(second.error.code)) return second;
+    const message = `${first.error.message} 대신 사용할 Gemini도 답하지 못했습니다. ${second.error.message}`;
+    return err(aiError(first.error.code, message));
   };
