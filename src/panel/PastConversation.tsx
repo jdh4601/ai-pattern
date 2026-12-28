@@ -1,5 +1,6 @@
 import type { PastBlock } from '../shared/ui';
 import { AppliedView } from './AppliedView';
+import { InlineMarkdown, Markdown } from './Markdown';
 import styles from './Panel.module.css';
 import { QuestionBubble } from './QuestionBubble';
 import { PastDiagnosis } from './SymptomList';
@@ -11,9 +12,9 @@ function Block({ block }: { block: PastBlock }) {
     case 'applied': return <AppliedView card={block.card} />;
     case 'solutions': return (
       <div className={styles.pastSolutions}>
-        {block.summary.trim() !== '' && <p>{block.summary}</p>}
+        {block.summary.trim() !== '' && <Markdown text={block.summary} />}
         <ul>
-          {block.cards.map(({ title, guide }, i) => <li key={`${i}-${title}`}><strong>{title}</strong><span>{guide}</span></li>)}
+          {block.cards.map(({ title, guide }, i) => <li key={`${i}-${title}`}><strong><InlineMarkdown text={title} /></strong><span><InlineMarkdown text={guide} /></span></li>)}
         </ul>
       </div>
     );

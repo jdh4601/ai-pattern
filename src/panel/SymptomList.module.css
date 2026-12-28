@@ -1,5 +1,5 @@
 .diagnosis { display: flex; flex-direction: column; gap: 14px; }
-.answer, .note { margin: 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.note { margin: 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .note strong { display: block; font-weight: 600; }
 .heading { margin: 0 0 -6px; color: var(--secondary); font-size: 12px; font-weight: 600; }
 .list { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
