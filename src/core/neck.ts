@@ -115,6 +115,17 @@ function verifiedFold(b: Body, folds: Point[][]) {
       dot(up, sub(p, center)) >= -height - 0.01);
 }
 
+/** False when no choice of neck, shoulder and armhole lines could be measured, so asking for them would be pointless. */
+function canBecomeBody(piece: PatternPiece, folds: Point[][]) {
+  const { edges } = piece;
+  return edges.some((_, start) => [1, -1].some(sign => {
+    const parts = new Map(['neck', 'shoulder', 'armhole'].map((part, i) =>
+      [(start + i * sign + edges.length * 2) % edges.length, (piece.role + '-' + part) as EdgeRole]));
+    const candidate = body({ ...piece, edges: edges.map((edge, i) => ({ ...edge, role: parts.get(i) ?? 'other' })) });
+    return candidate !== undefined && verifiedFold(candidate, folds) === true && verifiedBody(candidate);
+  }));
+}
+
 function fixedEnd(collar: PatternPiece, attach: readonly Point[], folds: Point[][]) {
   if (!folds.length) return null;
   const fold = only(folds);
@@ -146,8 +157,12 @@ export function garmentOf(pattern: Pattern, doc: DxfDocument): Result<Garment, P
   const attach = only(collar.edges.filter(e => e.role === 'collar-attach'))?.points;
   const factor = factorFor(pattern.units);
   const collarFold = attach && collarBlock && fixedEnd(collar, attach, paths(collarBlock, 6, factor));
-  const unidentified = err({ code: 'edges-unidentified',
-    message: '골선을 확인하고 목선, 어깨선, 암홀, 카라 달림선을 지정해 주세요.' } as const);
+  const halves = [[fr, frontBlock], [bk, backBlock]] as const;
+  const shapeless = halves.find(([piece, block]) => block && !canBecomeBody(piece, paths(block, 6, factor)))?.[0];
+  const unidentified = shapeless
+    ? err({ code: 'unsupported-pattern',
+      message: '‘' + shapeless.name + '’에서 곧은 중심선에 목선, 어깨선, 암홀이 이어진 모양을 찾을 수 없어 목둘레를 계산할 수 없습니다.' } as const)
+    : err({ code: 'edges-unidentified', message: '골선을 확인하고 목선, 어깨선, 암홀, 카라 달림선을 지정해 주세요.' } as const);
   if (!front || !back || !attach || norm(span(attach)) < 0.01 || !frontBlock || !backBlock || collarFold === undefined) {
     return unidentified;
   }

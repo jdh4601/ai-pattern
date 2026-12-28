@@ -49,3 +49,14 @@ export function garment(fold = true, units = 'METRIC') {
     ...block('Body FR', 'L', layers),
   ], 'M', units);
 }
+
+/** A tailored front with a shaped edge instead of a fold and a waisted side seam, so no choice of lines can give a neck measurement. */
+export function jacket() {
+  const back: Pair[] = [[0, 100], [7, 101], [14, 105], [20, 112], [52, 105],
+    [51, 95], [54, 85], [60, 81], [60, 0], [0, 0]];
+  const front: Pair[] = [...back.slice(0, 8), [56, 40], [60, 0], [0, 0], [-9, 25], [-12, 50], [-9, 75]];
+  return dxf([
+    ...block('Body_Front', 'M', poly(1, front)), ...block('Body_Back', 'M', poly(1, back)),
+    ...block('Collar', 'M', poly(1, [[0, 0], [90, 0], [90, 10], [45, 14], [0, 10]])),
+  ]);
+}

@@ -1,6 +1,6 @@
 import { ApiKeyDialog, ExportDialog, ExportDoneDialog, PieceDialog } from '../panel';
 import { OpenOptionsDialog } from './OpenOptionsDialog';
-import { labelOf } from './selection';
+import { lineLabel } from './lines';
 import type { useWorkspace } from './useWorkspace';
 
 /** The version text of the standard, and not a style or piece that is merely named after it. */
@@ -25,7 +25,7 @@ export function Dialogs({ workspace }: { workspace: ReturnType<typeof useWorkspa
   if (dialog.name === 'pieces') {
     const needsEdges = !measurements.ok && measurements.error.code === 'edges-unidentified';
     const edges = needsEdges ? pattern.pieces.filter(({ role }) => role && role !== 'other').flatMap((piece) =>
-      piece.edges.map((edge, i) => ({ ref: { pieceId: piece.id, edgeId: edge.id }, role: edge.role, label: `${piece.name} ${i + 1}번 선 (${labelOf(edge)})` }))) : [];
+      piece.edges.map((edge) => ({ ref: { pieceId: piece.id, edgeId: edge.id }, role: edge.role, label: lineLabel(pattern, piece, edge) }))) : [];
     return <PieceDialog key={document.id} pieces={pattern.pieces} edges={edges} message={dialog.message} onCancel={closeDialog} onConfirm={workspace.assignRoles} />;
   }
   if (dialog.name === 'exported') {

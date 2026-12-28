@@ -1,6 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 
-import type { AiError, AttachmentEvidence, PatternAdvisor } from '../shared/ai';
+import type { AiError, AttachmentEvidence, PatternAdvisor, PatternContext, SymptomAnalysis } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
 import { sendWithAgyCli } from './agy-cli';
@@ -81,6 +81,10 @@ const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
   return ok({ ...checked, evidence: checkEvidence(evidence, texts) });
 };
 
+/** A pattern without measurements cannot be adjusted, whatever the reply says. */
+const withoutChanges = (analysis: SymptomAnalysis, { measurements }: PatternContext): SymptomAnalysis => (measurements
+  ? analysis : { ...analysis, symptoms: analysis.symptoms.map((symptom) => ({ ...symptom, canModify: false })) });
+
 const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): PatternAdvisor => ({
   analyze: (context, signal) => run(send, readAttachment, {
     system: ANALYSIS_SYSTEM,
@@ -90,7 +94,7 @@ const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): P
     knownNumbers: knownNumbersSource(context),
     names: namesOf(context),
     parse: parseAnalysis,
-    check: checkAnalysis,
+    check: (reply, known) => withoutChanges(checkAnalysis(reply, known), context),
   }, signal),
   propose: (request, signal) => run(send, readAttachment, {
     system: SOLUTION_SYSTEM,

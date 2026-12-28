@@ -315,3 +315,10 @@ describe('cancellation', () => {
     expect(await advisor.analyze(context, controller.signal)).toMatchObject(cancelled);
   });
 });
+
+it('never offers a drawing change when the pattern has no measurements', async () => {
+  const { client } = createFakeClient(() => replyWith({ text: JSON.stringify(analysisReply) }));
+  const advisor = createAdvisor({ client, readAttachment: async () => { throw new Error('no attachment'); } });
+  const result = await advisor.analyze({ ...context, measurements: null, lines: [] });
+  expect(result.ok && result.value.symptoms.map(({ canModify }) => canModify)).toEqual([false, false]);
+});

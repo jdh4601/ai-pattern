@@ -79,6 +79,7 @@ export function PieceDialog({ pieces, edges, message, onCancel, onConfirm }: Pie
     <Dialog labelledBy={titleId} onClose={onCancel}>
       <h2 id={titleId} className={styles.title}>조각 지정</h2>
       <p className={styles.text}>{message}</p>
+      <p className={styles.note}>지정하면 도면 수정까지 할 수 있습니다. 지정하지 않아도 AI에 질문할 수 있습니다.</p>
       <fieldset className={styles.group}>
         <legend>조각</legend>
         {chosenPieces.map(({ id, name, role }) => (
@@ -102,7 +103,7 @@ export function PieceDialog({ pieces, edges, message, onCancel, onConfirm }: Pie
         <p className={styles.alert} role="alert">{roleWarning}</p>
       )}
       <div className={styles.actions}>
-        <button type="button" className={styles.secondary} onClick={onCancel}>취소</button>
+        <button type="button" className={styles.secondary} onClick={onCancel}>지정하지 않고 질문하기</button>
         <button type="button" className={styles.primary} disabled={!isComplete} onClick={confirm}>확인</button>
       </div>
     </Dialog>

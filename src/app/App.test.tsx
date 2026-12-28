@@ -125,7 +125,7 @@ test('renders settings, pieces/edges, export (ASTM header vs style name), and ex
   await triggerMenu('open');
   const pieceDlg = await screen.findByRole('dialog', { name: '조각 지정' });
   expect(pieceDlg).toHaveTextContent('1번 선');
-  fireEvent.click(screen.getByRole('button', { name: '취소' }));
+  fireEvent.click(screen.getByRole('button', { name: '지정하지 않고 질문하기' }));
 });
 
 test('treats a file named ASTM without an ASTM/D header as plain DXF format in ExportDialog', async () => {

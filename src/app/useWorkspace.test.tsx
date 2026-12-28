@@ -240,15 +240,28 @@ test('a piece with a new role loses the line roles chosen for its old role', asy
   });
 });
 
-test('a pattern that no choice can make measurable shows the reason, not the piece dialog', async () => {
+test('a pattern that cannot be measured shows the reason and can still be asked about', async () => {
   const seams = { ...session('x'), measurements: err({ code: 'unsupported-pattern', message: '재봉선이 따로 있습니다.' }) } as PatternSession;
   const { current, command, desktop } = setup({}, { open: jest.fn(() => ok(seams)) } as never);
   await command('open');
-  expect(current()).toMatchObject({ dialog: null, notice: '재봉선이 따로 있습니다.' });
-  act(() => { current().dismissNotice(); current().setDraftText('카라가 처져요'); });
+  expect(current().dialog).toBeNull();
+  expect(current().notice).toContain('재봉선이 따로 있습니다.');
+  expect(current().notice).toContain('질문');
+  act(() => { current().dismissNotice(); current().setDraftText('암홀이 당겨요'); });
   await act(async () => { await current().send(); });
-  expect(current()).toMatchObject({ dialog: null, notice: '재봉선이 따로 있습니다.' });
-  expect(desktop.analyze).not.toHaveBeenCalled();
+  expect(current().dialog).toBeNull();
+  expect(desktop.analyze.mock.calls[0]![1]).toMatchObject({ question: '암홀이 당겨요', measurements: null, lines: expect.any(Array) });
+  expect(current().state.step.name).toBe('symptoms');
+});
+
+test('a question can be asked without choosing the pieces first', async () => {
+  const unmeasured = { ...session('x'), measurements: err({ code: 'pieces-unidentified', message: '조각을 지정해 주세요.' }) } as PatternSession;
+  const { current, command, desktop } = setup({}, { open: jest.fn(() => ok(unmeasured)) } as never);
+  await command('open');
+  act(() => { current().closeDialog(); current().setDraftText('소매가 좁아요'); });
+  await act(async () => { await current().send(); });
+  expect(current().dialog).toBeNull();
+  expect(desktop.analyze).toHaveBeenCalledTimes(1);
 });
 
 test('sending a question before opening a pattern asks the user to open a DXF first', async () => {

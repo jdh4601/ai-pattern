@@ -3,7 +3,7 @@ import { patternEngine as engine } from './index';
 import { parseDxf } from './dxf/document';
 import { length, paths } from './geometry';
 import { fixture, privateTest } from './private-fixtures';
-import { block, garment, line, point, poly, unwrap } from './sample';
+import { block, garment, jacket, line, point, poly, unwrap } from './sample';
 
 const match = { kind: 'match-collar' } as const;
 const raise = { kind: 'raise-front-neck', mm: 5 } as const;
@@ -15,7 +15,7 @@ function rejected(session: PatternSession, code = 'edges-unidentified') {
 }
 
 privateTest('raglan sleeve contributions cannot be treated as a set-in sleeve', () => {
-  rejected(unwrap(engine.open(fixture('GMX1416'))));
+  rejected(unwrap(engine.open(fixture('GMX1416'))), 'unsupported-pattern');
   expect(unwrap(engine.open(fixture('GMX1016'))).measurements.ok).toBe(true);
 });
 
@@ -163,11 +163,21 @@ test('rejects multiple folds, curved folds, or a non-orthogonal collar fold', ()
     'LINE\r\n8\r\n6\r\n10\r\n0.0000\r\n20\r\n0.0000\r\n11\r\n0.0000\r\n21\r\n100.0000',
     'LINE\r\n8\r\n6\r\n10\r\n0.0000\r\n20\r\n0.0000\r\n11\r\n0.0000\r\n21\r\n100.0000\r\n0\r\nLINE\r\n8\r\n6\r\n10\r\n0.0000\r\n20\r\n0.0000\r\n11\r\n0.0000\r\n21\r\n100.0000',
   );
-  rejected(unwrap(engine.open(twoFolds)), 'edges-unidentified');
+  rejected(unwrap(engine.open(twoFolds)), 'unsupported-pattern');
 
   const slantedCollar = replaceBlock('Band CO', [
     ...poly(1, [[0, 0], [45, 0], [45, 10], [22, 13], [2, 10]]),
     ...line(6, [0, 0], [2, 10]),
   ]);
   rejected(unwrap(engine.open(slantedCollar)), 'edges-unidentified');
+});
+
+test('a front without a straight centre is unsupported, because no choice of lines could help', () => {
+  const session = unwrap(engine.open(jacket()));
+  rejected(session, 'unsupported-pattern');
+  expect(session.measurements).toMatchObject({ error: { message: expect.stringContaining('Body_Front') } });
+});
+
+test('a half body without a fold mark still asks for its lines', () => {
+  rejected(unwrap(engine.open(garment(false))), 'edges-unidentified');
 });

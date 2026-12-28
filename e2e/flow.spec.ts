@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import { garment } from '../src/core/sample';
+import { garment, jacket } from '../src/core/sample';
 import { answerOpenDialog, answerSaveDialog, clickMenu, startApp } from './support/app';
 
 test('opens a pattern, asks with an attachment, applies, undoes and exports a new file', async () => {
@@ -112,6 +112,25 @@ test('a saved conversation can be reopened with its solutions', async () => {
     await page.getByRole('button', { name: /카라 처짐 진단/ }).click();
     await expect(page.getByText('1 / 3')).toBeVisible();
     await expect(page.getByText('카라가 처져요')).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
+
+test('a jacket that cannot be measured is asked about without choosing any line', async () => {
+  const { app, page, folder, logPath } = await startApp();
+  const original = join(folder, 'jacket.dxf');
+  await writeFile(original, jacket(), 'latin1');
+  try {
+    await answerOpenDialog(app, original);
+    await clickMenu(app, 'DXF 가져오기');
+    await expect(page.getByText('AI에 질문해 진단을 받을 수 있습니다')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await page.getByRole('textbox', { name: '질문' }).fill('암홀이 좁아 팔이 당겨요');
+    await page.getByRole('button', { name: '보내기' }).click();
+    await expect(page.getByText('자동 수정 미지원').first()).toBeVisible();
+    expect(await readFile(logPath, 'utf8')).toContain('Body_Front 1번 선');
   } finally {
     await app.close();
   }
