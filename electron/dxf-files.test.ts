@@ -54,6 +54,12 @@ describe('suggestExportName', () => {
     expect(await files.suggestExportName(opened.documentId)).toBe('polo_v3.dxf');
   });
 
+  it('treats a very long number as part of the name', async () => {
+    const name = `polo_v${'9'.repeat(20)}`;
+    const { files, opened } = await setUp(`${name}.dxf`);
+    expect(await files.suggestExportName(opened.documentId)).toBe(`${name}_v2.dxf`);
+  });
+
   it('gives a general name for an unknown document', async () => {
     const { files } = await setUp();
     expect(await files.suggestExportName('unknown')).toBe('패턴_v2.dxf');

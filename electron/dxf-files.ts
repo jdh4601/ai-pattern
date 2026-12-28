@@ -44,7 +44,8 @@ const isOriginal = async (target: string, { file, identity }: OpenDocument): Pro
 
 const nextFreeName = (fileName: string, existing: readonly string[]): string => {
   const { name, ext } = path.parse(fileName);
-  const [, base = name, version = '1'] = /^(.+)_v(\d+)$/i.exec(name) ?? [];
+  // A longer number is not a version, and could be too large to count up from.
+  const [, base = name, version = '1'] = /^(.+)_v(\d{1,6})$/i.exec(name) ?? [];
   const used = new Set(existing.map(foldName));
   let next = Number(version) + 1;
   while (used.has(foldName(`${base}_v${next}${ext}`))) next += 1;

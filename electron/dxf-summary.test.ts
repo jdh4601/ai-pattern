@@ -31,6 +31,10 @@ it('does not guess measurements when the unit or the size is unknown', () => {
   for (const expected of ['"S"', '"L"', '사이즈']) expect(noSize).toContain(expected);
 });
 
+it('rejects a file whose names would make the summary too long', () => {
+  expect(summarizeDxf(dxf(block('P'.repeat(200_000), 'M', square)))).toMatchObject({ ok: false });
+});
+
 it('rejects a file that is not a DXF', () => {
   expect(summarizeDxf('hello')).toMatchObject({ ok: false });
 });
