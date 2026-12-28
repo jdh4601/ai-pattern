@@ -57,73 +57,45 @@ test('the question is repeated with its attachments and a selection area badge',
   expect(bubble).toHaveTextContent('어깨가 흘러내리고 카라가 떠요');
 });
 
-test('renders dynamic heading, intro, and visible AI summary directly inside cards without hardcoded collar text', () => {
+const answer = () => screen.getByRole('article', { name: '답변' });
+
+test('the answer reads as conversation text and comes before what can be pressed', () => {
   renderPanel({ view: symptomsView() });
-  expect(screen.getByRole('heading', { name: '어깨선과 목둘레 원인 진단' })).toBeInTheDocument();
-  expect(screen.getByText('질문과 치수를 바탕으로 두 가지 원인을 확인했습니다.')).toBeInTheDocument();
-  expect(screen.queryByText('카라 처짐 증상 확인')).not.toBeInTheDocument();
-  expect(screen.getByText('목둘레가 카라보다 길어 봉제 시 당김이 생깁니다.')).toBeVisible();
-  expect(screen.getByText('어깨선이 길어 어깨 끝이 아래로 흘러내립니다.')).toBeVisible();
+  const intro = within(answer()).getByText('질문과 치수를 바탕으로 두 가지 원인을 확인했습니다.');
+  const heading = screen.getByRole('heading', { name: '어깨선과 목둘레 원인 진단' });
+  expect(intro.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(heading.compareDocumentPosition(list()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-test('modifiable diagnosis cards have an arrow and call onChooseSymptom with their dynamic id', async () => {
+test('a modifiable diagnosis is one button that says what pressing it does', async () => {
   const { props } = renderPanel({ view: symptomsView() });
-  expect(screen.getAllByText('›', { selector: 'li span' })).toHaveLength(1);
-  const modifiable = screen.getByRole('button', { name: /목둘레와 카라 달림선 길이 불일치/ });
-  expect(modifiable).toHaveTextContent('›');
-  await userEvent.click(modifiable);
+  const action = screen.getByRole('button', { name: /목둘레와 카라 달림선 길이 불일치/ });
+  expect(action).toHaveTextContent('목둘레가 카라보다 길어 봉제 시 당김이 생깁니다.');
+  expect(action).toHaveTextContent('확인할 점: 목둘레 전체와 카라 달림선 길이를 비교해 보세요.');
+  expect(action).toHaveTextContent('수정안 보기');
+  await userEvent.click(action);
   expect(props.onChooseSymptom).toHaveBeenCalledWith('neck-collar-mismatch');
 });
 
-test('non-modifiable diagnosis cards indicate auto-edit is unsupported even before expanding', async () => {
-  const { props } = renderPanel({ view: symptomsView() });
-  const modifiable = screen.getByRole('button', { name: /목둘레와 카라 달림선 길이 불일치/ });
-  const card = screen.getByRole('button', { name: /어깨선 길이 과다/ });
-  expect(modifiable).toHaveTextContent('확인할 점: 목둘레 전체와 카라 달림선 길이를 비교해 보세요.');
-  expect(modifiable).not.toHaveTextContent('자동 수정 미지원');
-  expect(card).toHaveTextContent('자동 수정 미지원');
-  expect(card).toHaveAttribute('aria-expanded', 'false');
-  expect(card).not.toHaveAttribute('aria-controls');
-  expect(screen.queryByText('목점을 유지한 채 어깨 끝점 위치를 점검해 보세요.')).not.toBeInTheDocument();
-
-  await userEvent.click(card);
-  expect(card).toHaveAttribute('aria-expanded', 'true');
-  const controlsId = card.getAttribute('aria-controls');
-  expect(controlsId).toBeTruthy();
-  expect(document.getElementById(controlsId!)).toHaveTextContent('목점을 유지한 채 어깨 끝점 위치를 점검해 보세요.');
-  expect(screen.getByText('현재 버전에서는 이 항목의 도면 자동 수정을 지원하지 않습니다.')).toBeInTheDocument();
-  expect(props.onChooseSymptom).not.toHaveBeenCalled();
-  await userEvent.click(card);
-  expect(card).toHaveAttribute('aria-expanded', 'false');
-  expect(card).not.toHaveAttribute('aria-controls');
+test('a diagnosis from an older conversation that cannot be pressed is part of the answer text', () => {
+  renderPanel({ view: symptomsView() });
+  expect(within(answer()).getByText('어깨선 길이 과다로 인한 끝 처짐')).toBeVisible();
+  expect(within(answer()).getByText(/어깨선이 길어 어깨 끝이 아래로 흘러내립니다\. 목점을 유지한 채/)).toBeVisible();
+  expect(within(list()).getAllByRole('listitem')).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: /어깨선 길이 과다/ })).not.toBeInTheDocument();
+  expect(screen.queryByText('자동 수정 미지원')).not.toBeInTheDocument();
 });
 
-test('when every diagnosis is non-modifiable there are no action arrows and cards expand independently', async () => {
-  const readonlyItems: readonly DiagnosedSymptom[] = [
-    { id: 'armhole-depth', title: '암홀 깊이 부족', summary: '암홀이 얕습니다.', checkPoint: '암홀 깊이 점검', canModify: false },
-    { id: 'sleeve-cap', title: '소매산 여유 과다', summary: '이세가 큽니다.', checkPoint: '소매산 높이 점검', canModify: false },
-  ];
-  const { props } = renderPanel({ view: symptomsView({ symptoms: readonlyItems }) });
-  expect(screen.queryByText('›', { selector: 'li span' })).not.toBeInTheDocument();
-  const first = screen.getByRole('button', { name: /암홀 깊이 부족/ });
-  const second = screen.getByRole('button', { name: /소매산 여유 과다/ });
-  await userEvent.click(first);
-  expect(first).toHaveAttribute('aria-expanded', 'true');
-  expect(second).toHaveAttribute('aria-expanded', 'false');
-  await userEvent.click(second);
-  expect(first).toHaveAttribute('aria-expanded', 'true');
-  expect(second).toHaveAttribute('aria-expanded', 'true');
-  expect(props.onChooseSymptom).not.toHaveBeenCalled();
+test('there is no action list when nothing can be pressed', () => {
+  renderPanel({ view: symptomsView({ symptoms: defaultSymptoms.slice(1) }) });
+  expect(screen.queryByRole('list', { name: '진단 항목' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: '어깨선과 목둘레 원인 진단' })).not.toBeInTheDocument();
 });
 
-test('renders up to five dynamic diagnoses in order and dispatches each modifiable id', async () => {
-  const five: readonly DiagnosedSymptom[] = [
-    { id: 'd1', title: '진단 1', summary: '요약 1', checkPoint: '점검 1', canModify: true },
-    { id: 'd2', title: '진단 2', summary: '요약 2', checkPoint: '점검 2', canModify: false },
-    { id: 'd3', title: '진단 3', summary: '요약 3', checkPoint: '점검 3', canModify: true },
-    { id: 'd4', title: '진단 4', summary: '요약 4', checkPoint: '점검 4', canModify: false },
-    { id: 'd5', title: '진단 5', summary: '요약 5', checkPoint: '점검 5', canModify: true },
-  ];
+test('renders the pressable diagnoses in order and dispatches each modifiable id', async () => {
+  const five: readonly DiagnosedSymptom[] = [1, 2, 3, 4, 5].map((n) => (
+    { id: `d${n}`, title: `진단 ${n}`, summary: `요약 ${n}`, checkPoint: `점검 ${n}`, canModify: true }
+  ));
   const { props } = renderPanel({ view: symptomsView({ symptoms: five }) });
   const items = within(list()).getAllByRole('listitem');
   expect(items.map((item) => item.querySelector('strong')?.textContent)).toEqual(['진단 1', '진단 2', '진단 3', '진단 4', '진단 5']);
@@ -207,24 +179,40 @@ describe('an unclear diagnosis', () => {
     { id: 'armhole', title: '암홀 축소', summary: '기준이 필요합니다.', checkPoint: '소매산을 함께 확인하세요.', canModify, clarification },
   ];
 
-  test('opens its question on a click and sends the chosen answer instead of asking for solutions', async () => {
+  const group = () => screen.getByRole('group', { name: clarification.question });
+
+  test('shows its question and answers at once, and one click sends the answer', async () => {
     const { props } = renderPanel({ view: symptomsView({ symptoms: unclear(true) }) });
-    const card = screen.getByRole('button', { name: /암홀 축소/ });
-    expect(card).toHaveTextContent('확인 필요');
-    expect(screen.queryByText(clarification.question)).not.toBeInTheDocument();
-    await userEvent.click(card);
-    expect(card).toHaveAttribute('aria-expanded', 'true');
-    await userEvent.click(within(screen.getByRole('group', { name: clarification.question })).getByRole('button', { name: '깊이를 줄입니다' }));
+    expect(screen.getByText(clarification.question)).toBeVisible();
+    expect(within(group()).getAllByRole('button').map((button) => button.textContent)).toEqual(clarification.options);
+    expect(screen.queryByRole('button', { expanded: false, name: /암홀 축소/ })).not.toBeInTheDocument();
+    await userEvent.click(within(group()).getByRole('button', { name: '깊이를 줄입니다' }));
     expect(props.onAnswerSymptom).toHaveBeenCalledWith('armhole', '깊이를 줄입니다');
     expect(props.onChooseSymptom).not.toHaveBeenCalled();
   });
 
-  test('says before the answer when the drawing will have to be changed by hand', async () => {
-    renderPanel({ view: symptomsView({ symptoms: unclear(false) }) });
-    const card = screen.getByRole('button', { name: /암홀 축소/ });
-    expect(card).not.toHaveTextContent('자동 수정 미지원');
-    await userEvent.click(card);
-    expect(screen.getByText(/직접 고치는 방법/)).toBeInTheDocument();
+  test.each([
+    [true, /그 조건으로 다시 진단/],
+    [false, /직접 고치는 방법/],
+  ])('says what an answer leads to when canModify is %s', (canModify, expected) => {
+    renderPanel({ view: symptomsView({ symptoms: unclear(canModify) }) });
+    expect(group()).toHaveAccessibleDescription(expected);
+  });
+
+  test('can be answered with the keyboard alone', async () => {
+    const { props } = renderPanel({ view: symptomsView({ symptoms: unclear(true) }) });
+    within(group()).getByRole('button', { name: '둘레를 줄입니다' }).focus();
+    await userEvent.tab();
+    await userEvent.keyboard('{Enter}');
+    expect(props.onAnswerSymptom).toHaveBeenCalledWith('armhole', '깊이를 줄입니다');
+  });
+
+  test('keeps its question readable in the earlier conversation without answer buttons', () => {
+    const analysis = { conversationTitle: '', heading: '암홀 확인', intro: '기준이 필요합니다.', symptoms: unclear(true), evidence: [] };
+    renderPanel({ past: [{ kind: 'diagnosis', analysis }] });
+    const earlier = screen.getByRole('region', { name: '이전 대화' });
+    expect(within(earlier).getByText(clarification.question)).toBeVisible();
+    expect(within(earlier).queryAllByRole('button')).toEqual([]);
   });
 });
 

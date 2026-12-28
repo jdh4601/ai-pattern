@@ -57,7 +57,7 @@ export function statusMessage({ document, step }: AppState): string | null {
   switch (step.name) {
     case 'symptoms':
       if (step.analysis.symptoms.length === 0) return null;
-      if (step.analysis.symptoms.some(({ clarification }) => clarification)) return '오른쪽 카드를 눌러 확인 질문에 답해 주세요';
+      if (step.analysis.symptoms.some(({ clarification }) => clarification)) return '오른쪽에서 답을 골라 주세요';
       return step.analysis.symptoms.some(({ canModify }) => canModify)
         ? '오른쪽에서 도면에 반영할 진단을 고르세요' : '오른쪽에서 진단과 확인할 점을 살펴보세요';
     case 'solutions':
