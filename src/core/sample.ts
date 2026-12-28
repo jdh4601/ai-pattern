@@ -29,3 +29,23 @@ export function dxf(blocks: Groups, size = 'M', units = 'METRIC') {
     ...label('Sample Size: ' + size), ...label('Units: ' + units), 0, 'ENDSEC', 0, 'EOF',
   ].join('\r\n');
 }
+
+export function garment(fold = true, units = 'METRIC') {
+  const body: Pair[] = [[0, 100], [7, 101], [14, 105], [20, 112], [52, 105],
+    [51, 95], [54, 85], [60, 81], [60, 0], [0, 0]];
+  const layers = [
+    ...poly(1, body), ...poly(84, body),
+    ...(fold ? line(6, [0, 0], [0, 100]) : []),
+    ...line(7, [0, 100], [0, 60]),
+    ...line(8, [0, 98], [1, 60]), ...poly(85, [[0, 98], [1, 60]], false),
+    ...point(2, [7, 101]), ...point(3, [0, 100]),
+    ...point(4, [0, 100]), ...point(4, [0, 97]),
+  ];
+  const band: Pair[] = [[0, 0], [90, 0], [90, 10], [45, 14], [0, 10]];
+  return dxf([
+    ...block('Pocket', 'M', poly(1, [[0, 0], [6, 0], [6, 6], [0, 6]])),
+    ...block('Band CO', 'M', [...poly(1, band), ...poly(84, band)]),
+    ...block('Body FR', 'M', layers), ...block('Body BK', 'M', layers),
+    ...block('Body FR', 'L', layers),
+  ], 'M', units);
+}

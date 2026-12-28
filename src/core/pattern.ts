@@ -1,7 +1,8 @@
 import type { Block, DxfDocument } from './dxf/document';
 import type { OpenOptions, Pattern, PatternError, PatternPiece, PieceRole, PiecePlacement } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
-import { contour, last, paths, splitEdges } from './geometry';
+import { contour, dot, last, paths, splitEdges } from './geometry';
+import { recognize, upDirection } from './neck';
 
 export const factorFor = (units: Pattern['units']) => units === 'inch' ? 25.4 : 1;
 
@@ -38,9 +39,11 @@ function place(pieces: PatternPiece[]): PiecePlacement[] {
   const rank = (piece: PatternPiece) => ({ front: 0, back: 1, collar: 2, other: 3 })[piece.role ?? 'other'];
   let left = 0;
   return [...pieces].sort((p, q) => rank(p) - rank(q)).map(p => {
-    const xs = p.outline.map(point => point.x);
-    const top = Math.max(...p.outline.map(point => point.y));
-    const matrix = { a: 1, b: 0, c: 0, d: -1, e: left - Math.min(...xs), f: top };
+    const up = upDirection(p);
+    const right = { x: up.y, y: -up.x };
+    const xs = p.outline.map(point => dot(point, right));
+    const top = Math.max(...p.outline.map(point => dot(point, up)));
+    const matrix = { a: right.x, b: -up.x, c: right.y, d: -up.y, e: left - Math.min(...xs), f: top };
     left = Math.max(...xs) + matrix.e + 30;
     return { pieceId: p.id, matrix };
   });
@@ -62,7 +65,7 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
     if (!piece || pieces.some(p => p.id === piece.id)) {
       return err({ code: 'invalid-geometry', message: '조각 이름이나 외곽선 연결을 확인해 주세요.' });
     }
-    pieces.push(piece);
+    pieces.push(recognize(piece, paths(block, 6, factorFor(units)), options));
   }
   return ok({ styleName: doc.styleName, units, sizes, size, pieces, placements: place(pieces) });
 }
