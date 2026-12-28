@@ -36,6 +36,7 @@ const run = async <T>(
 
   const { system, format } = task;
   const reply = await send({ system, format, content: [...attachments.value, { type: 'text', text: task.prompt }] }, signal);
+  if (signal?.aborted) return err(aiError('cancelled'));
   if (!reply.ok) return reply;
 
   const parsed = task.parse(reply.value, task.attachmentIds);

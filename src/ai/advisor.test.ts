@@ -235,6 +235,16 @@ describe('cancellation', () => {
     expect(bodies).toHaveLength(0);
   });
 
+  it('does not return a reply that arrives after cancellation', async () => {
+    const controller = new AbortController();
+    const send = { messages: { stream: () => ({ finalMessage: async () => {
+      controller.abort();
+      return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(analysisReply) }] };
+    } }) } } as unknown as AdvisorClient;
+    const advisor = createAdvisor({ client: send, readAttachment: readFile });
+    expect(await advisor.analyze(context, controller.signal)).toMatchObject(cancelled);
+  });
+
   it('reports cancellation rather than a connection failure during a request', async () => {
     const controller = new AbortController();
     const { advisor } = setUp(() => {

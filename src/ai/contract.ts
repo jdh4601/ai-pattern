@@ -7,7 +7,7 @@ import type { SolutionAdvice, SymptomAnalysis } from '../shared/ai';
 import type { Adjustment } from '../shared/pattern';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
-import { hideSentencesWithNumbers } from './reason';
+import { hideSentencesWithNumbers, removeNumbersFromTitle } from './reason';
 
 const ADJUSTMENT_KINDS = ['raise-front-neck', 'narrow-neck', 'match-collar'] as const satisfies readonly Adjustment['kind'][];
 
@@ -91,7 +91,13 @@ const withSafeReason = <T extends { reason: string }>(item: T): T =>
 /** The error is a short Korean description of what was wrong with the reply. */
 export const parseAnalysis = (source: string, attachmentIds: readonly string[]): Result<SymptomAnalysis, string> => {
   const reply = parseReply(analysisSchema, source, attachmentIds);
-  return reply.ok ? ok({ ...reply.value, symptoms: reply.value.symptoms.map(withSafeReason) }) : reply;
+  if (!reply.ok) return reply;
+  const { conversationTitle, symptoms } = reply.value;
+  return ok({
+    ...reply.value,
+    conversationTitle: removeNumbersFromTitle(conversationTitle),
+    symptoms: symptoms.map(withSafeReason),
+  });
 };
 
 export const parseAdvice = (source: string, attachmentIds: readonly string[]): Result<SolutionAdvice, string> => {
