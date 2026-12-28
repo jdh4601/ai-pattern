@@ -29,6 +29,11 @@ it('does not guess measurements when the unit or the size is unknown', () => {
 
   const noSize = summaryOf(dxf([...block('Body', 'S', square), ...block('Body', 'L', square)], ''));
   for (const expected of ['"S"', '"L"', '사이즈']) expect(noSize).toContain(expected);
+
+  const noUnitsOrSize = summaryOf(dxf([...block('Body', 'S', square), ...block('Body', 'L', square)], '', 'UNKNOWN'));
+  expect(noUnitsOrSize).toContain('길이 단위');
+  expect(noUnitsOrSize).toContain('기준 사이즈');
+  expect(noUnitsOrSize).not.toContain('목둘레 전체');
 });
 
 it('rejects a file whose names would make the summary too long', () => {

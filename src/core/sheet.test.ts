@@ -98,3 +98,39 @@ test('intersection uses outline and internal paths, without turning a bend into 
   expect(engine.snap(session, { x: 40, y: 86 }, 'intersection', 1)).toBeNull();
   expect(engine.snap(session, { x: 55, y: 90 }, 'intersection', 1)).toBeNull();
 });
+
+test('snap handles negative/NaN radii, grainlines, and parallel non-crossing segments', () => {
+  const p = { x: 10, y: 20 };
+  expect(engine.snap(session, p, 'free', -1)).toBe(p);
+  expect(engine.snap(session, p, 'endpoint', -1)).toBeNull();
+  expect(engine.snap(session, p, 'midpoint', Number.NaN)).toBeNull();
+  expect(engine.snap(session, p, 'intersection', -5)).toBeNull();
+
+  // Grainline in garment() runs from (0, 100) to (0, 60) on Body FR_M; endpoint/midpoint snap should find it.
+  const front = shirt.pattern.pieces.find((piece) => piece.role === 'front')!;
+  const m = shirt.pattern.placements.find((pl) => pl.pieceId === front.id)!.matrix;
+  const gEnd = front.grainline![1];
+  const sheetEnd = { x: m.a * gEnd.x + m.c * gEnd.y + m.e, y: m.b * gEnd.x + m.d * gEnd.y + m.f };
+  const snapped = engine.snap(shirt, { x: sheetEnd.x + 0.2, y: sheetEnd.y }, 'endpoint', 1);
+  expect(snapped?.x).toBeCloseTo(sheetEnd.x, 4);
+  expect(snapped?.y).toBeCloseTo(sheetEnd.y, 4);
+
+  // Parallel overlapping lines must never yield NaN intersections.
+  const parallel = dxf(block('Par', 'M', [
+    ...poly(1, [[0, 0], [20, 0], [20, 10], [0, 10]]),
+    ...line(8, [0, 5], [20, 5]),
+    ...line(8, [5, 5], [15, 5]),
+  ]));
+  const parSession = unwrap(engine.open(parallel));
+  const pl = parSession.pattern.placements[0]!.matrix;
+  const mid = { x: pl.a * 10 + pl.c * 5 + pl.e, y: pl.b * 10 + pl.d * 5 + pl.f };
+  expect(engine.snap(parSession, mid, 'intersection', 1)).toBeNull();
+});
+
+test('selectEdges handles zero-area point rects and ignores pieces without a placement', () => {
+  const zeroOnUnnamed = engine.selectEdges(session, { x: 10, y: 60, width: 0, height: 0 });
+  expect(zeroOnUnnamed).toEqual([]);
+
+  const missingPlacement = { ...session, pattern: { ...session.pattern, placements: [] } };
+  expect(engine.selectEdges(missingPlacement, { x: 0, y: 0, width: 200, height: 200 })).toEqual([]);
+});

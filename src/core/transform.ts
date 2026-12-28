@@ -27,11 +27,14 @@ function neckProjection(neck: readonly Point[]) {
     offsets.push(last(offsets) + distance(neck[i - 1]!, neck[i]!));
   }
   return (p: Point, radius: number) => {
+    const total = last(offsets);
+    if (total <= 0) return null;
     let along = 0, best = Infinity;
     search(p, p, radius, i => {
       const a = neck[i]!, b = neck[i + 1]!;
       const segment = sub(b, a);
-      const t = Math.min(1, Math.max(0, dot(sub(p, a), segment) / dot(segment, segment)));
+      const lenSq = dot(segment, segment);
+      const t = lenSq > 0 ? Math.min(1, Math.max(0, dot(sub(p, a), segment) / lenSq)) : 0;
       const gap = distance(p, add(a, scale(segment, t)));
       if (gap < best) {
         along = offsets[i]! + t * distance(a, b);
@@ -39,7 +42,7 @@ function neckProjection(neck: readonly Point[]) {
       }
       return best === 0;
     });
-    return best <= radius ? along / last(offsets) : null;
+    return best <= radius ? along / total : null;
   };
 }
 

@@ -1,3 +1,4 @@
+import { promises as fs } from 'node:fs';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -72,4 +73,18 @@ it('clears the key, also when there is none', async () => {
   await store.clear();
   expect(await store.has()).toBe(false);
   expect(await readdir(directory)).toEqual(['other.txt']);
+});
+
+it('enforces the exact 20-character suffix boundary and reports clear failures', async () => {
+  const { store } = await setUp();
+  expect((await store.save(`sk-ant-${'a'.repeat(19)}`)).ok).toBe(false);
+  expect((await store.save(`sk-ant-${'a'.repeat(19)}!`)).ok).toBe(false);
+  expect((await store.save(`sk-ant-${'a'.repeat(20)}`)).ok).toBe(true);
+
+  const rmSpy = jest.spyOn(fs, 'rm').mockRejectedValueOnce(new Error('EACCES'));
+  try {
+    expect(await store.clear()).toMatchObject({ ok: false, error: { code: 'missing-key', message: expect.stringContaining('삭제하지 못했습니다') } });
+  } finally {
+    rmSpy.mockRestore();
+  }
 });

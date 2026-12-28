@@ -1,7 +1,7 @@
 import type { Measurements, Pattern, PatternError, PatternSession, Point } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { parseDxf, type Block, type DxfDocument } from './dxf/document';
-import { blockFor, contour, cross, distance, dot, factorFor, last, paths, sub } from './geometry';
+import { blockFor, contour, cross, distance, dot, factorFor, last, norm, paths, sub } from './geometry';
 import { measureGarment } from './neck';
 import { readPattern } from './pattern';
 import { segmentIndex } from './segments';
@@ -21,7 +21,8 @@ export function isSimple(points: readonly Point[]): boolean {
   for (let i = 0; i < n; i++) {
     const a = points[i]!, b = points[i + 1]!;
     const u = sub(b, a), v = sub(points[(i + 2) % n]!, b);
-    if (distance(a, b) < 1e-6 || (Math.abs(cross(u, v)) < 1e-9 && dot(u, v) < 0)) return false;
+    const scale = norm(u) * norm(v);
+    if (distance(a, b) < 1e-6 || (scale > 0 && Math.abs(cross(u, v)) <= 1e-6 * scale && dot(u, v) < 0)) return false;
     if (search(a, b, 0, j => j >= i + 2 && !(i === 0 && j === n - 1) &&
       intersects(a, b, points[j]!, points[j + 1]!))) return false;
   }

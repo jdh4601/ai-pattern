@@ -15,7 +15,10 @@ export const scale = (a: Point, n: number): Point => ({ x: a.x * n, y: a.y * n }
 export const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
 export const cross = (a: Point, b: Point) => a.x * b.y - a.y * b.x;
 export const norm = (a: Point) => Math.hypot(a.x, a.y);
-export const unit = (a: Point) => scale(a, 1 / norm(a));
+export const unit = (a: Point): Point => {
+  const n = norm(a);
+  return n === 0 ? { x: 0, y: 0 } : scale(a, 1 / n);
+};
 export const distance = (a: Point, b: Point) => norm(sub(a, b));
 export const last = <T>(items: readonly T[]): T => items[items.length - 1]!;
 export const span = (p: readonly Point[]) => sub(last(p), p[0]!);

@@ -42,7 +42,7 @@ const createCli = (readAttachment: ReadAttachment, userData: string) => async ()
   // Only for end-to-end tests. An installed app must not run a program named by its environment.
   const codexOverride = app.isPackaged ? undefined : process.env.AI_PATTERN_CODEX_PATH;
   const agyOverride = app.isPackaged ? undefined : process.env.AI_PATTERN_AGY_PATH;
-  const executable = codexOverride ?? await findCodex(dirs);
+  const executable = codexOverride === '' ? null : (codexOverride ?? await findCodex(dirs));
   const agyExecutable = agyOverride === '' ? null : (agyOverride ?? await findAgy(dirs));
   return createCliAdvisor({ executable, agyExecutable, workingDirectory, env: process.env, readAttachment });
 };

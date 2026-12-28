@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { FileError, OpenedDxf, SavedDxf } from '../src/shared/desktop';
 import { err, ok } from '../src/shared/result';
 import type { Result } from '../src/shared/result';
+import { DXF_LIMIT } from './attachment-content';
 import { writeFileAtomic } from './atomic-write';
 import type { Dialogs } from './dialogs';
 import { logFailure } from './log';
@@ -70,7 +71,8 @@ const open = async (dialogs: Dialogs, documents: Map<string, OpenDocument>): Pro
   const fileName = path.basename(chosen).normalize('NFC');
   try {
     const file = await realpath(chosen);
-    const { dev, ino } = await stat(file, { bigint: true });
+    const { dev, ino, size } = await stat(file, { bigint: true });
+    if (size > BigInt(DXF_LIMIT)) return fail('unsupported', 'DXF는 50MB까지 열 수 있습니다.');
     // latin1 maps every byte to one character, so saving restores the same bytes.
     const text = await readFile(file, 'latin1');
     const documentId = randomUUID();

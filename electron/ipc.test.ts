@@ -59,17 +59,73 @@ it.each(names)('%s refuses callers other than the app window', async (name) => {
 it.each<[keyof DesktopHandlers, readonly unknown[]]>([
   ['openDxf', ['/etc/passwd']],
   ['saveDxf', [ID, 'a.dxf']],
+  ['saveDxf', [ID, 'a'.repeat(1001), 'text']],
+  ['saveDxf', [ID, 'a.dxf', 'x'.repeat(60_000_001)]],
   ['pickAttachments', ['/etc']],
   ['analyze', ['r1', { ...context, measurements: { ...context.measurements, neckTotal: Number.NaN } }]],
+  ['analyze', ['r1', { ...context, measurements: { ...context.measurements, neckTotal: Number.POSITIVE_INFINITY } }]],
+  ['analyze', ['r1', { ...context, measurements: { ...context.measurements, neckTotal: Number.NEGATIVE_INFINITY } }]],
+  ['analyze', ['r1', { ...context, selection: [{ label: '앞목', mm: Number.POSITIVE_INFINITY }] }]],
   ['analyze', ['r1', { ...context, attachmentIds: 'all' }]],
+  ['analyze', ['r1', { ...context, attachmentIds: [''] }]],
+  ['analyze', ['r1', { ...context, attachmentIds: ['a'.repeat(201)] }]],
+  ['analyze', ['r1', { ...context, question: 'q'.repeat(100_001) }]],
+  ['analyze', ['r1', { ...context, history: [{ question: 'q', heading: 'h', intro: 'i', appliedAdjustment: { kind: 'raise-front-neck', mm: 0 } }] }]],
+  ['analyze', ['r1', { ...context, history: [{ question: 'q', heading: 'h', intro: 'i', appliedAdjustment: { kind: 'narrow-neck', mm: Number.POSITIVE_INFINITY } }] }]],
+  ['analyze', ['r1', { ...context, history: Array.from({ length: 51 }, () => ({ question: 'q', heading: 'h', intro: 'i' })) }]],
   ['propose', ['r1', { ...solutionRequest, symptomId: '' }]],
+  ['propose', ['r1', { ...solutionRequest, analysis: { ...solutionRequest.analysis, symptoms: [{ ...solutionRequest.analysis.symptoms[0]!, id: '' }] } }]],
   ['setApiKey', [{}]],
+  ['setApiKey', ['k'.repeat(1001)]],
   ['suggestExportName', [1]],
+  ['suggestExportName', ['']],
+  ['suggestExportName', ['a'.repeat(201)]],
+  ['hasApiKey', ['extra']],
+  ['cancelAi', ['r1', 'extra']],
   ['loadConversation', ['../secret']],
 ])('%s does not act on wrong arguments', async (name, args) => {
   const { invoke, handlers } = setUp();
   await invoke(name, ...args);
   expect(handlers[name]).not.toHaveBeenCalled();
+});
+
+it('accepts boundary-valid IPC payloads including history with appliedAdjustment and long piece names', async () => {
+  const { invoke, handlers } = setUp();
+  const maxId = 'a'.repeat(200);
+  await invoke('suggestExportName', maxId);
+  expect(handlers.suggestExportName).toHaveBeenCalledWith(maxId);
+
+  const richContext = {
+    ...context,
+    pieceNames: ['조각'.repeat(200)],
+    history: [{
+      question: '이전 질문',
+      heading: '진단',
+      intro: '요약',
+      appliedTitle: '앞목 올리기',
+      appliedAdjustment: { kind: 'raise-front-neck' as const, mm: 5 },
+    }, {
+      question: '두번째 질문',
+      heading: '진단2',
+      intro: '요약2',
+      appliedAdjustment: { kind: 'match-collar' as const },
+    }],
+  };
+  await invoke('analyze', maxId, richContext);
+  expect(handlers.analyze).toHaveBeenCalledWith(maxId, richContext);
+
+  await invoke('saveDxf', maxId, 'a'.repeat(1000), '0\nEOF');
+  expect(handlers.saveDxf).toHaveBeenCalledTimes(1);
+
+  await invoke('saveConversation', { ...record, updatedAt: '2026-12-28T10:00:00+09:00' });
+  expect(handlers.saveConversation).toHaveBeenCalledTimes(1);
+});
+
+it('rejects saveConversation with offset-less timestamp or oversized title', async () => {
+  const { invoke, handlers } = setUp();
+  await expect(invoke('saveConversation', { ...record, updatedAt: '2026-12-28T01:00:00' })).rejects.toThrow();
+  await expect(invoke('saveConversation', { ...record, title: 't'.repeat(1001) })).rejects.toThrow();
+  expect(handlers.saveConversation).not.toHaveBeenCalled();
 });
 
 it('turns unexpected errors into values the window can show', async () => {

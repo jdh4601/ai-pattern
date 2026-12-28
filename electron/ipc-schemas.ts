@@ -8,7 +8,8 @@ import { conversationId, conversationRecord } from './conversations';
 export type DesktopHandlers = Omit<DesktopApi, 'onMenuCommand'>;
 
 const id = z.string().min(1).max(200);
-const mm = z.number();
+const mm = z.number().finite();
+const positiveMm = z.number().finite().positive();
 
 const measurements = z.object({
   frontNeckHalf: mm, backNeckHalf: mm, neckTotal: mm, collarLength: mm, frontNeckDepth: mm,
@@ -16,45 +17,45 @@ const measurements = z.object({
 }) satisfies z.ZodType<Measurements>;
 
 const adjustment = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('raise-front-neck'), mm }),
-  z.object({ kind: z.literal('narrow-neck'), mm }),
+  z.object({ kind: z.literal('raise-front-neck'), mm: positiveMm }),
+  z.object({ kind: z.literal('narrow-neck'), mm: positiveMm }),
   z.object({ kind: z.literal('match-collar') }),
 ]) satisfies z.ZodType<Adjustment>;
 
 const turn = z.object({
-  question: z.string(),
-  heading: z.string(),
-  intro: z.string(),
-  appliedTitle: z.string().optional(),
+  question: z.string().max(100_000),
+  heading: z.string().max(2000),
+  intro: z.string().max(20_000),
+  appliedTitle: z.string().max(2000).optional(),
   appliedAdjustment: adjustment.optional(),
 });
 
 const context = z.object({
-  question: z.string(),
-  styleName: z.string(),
-  size: z.string(),
-  pieceNames: z.array(z.string()),
-  selection: z.array(z.object({ label: z.string(), mm })),
+  question: z.string().max(100_000),
+  styleName: z.string().max(1000),
+  size: z.string().max(1000),
+  pieceNames: z.array(z.string().max(1000)).max(2000),
+  selection: z.array(z.object({ label: z.string().max(1000), mm })).max(500),
   measurements,
-  attachmentIds: z.array(id),
-  history: z.array(turn).optional(),
+  attachmentIds: z.array(id).max(200),
+  history: z.array(turn).max(50).optional(),
 }) satisfies z.ZodType<PatternContext>;
 
 const analysis = z.object({
-  conversationTitle: z.string(),
-  heading: z.string(),
-  intro: z.string(),
+  conversationTitle: z.string().max(1000),
+  heading: z.string().max(2000),
+  intro: z.string().max(20_000),
   symptoms: z.array(z.object({
-    id: z.string().min(1),
-    title: z.string(),
-    summary: z.string(),
-    checkPoint: z.string(),
+    id: z.string().min(1).max(200),
+    title: z.string().max(2000),
+    summary: z.string().max(20_000),
+    checkPoint: z.string().max(20_000),
     canModify: z.boolean(),
-  })),
-  evidence: z.array(z.object({ attachmentId: z.string(), note: z.string() })),
+  })).max(20),
+  evidence: z.array(z.object({ attachmentId: z.string().max(200), note: z.string().max(20_000) })).max(200),
 }) satisfies z.ZodType<SymptomAnalysis>;
 
-const solutionRequest = context.extend({ symptomId: z.string().min(1), analysis }) satisfies z.ZodType<SolutionRequest>;
+const solutionRequest = context.extend({ symptomId: z.string().min(1).max(200), analysis }) satisfies z.ZodType<SolutionRequest>;
 
 const nothing = z.tuple([]);
 
@@ -62,7 +63,7 @@ const nothing = z.tuple([]);
 export const ARGUMENTS: { readonly [Name in keyof DesktopHandlers]: z.ZodType<Parameters<DesktopHandlers[Name]>> } = {
   openDxf: nothing,
   suggestExportName: z.tuple([id]),
-  saveDxf: z.tuple([id, z.string().max(1000), z.string()]),
+  saveDxf: z.tuple([id, z.string().max(1000), z.string().max(60_000_000)]),
   pickAttachments: z.tuple([z.enum(['files', 'folder'])]),
   removeAttachment: z.tuple([id]),
   analyze: z.tuple([id, context]),

@@ -34,7 +34,7 @@ export const writeFileAtomic = async <T = never>(
     else await rm(temporary, { force: true });
     return refusal;
   } catch (error) {
-    await rm(temporary, { force: true });
+    await rm(temporary, { force: true }).catch(() => undefined);
     throw error;
   }
 };
