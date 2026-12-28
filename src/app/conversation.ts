@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { SYMPTOM_IDS } from '../shared/ai';
-import type { EdgeRef, PatternEngine } from '../shared/pattern';
+import type { PatternEngine } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { toSolutionCards } from './solutions';
 import type { AppState, SettledStep } from './state';
@@ -17,45 +17,49 @@ const snapshotSchema = z.object({
   version: z.literal(1),
   fileName: z.string(),
   edges: z.array(z.object({ pieceId: z.string(), edgeId: z.string() })),
-  question: z.object({ text: z.string(), selectionLabels: z.array(z.string()) }),
+  question: z.object({ text: z.string(), selectionLabels: z.array(z.string()), attachmentNames: z.array(z.string()) }),
   analysis: z.object({
     conversationTitle: z.string(),
     symptoms: z.array(z.object({ id: z.enum(SYMPTOM_IDS), reason: z.string() })),
     evidence,
   }),
   proposals: z.array(z.object({ adjustment, reason: z.string() })),
-  index: z.number().int().min(0),
+  chosen: z.enum(['raise-front-neck', 'narrow-neck', 'match-collar']).nullable(),
 });
 type Snapshot = z.infer<typeof snapshotSchema>;
 
-export function toSnapshot(state: AppState, edges: readonly EdgeRef[]): Snapshot | null {
+export function toSnapshot(state: AppState): Snapshot | null {
   const step = state.step.name === 'applied' ? state.step.from : state.step;
   if (!state.document || (step.name !== 'symptoms' && step.name !== 'solutions')) return null;
   const { question, analysis } = step;
   return {
     version: 1,
     fileName: state.document.fileName,
-    edges: [...edges],
+    edges: [...question.edges],
     // Attachment ids are only valid while the app that issued them is running.
-    question: { text: question.text, selectionLabels: [...question.selectionLabels] },
+    question: {
+      text: question.text,
+      selectionLabels: [...question.selectionLabels],
+      attachmentNames: [...question.attachments.map(({ name }) => name), ...question.lostAttachments],
+    },
     analysis: { ...analysis, symptoms: [...analysis.symptoms], evidence: [...analysis.evidence] },
     proposals: step.name === 'solutions'
       ? step.cards.map(({ preview, reason }) => ({ adjustment: preview.adjustment, reason: reason ?? '' })) : [],
-    index: step.name === 'solutions' ? step.index : 0,
+    chosen: step.name === 'solutions' ? step.cards[step.index]?.preview.adjustment.kind ?? null : null,
   };
 }
 
 export function restoreStep(
   engine: Pick<PatternEngine, 'preview'>, document: NonNullable<AppState['document']>, saved: unknown,
-): Result<{ step: SettledStep; edges: readonly EdgeRef[] }, string> {
+): Result<SettledStep, string> {
   const parsed = snapshotSchema.safeParse(saved);
   if (!parsed.success) return err('저장된 대화를 읽지 못했습니다.');
-  const { fileName, edges, analysis, proposals, index } = parsed.data;
+  const { fileName, edges, analysis, proposals, chosen } = parsed.data;
   if (fileName !== document.fileName) return err(`${fileName}에서 나눈 대화입니다. 해당 파일을 먼저 열어 주세요.`);
-  const question = { ...parsed.data.question, attachments: [] };
+  const { text, selectionLabels, attachmentNames } = parsed.data.question;
+  const question = { text, selectionLabels, edges, attachments: [], lostAttachments: attachmentNames };
   const { cards } = toSolutionCards(engine, document.session, { proposals, evidence: [] });
-  const step: SettledStep = cards.length > 0
-    ? { name: 'solutions', question, analysis, cards, index: Math.min(index, cards.length - 1) }
-    : { name: 'symptoms', question, analysis };
-  return ok({ step, edges });
+  if (cards.length === 0) return ok({ name: 'symptoms', question, analysis });
+  const index = Math.max(0, cards.findIndex(({ preview }) => preview.adjustment.kind === chosen));
+  return ok({ name: 'solutions', question, analysis, cards, index });
 }

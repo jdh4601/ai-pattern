@@ -13,7 +13,7 @@ const edges = [{ pieceId: 'front', edgeId: 'neck' }];
 const run = (actions: readonly AppAction[], from: AppState = initialState): AppState => actions.reduce(reduce, from);
 const opened: AppAction = { type: 'opened', documentId: 'd1', fileName: 'polo.dxf', session: original };
 const composed = run([opened, { type: 'select', selection: { area, edges } }, { type: 'draft-text', text: '카라가 처져요' }]);
-const sent: AppAction = { type: 'send', requestId: 'r1', selectionLabels: ['앞목둘레'] };
+const sent: AppAction = { type: 'send', requestId: 'r1', conversationId: 'c1', selectionLabels: ['앞목둘레'] };
 const symptoms = run([sent, { type: 'analyzed', requestId: 'r1', analysis }], composed);
 const solutions = run([{ type: 'propose', requestId: 'r2' }, { type: 'proposed', requestId: 'r2', cards }], symptoms);
 

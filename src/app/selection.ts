@@ -38,7 +38,7 @@ export interface SelectionDescription {
 const lengthOf = ({ points }: PatternEdge): number =>
   points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y), 0); // slice(1) keeps i in range
 
-const labelOf = (edge: PatternEdge): string => ROLE_INFO[edge.role]?.label ?? UNNAMED_LINE;
+export const labelOf = (edge: PatternEdge): string => ROLE_INFO[edge.role]?.label ?? UNNAMED_LINE;
 
 function findEdges(session: PatternSession, refs: readonly EdgeRef[]): readonly PatternEdge[] {
   const keys = new Set(refs.map(({ pieceId, edgeId }) => `${pieceId}/${edgeId}`));
@@ -64,6 +64,12 @@ export function describeSelection(session: PatternSession, refs: readonly EdgeRe
   };
 }
 
+/** The panel shows garment totals; the model also needs to know exactly which lines were chosen. */
+function contextSelection(session: PatternSession, refs: readonly EdgeRef[]): readonly MeasureRow[] {
+  const named = findEdges(session, refs).filter(({ role }) => ROLE_INFO[role]);
+  return [...describeSelection(session, refs).selected, ...named.map((edge) => ({ label: `선택한 선: ${labelOf(edge)}`, mm: lengthOf(edge) }))];
+}
+
 export function toPatternContext(
   session: PatternSession, measurements: Measurements, question: SentQuestion, refs: readonly EdgeRef[],
 ): PatternContext {
@@ -72,7 +78,7 @@ export function toPatternContext(
     styleName: session.pattern.styleName,
     size: session.pattern.size,
     pieceNames: session.pattern.pieces.map(({ name }) => name),
-    selection: describeSelection(session, refs).selected,
+    selection: contextSelection(session, refs),
     measurements,
     attachmentIds: question.attachments.map(({ id }) => id),
   };

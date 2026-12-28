@@ -1,28 +1,37 @@
 import type { AiError, AttachmentInfo, SymptomAnalysis } from '../shared/ai';
-import type { PatternSession } from '../shared/pattern';
+import type { EdgeRef, PatternSession } from '../shared/pattern';
 import type { PatternSelection, SentQuestion, SolutionCard } from '../shared/ui';
+
+/** The lines are kept with the question, because the selection on the canvas can change afterwards. */
+export interface AskedQuestion extends SentQuestion {
+  edges: readonly EdgeRef[];
+  /** Names of files that went with a saved question and can no longer be read. */
+  lostAttachments: readonly string[];
+}
 
 interface SolutionsStep {
   name: 'solutions';
-  question: SentQuestion;
+  question: AskedQuestion;
   analysis: SymptomAnalysis;
   cards: readonly SolutionCard[];
   index: number;
 }
 export type SettledStep =
   | { name: 'compose' }
-  | { name: 'symptoms'; question: SentQuestion; analysis: SymptomAnalysis }
+  | { name: 'symptoms'; question: AskedQuestion; analysis: SymptomAnalysis }
   | SolutionsStep
   | { name: 'applied'; from: SolutionsStep };
 /** `previous` is restored when the request fails or is cancelled. */
-type PendingStep = { name: 'analyzing' | 'proposing'; requestId: string; question: SentQuestion; previous: SettledStep };
+type PendingStep = { name: 'analyzing' | 'proposing'; requestId: string; question: AskedQuestion; previous: SettledStep };
 export type Step = SettledStep | PendingStep;
 
-interface HistoryEntry { session: PatternSession; step: SettledStep }
+interface HistoryEntry { session: PatternSession; step: SettledStep; title: string; conversationId: string | null }
 
 export interface AppState {
   document: { id: string; fileName: string; session: PatternSession } | null;
   title: string;
+  /** null until the first question is sent. */
+  conversationId: string | null;
   step: Step;
   selection: PatternSelection;
   draft: { text: string; attachments: readonly AttachmentInfo[] };
@@ -33,22 +42,24 @@ export interface AppState {
 
 export type AppAction =
   | { type: 'opened'; documentId: string; fileName: string; session: PatternSession }
+  | { type: 'reidentified'; session: PatternSession }
   | { type: 'select'; selection: PatternSelection }
   | { type: 'draft-text'; text: string }
   | { type: 'attached'; attachments: readonly AttachmentInfo[] }
   | { type: 'attachment-removed'; id: string }
-  | { type: 'send'; requestId: string; selectionLabels: readonly string[] }
+  | { type: 'send'; requestId: string; conversationId: string; selectionLabels: readonly string[] }
   | { type: 'analyzed'; requestId: string; analysis: SymptomAnalysis }
   | { type: 'propose'; requestId: string }
   | { type: 'proposed'; requestId: string; cards: readonly SolutionCard[] }
   | { type: 'ai-failed'; requestId: string; error: AiError }
   | { type: 'solution-index'; index: number }
-  | { type: 'restored'; title: string; step: SettledStep }
+  | { type: 'restored'; conversationId: string; title: string; step: SettledStep }
   | { type: 'back' | 'apply' | 'undo' | 'redo' | 'new-conversation' };
 
 const NO_SELECTION: PatternSelection = { area: null, edges: [] };
 const NEW_CONVERSATION = {
   title: '새 대화',
+  conversationId: null,
   step: { name: 'compose' },
   selection: NO_SELECTION,
   draft: { text: '', attachments: [] },
@@ -62,8 +73,22 @@ const isPending = (step: Step): step is PendingStep => step.name === 'analyzing'
 function send(state: AppState, action: Extract<AppAction, { type: 'send' }>): AppState {
   const { step, draft } = state;
   if (!state.document || !draft.text.trim() || isPending(step)) return state;
-  const question = { text: draft.text.trim(), attachments: draft.attachments, selectionLabels: action.selectionLabels };
-  return { ...state, error: null, step: { name: 'analyzing', requestId: action.requestId, question, previous: step } };
+  const question = {
+    text: draft.text.trim(), attachments: draft.attachments, selectionLabels: action.selectionLabels,
+    edges: state.selection.edges, lostAttachments: [],
+  };
+  return {
+    ...state, error: null, conversationId: state.conversationId ?? action.conversationId, step: { name: 'analyzing', requestId: action.requestId, question, previous: step },
+  };
+}
+
+/** Keeps whatever was typed or attached while the answer was on its way. */
+function withoutSent(draft: AppState['draft'], question: AskedQuestion): AppState['draft'] {
+  const sent = new Set(question.attachments.map(({ id }) => id));
+  return {
+    text: draft.text.trim() === question.text ? '' : draft.text,
+    attachments: draft.attachments.filter(({ id }) => !sent.has(id)),
+  };
 }
 
 function settle(state: AppState, action: Extract<AppAction, { type: 'analyzed' | 'proposed' | 'ai-failed' }>): AppState {
@@ -76,7 +101,7 @@ function settle(state: AppState, action: Extract<AppAction, { type: 'analyzed' |
     return {
       ...state,
       title: action.analysis.conversationTitle,
-      draft: NEW_CONVERSATION.draft,
+      draft: withoutSent(state.draft, step.question),
       step: { name: 'symptoms', question: step.question, analysis: action.analysis },
     };
   }
@@ -87,13 +112,13 @@ function settle(state: AppState, action: Extract<AppAction, { type: 'analyzed' |
 function apply(state: AppState): AppState {
   const { document, step } = state;
   const card = step.name === 'solutions' ? step.cards[step.index] : undefined;
-  if (!document || step.name !== 'solutions' || !card) return state;
+  if (!document || step.name !== 'solutions' || !card || card.preview.before !== document.session) return state;
   return {
     ...state,
     document: { ...document, session: card.preview.after },
     selection: NO_SELECTION,
     step: { name: 'applied', from: step },
-    past: [...state.past, { session: document.session, step }],
+    past: [...state.past, { session: document.session, step, title: state.title, conversationId: state.conversationId }],
     future: [],
   };
 }
@@ -104,13 +129,15 @@ function travel(state: AppState, direction: 'undo' | 'redo'): AppState {
   const target = source.at(-1);
   if (!document || !target || isPending(step)) return state;
   const rest = source.slice(0, -1);
-  const current = { session: document.session, step };
+  const current = { session: document.session, step, title: state.title, conversationId: state.conversationId };
   return {
     ...state,
     document: { ...document, session: target.session },
     selection: NO_SELECTION,
     error: null,
     step: target.step,
+    title: target.title,
+    conversationId: target.conversationId,
     past: direction === 'undo' ? rest : [...state.past, current],
     future: direction === 'undo' ? [...state.future, current] : rest,
   };
@@ -121,6 +148,9 @@ export function reduce(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case 'opened':
       return { ...initialState, document: { id: action.documentId, fileName: action.fileName, session: action.session } };
+    case 'reidentified':
+      if (!state.document) return state;
+      return { ...state, document: { ...state.document, session: action.session } };
     case 'select': return { ...state, selection: action.selection };
     case 'draft-text': return { ...state, draft: { ...draft, text: action.text } };
     case 'attached': return { ...state, draft: { ...draft, attachments: [...draft.attachments, ...action.attachments] } };
@@ -142,7 +172,7 @@ export function reduce(state: AppState, action: AppAction): AppState {
     case 'apply': return apply(state);
     case 'undo':
     case 'redo': return travel(state, action.type);
-    case 'restored': return isPending(step) ? state : { ...state, ...NEW_CONVERSATION, title: action.title, step: action.step };
+    case 'restored': return isPending(step) ? state : { ...state, ...NEW_CONVERSATION, conversationId: action.conversationId, title: action.title, step: action.step };
     case 'new-conversation': return isPending(step) ? state : { ...state, ...NEW_CONVERSATION };
   }
 }

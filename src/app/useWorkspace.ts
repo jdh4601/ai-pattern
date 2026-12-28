@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { AiError, SymptomId } from '../shared/ai';
 import type { ConversationSummary, DesktopApi, FileError, MenuCommand, OpenedDxf } from '../shared/desktop';
@@ -9,11 +9,10 @@ import { restoreStep, toSnapshot } from './conversation';
 import type { Dialog } from './dialog';
 import { describeSelection, toPatternContext } from './selection';
 import { toSolutionCards } from './solutions';
-import { initialState, reduce } from './state';
+import { initialState, reduce, type AppAction } from './state';
 
 const CONNECTION_FAILED: AiError = { code: 'connection-failed', message: '연결 실패. 잠시 후 다시 보내 주세요.' };
 const NO_SOLUTION: AiError = { code: 'invalid-response', message: '이 패턴에 적용할 수 있는 해결안을 만들지 못했습니다. 질문을 바꿔 다시 보내 주세요.' };
-const UNMEASURED = '앞판, 뒤판, 카라와 목둘레를 찾지 못해 AI에 물을 수 없습니다.';
 
 /** A rejected bridge call must never leave the screen waiting. */
 async function callAi<T>(call: () => Promise<Result<T, AiError>>): Promise<Result<T, AiError>> {
@@ -26,13 +25,19 @@ async function callAi<T>(call: () => Promise<Result<T, AiError>>): Promise<Resul
 }
 
 export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
-  const [state, dispatch] = useReducer(reduce, initialState);
+  const [state, setState] = useState(initialState);
+  /** Up to date as soon as an action is dispatched, so that async code never compares with an old render. */
+  const latest = useRef(state);
+  const dispatch = useCallback((action: AppAction) => {
+    latest.current = reduce(latest.current, action);
+    setState(latest.current);
+  }, []);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isPanelOpen, setIsPanelOpen] = useState(true);
-  const refs = useRef<readonly PatternSelection['edges'][number][]>([]);
   const [history, setHistory] = useState<readonly ConversationSummary[]>([]);
-  const conversationId = useRef<string | null>(null);
+  /** Changes when the screen moves to another file or conversation, so that late answers can be dropped. */
+  const visit = useRef(0);
   const { document, step, draft } = state;
 
   const report = useCallback((error: FileError) => { if (error.code !== 'cancelled') setNotice(error.message); }, []);
@@ -47,11 +52,11 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
       return;
     }
     const session: PatternSession = opened.value;
-    conversationId.current = null;
+    visit.current += 1;
     dispatch({ type: 'opened', documentId: file.documentId, fileName: file.fileName, session });
     setNotice(null);
     setDialog(session.measurements.ok ? null : { name: 'pieces', message: session.measurements.error.message });
-  }, [engine]);
+  }, [dispatch, engine]);
 
   const open = useCallback(async () => {
     const file = await desktop.openDxf();
@@ -66,24 +71,26 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   const assignRoles: PieceDialogProps['onConfirm'] = (roles) => {
     if (!document) return;
     const { source, options } = document.session;
-    openFile({ documentId: document.id, fileName: document.fileName, text: source }, {
+    const opened = engine.open(source, {
       ...options,
       pieceRoles: { ...options.pieceRoles, ...roles.pieceRoles },
       edgeRoles: { ...options.edgeRoles, ...roles.edgeRoles },
     });
+    if (!opened.ok) { setNotice(opened.error.message); return; }
+    const { measurements } = opened.value;
+    dispatch({ type: 'reidentified', session: opened.value });
+    setDialog(measurements.ok ? null : { name: 'pieces', message: measurements.error.message });
   };
 
   const send = async () => {
     if (!document || !draft.text.trim()) return;
     const { session } = document;
-    if (!session.measurements.ok) { setNotice(UNMEASURED); return; }
+    if (!session.measurements.ok) { setDialog({ name: 'pieces', message: session.measurements.error.message }); return; }
     const requestId = crypto.randomUUID();
     const edges = state.selection.edges;
     const { labels } = describeSelection(session, edges);
-    refs.current = edges;
-    conversationId.current ??= crypto.randomUUID();
     setNotice(null);
-    dispatch({ type: 'send', requestId, selectionLabels: labels });
+    dispatch({ type: 'send', requestId, conversationId: crypto.randomUUID(), selectionLabels: labels });
     const question = { text: draft.text.trim(), attachments: draft.attachments, selectionLabels: labels };
     const context = toPatternContext(session, session.measurements.value, question, edges);
     const result = await callAi(() => desktop.analyze(requestId, context));
@@ -92,13 +99,20 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
 
   const chooseSymptom = async (symptomId: SymptomId) => {
     if (!document?.session.measurements.ok || step.name !== 'symptoms' || symptomId !== 'seam-wavy') return;
+    const { lostAttachments } = step.question;
+    if (lostAttachments.length > 0) {
+      setNotice(`이 대화에 첨부했던 파일(${lostAttachments.join(', ')})을 다시 넣고 질문을 다시 보내 주세요.`);
+      return;
+    }
     const { session } = document;
     const requestId = crypto.randomUUID();
-    const context = toPatternContext(session, document.session.measurements.value, step.question, refs.current);
+    const context = toPatternContext(session, document.session.measurements.value, step.question, step.question.edges);
     setNotice(null);
     dispatch({ type: 'propose', requestId });
     const result = await callAi(() => desktop.propose(requestId, { ...context, symptomId, analysis: step.analysis }));
     if (!result.ok) { dispatch({ type: 'ai-failed', requestId, error: result.error }); return; }
+    const now = latest.current.step;
+    if (now.name !== 'proposing' || now.requestId !== requestId) return;
     const { cards, rejected } = toSolutionCards(engine, session, result.value);
     if (cards.length === 0) { dispatch({ type: 'ai-failed', requestId, error: NO_SOLUTION }); return; }
     dispatch({ type: 'proposed', requestId, cards });
@@ -106,11 +120,19 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   };
 
   const cancel = async () => {
-    if (step.name === 'analyzing' || step.name === 'proposing') await desktop.cancelAi(step.requestId);
+    if (step.name !== 'analyzing' && step.name !== 'proposing') return;
+    const { requestId } = step;
+    dispatch({ type: 'ai-failed', requestId, error: { code: 'cancelled', message: '' } });
+    await desktop.cancelAi(requestId);
   };
 
   const attach = async (source: 'files' | 'folder') => {
+    const startedAt = visit.current;
     const picked = await desktop.pickAttachments(source);
+    if (startedAt !== visit.current) {
+      if (picked.ok) await Promise.all(picked.value.map(({ id }) => desktop.removeAttachment(id)));
+      return;
+    }
     if (picked.ok) dispatch({ type: 'attached', attachments: picked.value });
     else report(picked.error);
   };
@@ -118,16 +140,20 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   const startExport = useCallback(async () => {
     if (!document) return;
     if (state.past.length === 0) { setNotice('적용한 수정이 없어 내보낼 내용이 없습니다.'); return; }
-    setDialog({ name: 'export', fileName: await desktop.suggestExportName(document.id), isSaving: false, error: null });
-  }, [desktop, document, state.past.length]);
+    if (step.name === 'solutions') { setNotice('보고 있는 해결안은 아직 적용되지 않았습니다. 적용하거나 이전 단계로 돌아간 뒤 내보내 주세요.'); return; }
+    const { id: documentId, session } = document;
+    const fileName = await desktop.suggestExportName(documentId);
+    if (latest.current.document?.session !== session) return;
+    setDialog({ name: 'export', documentId, session, fileName, isSaving: false, error: null });
+  }, [desktop, document, state.past.length, step.name]);
 
   const confirmExport = async () => {
-    if (!document || dialog?.name !== 'export' || dialog.isSaving) return;
+    if (dialog?.name !== 'export' || dialog.isSaving) return;
     const fail = (error: string | null) => setDialog({ ...dialog, isSaving: false, error });
-    const checked = engine.exportDxf(document.session);
+    const checked = engine.exportDxf(dialog.session);
     if (!checked.ok) { fail(checked.error.message); return; }
     setDialog({ ...dialog, isSaving: true, error: null });
-    const saved = await desktop.saveDxf(document.id, dialog.fileName, checked.value);
+    const saved = await desktop.saveDxf(dialog.documentId, dialog.fileName, checked.value);
     if (saved.ok) setDialog({ name: 'exported', ...saved.value });
     else fail(saved.error.code === 'cancelled' ? null : saved.error.message);
   };
@@ -148,27 +174,28 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   const isWaiting = step.name === 'analyzing' || step.name === 'proposing';
   const newConversation = useCallback(() => {
     if (isWaiting) return;
-    conversationId.current = null;
+    visit.current += 1;
     setNotice(null);
     dispatch({ type: 'new-conversation' });
-  }, [isWaiting]);
+  }, [dispatch, isWaiting]);
   const togglePanel = useCallback(() => setIsPanelOpen((isOpen) => !isOpen), []);
 
   const openConversation = async (id: string) => {
     if (!document || isWaiting) return;
+    visit.current += 1;
+    const startedAt = visit.current;
     const record = await desktop.loadConversation(id);
+    if (startedAt !== visit.current || latest.current.document?.session !== document.session || latest.current.step !== step) return;
     const restored = restoreStep(engine, document, record?.state);
     if (!record || !restored.ok) { setNotice(restored.ok ? null : restored.error); return; }
-    conversationId.current = id;
-    refs.current = restored.value.edges;
     setNotice(null);
-    dispatch({ type: 'restored', title: record.title, step: restored.value.step });
+    dispatch({ type: 'restored', conversationId: id, title: record.title, step: restored.value });
   };
 
   useEffect(() => {
     const save = async () => {
-      const snapshot = toSnapshot(state, refs.current);
-      const id = conversationId.current;
+      const snapshot = toSnapshot(state);
+      const id = state.conversationId;
       try {
         if (snapshot && id) await desktop.saveConversation({ id, title: state.title, updatedAt: new Date().toISOString(), state: snapshot });
         setHistory(await desktop.listConversations());
@@ -194,7 +221,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
       if (dialog && command !== 'open' && command !== 'settings') return;
       void commands[command]();
     });
-  }, [desktop, dialog, newConversation, open, openSettings, startExport, togglePanel]);
+  }, [desktop, dialog, dispatch, newConversation, open, openSettings, startExport, togglePanel]);
 
   return {
     state, dialog, notice, isPanelOpen, history, openConversation,
@@ -206,7 +233,6 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
     back: () => dispatch({ type: 'back' }),
     apply: () => { setNotice(null); dispatch({ type: 'apply' }); },
     confirmExport, openSettings, saveApiKey, clearApiKey, newConversation, togglePanel,
-    editPieces: () => setDialog({ name: 'pieces', message: '조각의 역할을 확인해 주세요.' }),
     closeDialog: () => setDialog(null),
     dismissNotice: () => setNotice(null),
   };

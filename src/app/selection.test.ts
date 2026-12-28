@@ -47,6 +47,6 @@ test('the AI context carries the question, the selection and every attachment', 
   const question = { text: '카라가 처져요', selectionLabels: ['앞목둘레'], attachments: [{ id: 'a' }, { id: 'b' }] } as never;
   expect(toPatternContext(session, measurements, question, [{ pieceId: 'p', edgeId: 'front-neck' }])).toEqual({
     question: '카라가 처져요', styleName: 'POLO', size: '50', pieceNames: ['FR'],
-    selection: [{ label: '앞목너비 (반쪽)', mm: 78 }], measurements, attachmentIds: ['a', 'b'],
+    selection: [{ label: '앞목너비 (반쪽)', mm: 78 }, { label: '선택한 선: 앞목둘레', mm: 50 }], measurements, attachmentIds: ['a', 'b'],
   });
 });
