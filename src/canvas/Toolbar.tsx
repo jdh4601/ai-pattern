@@ -107,34 +107,40 @@ export function Toolbar({
         <p className={styles.styleName}>{styleName}</p>
         <p className={styles.size}>{size ? `사이즈 ${size}` : '열린 파일 없음'}</p>
       </div>
-      <div className={styles.tools} role="toolbar" aria-label="도면 도구">
-        {LEFT_TOOLS.map((item) => (
-          <ToolButton
-            key={item.id}
-            item={item}
-            activeTool={tool}
-            noticeId={noticeId}
-            showNotice={activeUnsupported === item.id}
-            onSelect={handleSelect}
-            onHoverUnsupported={(id) => {
-              setHoveredUnsupported(id);
-              if (id === null) setClickedUnsupported(null);
-            }}
-            onClickUnsupported={(id) => setClickedUnsupported(id)}
-          />
-        ))}
-        <div className={styles.gap} aria-hidden="true" />
+      <div className={styles.actions}>
+        <div className={styles.tools} role="toolbar" aria-label="도면 도구">
+          {LEFT_TOOLS.map((item) => (
+            <ToolButton
+              key={item.id}
+              item={item}
+              activeTool={tool}
+              noticeId={noticeId}
+              showNotice={activeUnsupported === item.id}
+              onSelect={handleSelect}
+              onHoverUnsupported={(id) => {
+                setHoveredUnsupported(id);
+                if (id === null) setClickedUnsupported(null);
+              }}
+              onClickUnsupported={(id) => setClickedUnsupported(id)}
+            />
+          ))}
+        </div>
+        <span data-part="toolbar-divider" className={styles.divider} aria-hidden="true" />
         <button
           ref={versionHistoryButtonRef}
           type="button"
-          className={[styles.button, isVersionHistoryOpen ? styles.active : ''].filter(Boolean).join(' ')}
+          className={[styles.panelToggle, isVersionHistoryOpen ? styles.panelOpen : ''].filter(Boolean).join(' ')}
           aria-expanded={isVersionHistoryOpen}
+          title={isVersionHistoryOpen ? '수정 이력 닫기' : '수정 이력 열기'}
           onClick={onToggleVersionHistory}
         >
           <span className={styles.iconSlot} aria-hidden="true">
             <img src={historyIcon} alt="" className={styles.icon} />
           </span>
           <span className={styles.label}>수정 이력</span>
+          {isVersionHistoryOpen && (
+            <span data-part="open-indicator" className={styles.openIndicator} aria-hidden="true" />
+          )}
         </button>
       </div>
       {activeUnsupported && (

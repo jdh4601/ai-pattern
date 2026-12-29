@@ -105,6 +105,7 @@ export function PatternCanvas({
     viewport,
     session,
     engine,
+    selection,
     panOrigin,
     dragBox,
     setPanOrigin,
@@ -200,7 +201,10 @@ export function PatternCanvas({
       return;
     }
     if (isDragSelectionTool(tool) && !preview) {
-      setDragBox({ start: pt, current: pt });
+      if (e.shiftKey) {
+        e.preventDefault();
+      }
+      setDragBox({ start: pt, current: pt, additive: e.shiftKey });
     }
   };
 

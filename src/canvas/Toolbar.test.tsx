@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { createRef } from 'react';
 import { Toolbar } from './Toolbar';
 
 const SUPPORTED = [
@@ -73,5 +74,60 @@ describe('Toolbar', () => {
     expect(screen.getByText('새 도면')).toBeInTheDocument();
     expect(screen.getByText('열린 파일 없음')).toBeInTheDocument();
     expect(screen.queryByText(/^사이즈/)).not.toBeInTheDocument();
+  });
+
+  it('renders the version history button as a distinct panel toggle with non-color open state and ref forwarding', () => {
+    const onToggleVersionHistory = jest.fn();
+    const ref = createRef<HTMLButtonElement>();
+    const { rerender } = render(
+      <Toolbar
+        styleName="DEMO"
+        size="M"
+        tool="select"
+        isVersionHistoryOpen={false}
+        versionHistoryButtonRef={ref}
+        onToggleVersionHistory={onToggleVersionHistory}
+        onToolChange={jest.fn()}
+      />,
+    );
+
+    const banner = screen.getByRole('banner', { name: '도구 막대' });
+    const drawingTools = screen.getByRole('toolbar', { name: '도면 도구' });
+    const historyBtn = within(banner).getByRole('button', { name: '수정 이력' });
+    const selectBtn = within(drawingTools).getByRole('button', { name: '선택' });
+
+    // Separated from drawing tools toolbar and uses aria-expanded, not aria-pressed
+    expect(drawingTools).not.toContainElement(historyBtn);
+    expect(banner.querySelector('[data-part="toolbar-divider"]')).toBeInTheDocument();
+    expect(historyBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(historyBtn).not.toHaveAttribute('aria-pressed');
+    expect(ref.current).toBe(historyBtn);
+
+    // Distinct styling from fixed-width tool buttons and no open indicator while closed
+    expect(historyBtn).toHaveClass('panelToggle');
+    expect(historyBtn).not.toHaveClass('button');
+    expect(historyBtn).not.toHaveClass('active');
+    expect(historyBtn.querySelector('[data-part="open-indicator"]')).not.toBeInTheDocument();
+
+    fireEvent.click(historyBtn);
+    expect(onToggleVersionHistory).toHaveBeenCalledTimes(1);
+
+    // When open, uses panelOpen (not tool active class) and shows a non-color geometric indicator
+    rerender(
+      <Toolbar
+        styleName="DEMO"
+        size="M"
+        tool="select"
+        isVersionHistoryOpen={true}
+        versionHistoryButtonRef={ref}
+        onToggleVersionHistory={onToggleVersionHistory}
+        onToolChange={jest.fn()}
+      />,
+    );
+    expect(historyBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(selectBtn).toHaveClass('active');
+    expect(historyBtn).not.toHaveClass('active');
+    expect(historyBtn).toHaveClass('panelOpen');
+    expect(historyBtn.querySelector('[data-part="open-indicator"]')).toBeInTheDocument();
   });
 });
