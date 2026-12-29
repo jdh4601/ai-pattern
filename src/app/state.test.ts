@@ -284,7 +284,7 @@ describe('undo/redo and multi-turn invariants', () => {
     // Pending step blocks new-conversation and restored
     const pending = run([sent], composed);
     expect(reduce(pending, { type: 'new-conversation' })).toBe(pending);
-    expect(reduce(pending, { type: 'restored', conversationId: 'c2', title: 't', step: { name: 'compose' }, turns: [] })).toBe(pending);
+    expect(reduce(pending, { type: 'restored', conversationId: 'c2', title: 't', step: { name: 'compose' }, turns: [], log: [] })).toBe(pending);
     // Proposed arriving during analyzing (previous !== symptoms) is ignored
     expect(reduce(pending, { type: 'proposed', requestId: 'r1', summary: 's', cards, evidence: [] })).toBe(pending);
 
@@ -336,11 +336,10 @@ describe('the earlier conversation', () => {
     expect(reduce(undone, { type: 'redo' }).log).toEqual(second.log);
   });
 
-  test('a restored conversation lists its earlier turns, and a new one is empty', () => {
-    const turns = ['처음', '마지막'].map((question) => ({ question, heading: `${question} 제목`, intro: '요약' }));
-    if (symptoms.step.name !== 'symptoms') throw new Error('unexpected step');
-    const restored = reduce(second, { type: 'restored', conversationId: 'c2', title: '제목', step: symptoms.step, turns });
-    expect(restored.log).toMatchObject([{ name: 'symptoms', question: { text: '처음' }, analysis: { heading: '처음 제목', symptoms: [] } }]);
+  test('a restored conversation shows its saved answers, and a new one is empty', () => {
+    const saved = { name: 'saved', question: { text: '처음', attachments: [], selectionLabels: [] }, analysis, solutions: null, applied: null } as const;
+    const restored = reduce(second, { type: 'restored', conversationId: 'c2', title: '제목', step: { name: 'compose' }, turns: [], log: [saved] });
+    expect(restored.log).toEqual([saved]);
     expect(reduce(restored, { type: 'new-conversation' }).log).toEqual([]);
   });
 });

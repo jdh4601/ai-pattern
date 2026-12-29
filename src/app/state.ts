@@ -1,14 +1,14 @@
 import type { AiError, AttachmentEvidence, AttachmentInfo, ConversationTurn, SymptomAnalysis, SymptomId } from '../shared/ai';
 import type { EdgeRef, PatternSession } from '../shared/pattern';
 import { NO_SELECTION, selectedEdges } from '../shared/selection';
-import type { PatternSelection, SentQuestion, SolutionCard } from '../shared/ui';
+import type { AppliedCard, PatternSelection, SentQuestion, SolutionCard } from '../shared/ui';
 import { ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
 import { emptyHistory, entryOf, mergeRecords, redoAfterVisit, sessionOf, turnsAt, withReplay, type ConversationCheckpoint, type ReplayResult, type TrackedTurn, type VersionHistory } from './versions';
 
 /** The lines are kept with the question, because the selection on the canvas can change afterwards. */
 export interface AskedQuestion extends SentQuestion {
   edges: readonly EdgeRef[];
-  /** Names of files that went with a saved question and can no longer be read. */
+  /** Names of files of a saved question. They are still listed, but the AI can no longer read them. */
   lostAttachments: readonly string[];
 }
 
@@ -26,6 +26,15 @@ export type SettledStep =
   | { name: 'symptoms'; question: AskedQuestion; analysis: SymptomAnalysis }
   | SolutionsStep
   | { name: 'applied'; from: SolutionsStep };
+/** An answer read from a saved conversation. It has no drawings, so it can be read but not chosen from. */
+export interface SavedStep {
+  name: 'saved';
+  question: SentQuestion;
+  analysis: SymptomAnalysis;
+  solutions: { summary: string; cards: readonly Pick<SolutionCard, 'title' | 'guide'>[] } | null;
+  applied: AppliedCard | null;
+}
+export type LoggedStep = SettledStep | SavedStep;
 /** `previous` is restored when the request fails or is cancelled. */
 export type PendingStep = {
   name: 'analyzing' | 'proposing';
@@ -45,7 +54,7 @@ export interface AppState {
   conversationId: string | null;
   turns: readonly TrackedTurn[];
   /** The answered steps before the current one, oldest first, so that they can still be read. */
-  log: readonly SettledStep[];
+  log: readonly LoggedStep[];
   step: Step;
   selection: PatternSelection;
   draft: { text: string; attachments: readonly AttachmentInfo[] };
@@ -70,7 +79,7 @@ export type AppAction =
   | { type: 'proposed'; requestId: string; summary: string; cards: readonly SolutionCard[]; evidence: readonly AttachmentEvidence[] }
   | { type: 'ai-failed'; requestId: string; error: AiError }
   | { type: 'solution-index'; index: number }
-  | { type: 'restored'; conversationId: string; title: string; step: SettledStep; turns: readonly ConversationTurn[] }
+  | { type: 'restored'; conversationId: string | null; title: string; step: SettledStep; turns: readonly ConversationTurn[]; log: readonly LoggedStep[] }
   | { type: 'apply'; versionId: string; createdAt: string }
   | { type: 'versions-loaded'; root: PatternSession; records: readonly VersionRecord[] }
   | { type: 'version-replayed'; root: PatternSession; result: ReplayResult }
@@ -123,13 +132,6 @@ function answer(state: AppState, { requestId, text }: Extract<AppAction, { type:
     step: { name: 'analyzing', requestId, question: { ...step.question, text }, previous: step, sentSelection: edges.length > 0 ? { areas: [{ area: null, edges }] } : NO_SELECTION },
   };
 }
-
-/** Only the question and the summary of an earlier turn are saved. */
-const toLoggedStep = ({ question, heading, intro }: ConversationTurn): SettledStep => ({
-  name: 'symptoms',
-  question: { text: question, attachments: [], selectionLabels: [], edges: [], lostAttachments: [] },
-  analysis: { conversationTitle: heading, heading, intro, symptoms: [], evidence: [] },
-});
 
 const checkpoint = ({ title, conversationId, turns, log }: AppState, step: SettledStep): ConversationCheckpoint =>
   ({ step, title, conversationId, turns, log });
@@ -280,8 +282,8 @@ export function reduce(state: AppState, action: AppAction): AppState {
     case 'undo':
     case 'redo': return travel(state, action.type);
     case 'restored': {
-      const { conversationId, title, turns } = action;
-      return isPending(step) ? state : { ...state, ...NEW_CONVERSATION, conversationId, title, turns, step: action.step, log: turns.slice(0, -1).map(toLoggedStep) };
+      const { conversationId, title, turns, log } = action;
+      return isPending(step) ? state : { ...state, ...NEW_CONVERSATION, conversationId, title, turns, log, step: action.step };
     }
     case 'new-conversation': return isPending(step) ? state : { ...state, ...NEW_CONVERSATION };
   }

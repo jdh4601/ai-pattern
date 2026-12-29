@@ -23,17 +23,18 @@ export function useConversations(desktop: DesktopApi, engine: PatternEngine, scr
   const openConversation = async (id: string) => {
     const { document, step } = screen.latestState();
     if (isPending(step)) return;
-    if (!document) { screen.showNotice('대화 기록을 열려면 먼저 DXF 패턴을 가져와 주세요.'); return; }
     const startedAt = screen.leave();
     try {
       const record = await desktop.loadConversation(id);
       const now = screen.latestState();
-      if (startedAt !== screen.visit() || now.document?.session !== document.session || now.step !== step) return;
+      if (startedAt !== screen.visit() || now.document?.session !== document?.session || now.step !== step) return;
       if (!record) { screen.showNotice('저장된 대화를 찾지 못했습니다.'); return; }
       const restored = restoreConversation(engine, document, record.state);
       if (!restored.ok) { screen.showNotice(restored.error); return; }
-      screen.showNotice(null);
-      screen.dispatch({ type: 'restored', conversationId: id, title: record.title, ...restored.value });
+      const { readOnlyFileName, ...conversation } = restored.value;
+      screen.showNotice(readOnlyFileName && `${readOnlyFileName}에서 나눈 대화입니다. 수정안을 고르려면 이 파일을 연 뒤 대화를 다시 선택해 주세요.`);
+      // A question about another pattern starts its own record, so that this one stays as it is.
+      screen.dispatch({ type: 'restored', conversationId: readOnlyFileName ? null : id, title: record.title, ...conversation });
       restoredStep.current = screen.latestState().step;
     } catch (error) {
       if (startedAt !== screen.visit()) { console.error('A conversation that is no longer awaited failed to load', error); return; }
@@ -43,12 +44,12 @@ export function useConversations(desktop: DesktopApi, engine: PatternEngine, scr
 
   useEffect(() => {
     const save = async () => {
-      const snapshot = toSnapshot(state);
       const id = state.conversationId;
       if (state.step === restoredStep.current) return;
       restoredStep.current = null; // Undo may return to this step after something else was saved.
-      if (!snapshot || !id) return;
       try {
+        const snapshot = toSnapshot(state);
+        if (!snapshot || !id) return;
         await desktop.saveConversation({ id, title: state.title, updatedAt: new Date().toISOString(), state: snapshot });
       } catch (error) {
         reportFailure('대화 기록을 저장하지 못했습니다.', error);

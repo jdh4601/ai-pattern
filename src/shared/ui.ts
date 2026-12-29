@@ -2,7 +2,7 @@ import type { ReactNode, Ref } from 'react';
 
 import type { AiError, AttachmentEvidence, AttachmentInfo, SymptomAnalysis, SymptomId } from './ai';
 import type { ConversationSummary } from './desktop';
-import type { EdgeRef, EdgeRole, PatternEngine, PatternSession, PieceRole, Rect, SnapMode, SolutionPreview } from './pattern';
+import type { ArmholeComparison, EdgeRef, EdgeRole, PatternEngine, PatternSession, PieceRole, Rect, SnapMode, SolutionPreview } from './pattern';
 
 export type Tool = 'select' | 'length' | 'tape';
 /** The lines found by one drag. `area` is null when only the lines are known. */
@@ -55,6 +55,12 @@ export interface SolutionCard {
   reason: string | null;
 }
 
+/** The numbers of a change without its drawings, so that they can be saved with a conversation. */
+export interface MeasuredChange extends Pick<SolutionPreview, 'measurementsBefore' | 'measurementsAfter' | 'pieceLengths' | 'width' | 'warnings'> {
+  armhole?: Pick<ArmholeComparison, 'girth' | 'sleeveCap'> & { pieces: readonly Pick<ArmholeComparison['pieces'][number], 'name' | 'depth' | 'curve'>[] };
+}
+export interface AppliedCard extends Pick<SolutionCard, 'title' | 'description' | 'appliedSummary'> { preview: MeasuredChange }
+
 export type PanelView =
   | { step: 'compose'; selected: readonly MeasureRow[]; related: readonly MeasureRow[] }
   | { step: 'analyzing' | 'proposing'; question: SentQuestion }
@@ -70,8 +76,8 @@ export type PanelView =
 export type PastBlock =
   | { kind: 'question'; question: SentQuestion }
   | { kind: 'diagnosis'; analysis: SymptomAnalysis }
-  | { kind: 'solutions'; summary: string; cards: readonly SolutionCard[] }
-  | { kind: 'applied'; card: SolutionCard };
+  | { kind: 'solutions'; summary: string; cards: readonly Pick<SolutionCard, 'title' | 'guide'>[] }
+  | { kind: 'applied'; card: AppliedCard };
 
 export interface Draft { text: string; attachments: readonly AttachmentInfo[]; selectionCount: number }
 

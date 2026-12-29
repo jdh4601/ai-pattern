@@ -1,4 +1,4 @@
-import type { SolutionPreview } from '../shared/pattern';
+import type { MeasuredChange } from '../shared/ui';
 import { measureColumns, type ComparedRow } from './measureColumns';
 import styles from './Solution.module.css';
 
@@ -14,7 +14,7 @@ function Value({ row, showsBefore }: { row: ComparedRow; showsBefore: boolean })
 }
 
 /** `showsBefore` is false once the solution has been applied. */
-export function MeasureTable({ preview, showsBefore }: { preview: SolutionPreview; showsBefore: boolean }) {
+export function MeasureTable({ preview, showsBefore }: { preview: MeasuredChange; showsBefore: boolean }) {
   return (
     <div className={showsBefore ? `${styles.table} ${styles.compared}` : styles.table}>
       {measureColumns(preview).map((rows, column) => (

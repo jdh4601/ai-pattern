@@ -10,7 +10,10 @@ import type { Measurements, PatternEngine, PatternSession, SolutionPreview } fro
 import { err, ok } from '../shared/result';
 import { useWorkspace } from './useWorkspace';
 
-const m = { neckTotal: 461.5, collarLength: 439.8, frontNeckWidth: 78 } as Measurements;
+const m: Measurements = {
+  frontNeckHalf: 1, backNeckHalf: 1, neckTotal: 461.5, collarLength: 439.8, frontNeckDepth: 1, frontNeckWidth: 78,
+  backNeckWidth: 1, frontShoulder: 1, backShoulder: 1, armholeTotal: 1,
+};
 const session = (source: string) => ({
   source, options: {}, measurements: ok(m),
   pattern: { styleName: 'POLO', size: '50', units: 'mm', sizes: ['50', '52'], pieces: [], placements: [] },
@@ -301,13 +304,6 @@ test('follow-up questions carry previous conversation history', async () => {
   expect(desktop.analyze.mock.calls[1]![1].history).toEqual([
     { question: '카라가 처져요', heading: '카라 진단', intro: '진단 요약' },
   ]);
-});
-
-test('opening a saved conversation before opening a pattern asks the user to open a DXF first', async () => {
-  const { current, desktop } = setup();
-  await act(async () => { await current().openConversation('c1'); });
-  expect(current().notice).toContain('DXF');
-  expect(desktop.loadConversation).not.toHaveBeenCalled();
 });
 
 test('handles settings failures, save success, clear success, and bridge rejections safely', async () => {

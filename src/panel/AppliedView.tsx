@@ -1,11 +1,11 @@
-import type { SolutionCard } from '../shared/ui';
+import type { AppliedCard } from '../shared/ui';
 import { InlineMarkdown } from './Markdown';
 import { MeasureTable } from './MeasureTable';
 import styles from './Solution.module.css';
 import { WarningList } from './SolutionView';
 
 /** Undo and export live in the macOS menu. */
-export function AppliedView({ card }: { card: SolutionCard }) {
+export function AppliedView({ card }: { card: AppliedCard }) {
   const lines = card.appliedSummary ? [card.appliedSummary] : card.description;
   return (
     <div className={styles.applied}>

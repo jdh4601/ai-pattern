@@ -2,7 +2,7 @@ import type { ConversationTurn } from '../shared/ai';
 import { formatCm } from '../shared/measure';
 import type { Adjustment, PatternEngine, PatternSession } from '../shared/pattern';
 import { ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
-import type { SettledStep } from './state';
+import type { LoggedStep, SettledStep } from './state';
 
 export interface TrackedTurn extends ConversationTurn {
   /** Kept in memory so switching back to a branch can restore its applied amount. */
@@ -13,7 +13,7 @@ export interface ConversationCheckpoint {
   title: string;
   conversationId: string | null;
   turns: readonly TrackedTurn[];
-  log: readonly SettledStep[];
+  log: readonly LoggedStep[];
   step: SettledStep;
 }
 
