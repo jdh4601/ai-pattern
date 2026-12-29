@@ -15,6 +15,9 @@ export interface ConversationSummary { id: string; title: string; updatedAt: str
 /** `state` is JSON owned by src/app. */
 export interface ConversationRecord extends ConversationSummary { state: unknown }
 
+/** The checked text of an answer that is still being written. An empty text means that it starts over. */
+export interface AiDraft { requestId: string; text: string }
+
 export type MenuCommand = 'open' | 'export' | 'undo' | 'redo' | 'new-conversation' | 'settings' | 'toggle-panel' | 'toggle-version-history' | 'fit-view';
 
 /** Exposed by the preload script as `window.desktop`. The API key never reaches the renderer. */
@@ -37,5 +40,6 @@ export interface DesktopApi {
   saveConversation(record: ConversationRecord): Promise<void>;
   loadVersionHistory(documentId: string, scope: VersionScope): Promise<readonly VersionRecord[]>;
   appendVersion(documentId: string, scope: VersionScope, record: VersionRecord): Promise<void>;
+  onAiDraft(listener: (draft: AiDraft) => void): () => void;
   onMenuCommand(listener: (command: MenuCommand) => void): () => void;
 }

@@ -11,7 +11,7 @@ export function toPanelView({ document, step, selection, failedSymptomId }: AppS
       return { step: 'compose', selected, related };
     }
     case 'analyzing':
-    case 'proposing': return { step: step.name, question: step.question };
+    case 'proposing': return { step: step.name, question: step.question, draft: step.draft };
     case 'symptoms': return { step: 'symptoms', question: step.question, analysis: step.analysis, failedSymptomId };
     case 'solutions': {
       const { question, summary, cards, index, evidence } = step;

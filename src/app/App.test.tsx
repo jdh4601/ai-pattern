@@ -30,6 +30,7 @@ function createDesktop() {
     saveConversation: jest.fn(async () => undefined),
     loadVersionHistory: jest.fn(async () => []),
     appendVersion: jest.fn(async () => undefined),
+    onAiDraft: jest.fn(() => () => undefined),
     onMenuCommand: jest.fn((listener: (command: MenuCommand) => void) => {
       onMenu = listener;
       return () => undefined;

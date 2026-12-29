@@ -44,6 +44,8 @@ export type PendingStep = {
   /** The diagnosis that solutions are being made for. */
   symptomId?: SymptomId;
   sentSelection?: PatternSelection;
+  /** The answer so far, while it is being written. */
+  draft?: string;
 };
 export type Step = SettledStep | PendingStep;
 
@@ -77,6 +79,7 @@ export type AppAction =
   | { type: 'analyzed'; requestId: string; analysis: SymptomAnalysis }
   | { type: 'propose'; requestId: string; symptomId: SymptomId }
   | { type: 'proposed'; requestId: string; summary: string; cards: readonly SolutionCard[]; evidence: readonly AttachmentEvidence[] }
+  | { type: 'drafted'; requestId: string; text: string }
   | { type: 'ai-failed'; requestId: string; error: AiError }
   | { type: 'solution-index'; index: number }
   | { type: 'restored'; conversationId: string | null; title: string; step: SettledStep; turns: readonly ConversationTurn[]; log: readonly LoggedStep[] }
@@ -269,6 +272,8 @@ export function reduce(state: AppState, action: AppAction): AppState {
         failedSymptomId: null,
         step: { name: 'proposing', requestId: action.requestId, question: step.question, previous: step, symptomId: action.symptomId },
       };
+    case 'drafted':
+      return isPending(step) && step.requestId === action.requestId ? { ...state, step: { ...step, draft: action.text } } : state;
     case 'analyzed':
     case 'proposed':
     case 'ai-failed': return settle(state, action);

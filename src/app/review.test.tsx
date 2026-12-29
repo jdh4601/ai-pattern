@@ -66,6 +66,7 @@ function setup() {
     saveConversation: jest.fn(async (r: ConversationRecord) => { records.set(r.id, JSON.parse(JSON.stringify(r)) as ConversationRecord); }),
     loadVersionHistory: jest.fn(async () => []),
     appendVersion: jest.fn(async () => undefined),
+    onAiDraft: () => () => undefined,
     onMenuCommand: (listener: typeof menu) => { menu = listener; return () => undefined; },
   };
   const refused = new Set<string>();

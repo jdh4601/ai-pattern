@@ -79,6 +79,7 @@ function setup(overrides: Partial<DesktopApi> = {}, engineOverrides: Partial<Pat
     saveConversation: jest.fn(async () => undefined),
     loadVersionHistory: jest.fn(async () => []),
     appendVersion: jest.fn(async () => undefined),
+    onAiDraft: () => () => undefined,
     onMenuCommand: (listener: typeof menu) => { menu = listener; return () => undefined; },
     ...overrides,
   } as unknown as jest.Mocked<DesktopApi>;
@@ -566,4 +567,20 @@ test('dropped files join the ones that were attached before', async () => {
   await act(async () => { await current().attachDropped(files); });
   expect(desktop.attachDropped).toHaveBeenCalledWith(files);
   expect(current().state.draft.attachments.map(({ name }) => name)).toEqual(['a.png', 'b.pdf']);
+});
+
+test('the text of an answer appears while the request is running', async () => {
+  let write: Parameters<DesktopApi['onAiDraft']>[0] = () => undefined;
+  let finish: () => void = () => undefined;
+  const analyze = jest.fn(() => new Promise((resolve) => { finish = () => resolve(ok(analysis)); }));
+  const { current, command } = setup({ analyze: analyze as never, onAiDraft: (listener) => { write = listener; return () => undefined; } });
+  await command('open');
+  act(() => current().setDraftText('카라가 처져요'));
+  let sending!: Promise<void>;
+  act(() => { sending = current().send(); });
+  const [requestId] = analyze.mock.calls[0] as unknown as [string];
+  act(() => write({ requestId, text: '진단' }));
+  expect(current().state.step).toMatchObject({ name: 'analyzing', draft: '진단' });
+  await act(async () => { finish(); await sending; });
+  expect(current().state.step.name).toBe('symptoms');
 });

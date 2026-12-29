@@ -60,7 +60,10 @@ API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol
 | AI에게 지식 추가(용어, 현장 관행) | `src/ai/knowledge/`에 `# 제목`으로 시작하는 md 파일을 넣는다. 매 질문에 모두 전달되므로 짧게 쓴다. 반드시 지켜야 하는 규칙은 `pattern-rules.md`에 쓴다 |
 | AI 응답 형식 검사 | `src/ai/contract.ts` |
 | AI가 쓴 수치 검사 | `src/ai/check-numbers.ts`, `evidence.ts`, `quantities.ts`. 앱의 치수, 질문, 첨부에 없는 수치는 화면에 표시하지 않는다 |
-| CLI 실행, 시간 제한, 취소 | `src/ai/cli-process.ts`. Codex는 `cli.ts`, Gemini는 `agy-cli.ts`, 전환 조건은 `fallback.ts` |
+| 답변을 쓰는 동안 화면에 표시(스트리밍) | `src/ai/draft.ts`가 완성되지 않은 JSON에서 본문을 읽고, `advisor.ts`의 `createDraftReader`가 수치 검사를 통과한 문장만 내보낸다. 화면은 `src/panel/StreamingAnswer.tsx`, 타자 효과는 `typedText.ts` |
+| CLI 실행, 시간 제한, 취소 | `src/ai/cli-process.ts`. Codex는 `cli.ts`(스트리밍은 `codex-server.ts`), Gemini는 `agy-cli.ts`, 전환 조건은 `fallback.ts` |
 | CLI 오류 문구 | `src/ai/cli-result.ts`와 `agy-cli.ts`의 오류 표 |
+
+`codex app-server`에는 사용자 설정을 무시하는 옵션이 없다. 따라서 `codex-server.ts`가 사용자의 도구 서버를 모두 끄고, 남은 도구가 없는지 확인한 뒤에만 질문을 보낸다. 확인에 실패하거나 도구가 쓰이면 `codex exec`로 다시 묻는다. 이 검사를 완화하지 않는다.
 
 Gemini CLI에는 도구를 끄는 옵션이 없다. 따라서 `agy-cli.ts`가 명령 실행, 파일 읽기와 쓰기, 웹 접근을 권한 설정으로 거부하고, 이미지를 첨부했을 때만 임시 이미지 폴더를 읽게 한다. 이 설정을 완화하지 않는다.
