@@ -21,22 +21,46 @@
 .chipRemove { position: absolute; top: 0; right: 0; width: 16px; height: 16px; border-radius: 8px; background: var(--dark); font-size: 12px; line-height: 16px; opacity: 0; }
 .chip:hover .chipRemove, .chip:focus-within .chipRemove { opacity: 1; }
 
-.line { display: flex; align-items: flex-start; gap: 2px; }
-.selection { flex: none; display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; background: var(--change-fill); color: var(--change); font-size: 13px; font-weight: 500; }
-.selectionRemove { display: flex; }
+.line { position: relative; max-height: 140px; overflow-y: auto; }
+.selections {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 5px;
+  pointer-events: none;
+}
+.selection {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 5px 0 6px;
+  border-radius: 5px;
+  background: var(--change-fill);
+  color: var(--change);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.selectionRemove { display: flex; align-items: center; justify-content: center; width: 14px; height: 14px; }
 .input {
-  flex: 1;
-  min-width: 0;
+  display: block;
+  width: 100%;
   field-sizing: content;
-  max-height: 140px;
-  padding: 3px 0 0 2px;
+  overflow: hidden;
+  padding: 0;
   border: 0;
   background: none;
   resize: none;
   font-size: 13px;
+  line-height: 20px;
   user-select: text;
 }
-.box:not(.filled) .input { font-size: 14px; padding: 0; }
+.box:not(.filled) .input { font-size: 14px; line-height: 1.5; padding: 0; }
 .input::placeholder { color: var(--secondary); }
 .input:focus-visible { outline: none; }
 

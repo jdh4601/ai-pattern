@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { ReadCard } from '../shared/ui';
+
 const edges = z.array(z.object({ pieceId: z.string(), edgeId: z.string() }));
 const evidence = z.array(z.object({ attachmentId: z.string(), note: z.string() }));
 const amount = z.number().positive();
@@ -24,8 +26,8 @@ const adjustment = z.discriminatedUnion('kind', [
 /** The kinds that existed when only the kind was saved. */
 const kind = z.enum(['raise-front-neck', 'narrow-neck', 'match-collar']);
 
-/** Drawings and measurements are left out: they are recalculated from the open pattern. */
-const snapshotSchema = z.object({
+/** Drawings are left out. The solutions on screen are recalculated from the open pattern. */
+const snapshotV2Schema = z.object({
   version: z.literal(2),
   fileName: z.string(),
   edges,
@@ -55,7 +57,81 @@ const snapshotSchema = z.object({
   /** The first builds of version 2 saved only the kind, when each kind could appear once. */
   chosen: z.union([adjustment, kind.transform((only) => ({ kind: only }))]).nullable(),
 });
+type SnapshotV2 = z.infer<typeof snapshotV2Schema>;
+
+const comparison = z.object({ before: z.number(), after: z.number() });
+const measurements = z.object({
+  frontNeckHalf: z.number(), backNeckHalf: z.number(), neckTotal: z.number(), collarLength: z.number(), frontNeckDepth: z.number(),
+  frontNeckWidth: z.number(), backNeckWidth: z.number(), frontShoulder: z.number(), backShoulder: z.number(), armholeTotal: z.number(),
+}).nullable();
+const card = z.object({
+  title: z.string(),
+  guide: z.string(),
+  description: z.array(z.string()),
+  appliedSummary: z.string(),
+  reason: z.string().nullable(),
+  /** Kept as it was, because the pattern that is open later may not include the change. */
+  preview: z.object({
+    measurementsBefore: measurements,
+    measurementsAfter: measurements,
+    pieceLengths: z.array(comparison.extend({ name: z.string() })),
+    armhole: z.object({
+      girth: comparison, sleeveCap: comparison.nullable(),
+      pieces: z.array(z.object({ name: z.string(), depth: comparison.nullable(), curve: comparison })),
+    }).optional(),
+    width: z.object({
+      girth: comparison.nullable(),
+      pieces: z.array(comparison.extend({ name: z.string(), part: z.enum(['body', 'sleeve']), copies: z.number() })),
+    }).optional(),
+    warnings: z.array(z.string()),
+  }),
+});
+const question = z.object({
+  text: z.string(),
+  selectionLabels: z.array(z.string()),
+  attachments: z.array(z.object({
+    id: z.string(), name: z.string(), kind: z.enum(['image', 'pdf', 'text', 'dxf']), bytes: z.number(), thumbnail: z.string().optional(),
+  })),
+});
+const snapshotSchema = snapshotV2Schema.extend({
+  version: z.literal(3),
+  question,
+  /** The solutions as they were on screen, for reading them without the pattern. */
+  cards: z.array(card),
+  applied: card.nullable(),
+  /** Every answer before the one on screen, oldest first. */
+  log: z.array(z.object({
+    question,
+    analysis: snapshotV2Schema.shape.analysis,
+    solutions: z.object({ summary: z.string(), cards: z.array(card) }).nullable(),
+    applied: card.nullable(),
+  })),
+});
 export type Snapshot = z.infer<typeof snapshotSchema>;
+export type SavedCard = Snapshot['cards'][number];
+/** Removes the drawings and everything else that is not saved. */
+export const toSavedCard = (shown: ReadCard): SavedCard => card.parse(shown);
+
+/** Version 2 kept only the question and the summary of the last earlier answers, and only the names of the files. */
+const fromV2 = (saved: SnapshotV2): Snapshot => ({
+  ...saved,
+  version: 3,
+  question: {
+    text: saved.question.text,
+    selectionLabels: saved.question.selectionLabels,
+    attachments: saved.question.attachmentNames.map((name, i) => ({ id: `saved-${i}`, name, kind: 'text', bytes: 0 })),
+  },
+  cards: saved.proposals.map(({ adjustment: _adjustment, reason, ...copy }) => ({
+    ...copy, reason: reason.trim() || null, preview: { measurementsBefore: null, measurementsAfter: null, pieceLengths: [], warnings: [] },
+  })),
+  applied: null,
+  log: saved.turns.slice(0, -1).map(({ question: text, heading, intro }) => ({
+    question: { text, selectionLabels: [], attachments: [] },
+    analysis: { conversationTitle: heading, heading, intro: `**${heading}**\n\n${intro}`, symptoms: [], evidence: [] },
+    solutions: null,
+    applied: null,
+  })),
+});
 
 /** Version 1 only stored ids and reasons, and the screen added these fixed texts. */
 const SYMPTOMS_V1 = {
@@ -103,7 +179,7 @@ const snapshotV1Schema = z.object({
   index: z.number().int().min(0).optional(),
 });
 
-const fromV1 = (saved: z.infer<typeof snapshotV1Schema>): Snapshot => {
+const fromV1 = (saved: z.infer<typeof snapshotV1Schema>): SnapshotV2 => {
   const { analysis, proposals, chosen, index = 0, ...rest } = saved;
   return {
     ...rest,
@@ -132,6 +208,8 @@ const fromV1 = (saved: z.infer<typeof snapshotV1Schema>): Snapshot => {
 export const readSnapshot = (saved: unknown): Snapshot | null => {
   const current = snapshotSchema.safeParse(saved);
   if (current.success) return current.data;
-  const old = snapshotV1Schema.safeParse(saved);
-  return old.success ? fromV1(old.data) : null;
+  const second = snapshotV2Schema.safeParse(saved);
+  if (second.success) return fromV2(second.data);
+  const first = snapshotV1Schema.safeParse(saved);
+  return first.success ? fromV2(fromV1(first.data)) : null;
 };

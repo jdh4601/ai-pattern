@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { isAwaitingInput } from '../shared/awaiting-input';
 import type { PatternEngine, PatternSession, Point, SnapMode } from '../shared/pattern';
+import { NO_SELECTION } from '../shared/selection';
 import type { PatternSelection } from '../shared/ui';
 import { snapModeForKey } from './measure-tools';
 import {
-  EMPTY_SELECTION,
   buildSheetDragRect,
   clampPointToBounds,
   isBoxDrag,
+  resolveDragSelection,
 } from './selection';
 import { applyWheelToViewport, panViewport, type Viewport } from './viewport';
 
@@ -17,6 +18,7 @@ export const FALLBACK_HEIGHT = 750;
 export interface DragBox {
   readonly start: Point;
   readonly current: Point;
+  readonly additive: boolean;
 }
 
 type WheelWithDelta = WheelEvent & { readonly wheelDeltaY?: number };
@@ -202,6 +204,7 @@ interface WindowDragOptions {
   readonly viewport: Viewport;
   readonly session: PatternSession;
   readonly engine: Pick<PatternEngine, 'selectEdges'>;
+  readonly selection: PatternSelection;
   readonly panOrigin: Point | null;
   readonly dragBox: DragBox | null;
   readonly setPanOrigin: Dispatch<SetStateAction<Point | null>>;
@@ -216,6 +219,7 @@ export function useWindowDrag({
   viewport,
   session,
   engine,
+  selection,
   panOrigin,
   dragBox,
   setPanOrigin,
@@ -235,9 +239,12 @@ export function useWindowDrag({
         return;
       }
       if (dragBox && svgRef.current) {
+        if (dragBox.additive) {
+          e.preventDefault();
+        }
         const raw = pointerInElement(svgRef.current, e.clientX, e.clientY);
         const clamped = clampPointToBounds(raw, size.width, size.height);
-        setDragBox({ start: dragBox.start, current: clamped });
+        setDragBox({ start: dragBox.start, current: clamped, additive: dragBox.additive });
       }
     };
 
@@ -249,16 +256,21 @@ export function useWindowDrag({
       if (!dragBox || !svgRef.current) return;
       const rawEnd = pointerInElement(svgRef.current, e.clientX, e.clientY);
       const end = clampPointToBounds(rawEnd, size.width, size.height);
-      const { start } = dragBox;
+      const { start, additive } = dragBox;
       setDragBox(null);
 
       if (!isBoxDrag(start, end)) {
-        onSelect(EMPTY_SELECTION);
+        if (!additive) {
+          onSelect(NO_SELECTION);
+        }
         return;
       }
       const area = buildSheetDragRect(start, end, viewport);
       const edges = engine.selectEdges(session, area);
-      onSelect(edges.length > 0 ? { area, edges } : EMPTY_SELECTION);
+      const next = resolveDragSelection(selection, area, edges, additive);
+      if (next) {
+        onSelect(next);
+      }
     };
 
     const onBlur = () => {
@@ -281,6 +293,7 @@ export function useWindowDrag({
     viewport,
     session,
     engine,
+    selection,
     panOrigin,
     dragBox,
     setPanOrigin,

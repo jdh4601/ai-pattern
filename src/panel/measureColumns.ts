@@ -1,5 +1,6 @@
 import { formatCm, formatNeckCollarDifference } from '../shared/measure';
-import type { ArmholeComparison, LengthComparison, Measurements, SolutionPreview, WidthComparison } from '../shared/pattern';
+import type { LengthComparison, Measurements, WidthComparison } from '../shared/pattern';
+import type { MeasuredChange } from '../shared/ui';
 
 export interface ComparedRow { label: string; before: string; after: string }
 type Row = readonly [label: string, format: (measurements: Measurements) => string];
@@ -7,7 +8,7 @@ type Row = readonly [label: string, format: (measurements: Measurements) => stri
 const of = (key: keyof Measurements) => (measurements: Measurements): string => formatCm(measurements[key]);
 
 /** A length change leaves the neck, shoulders and armholes alone, so only the changed pieces are listed. */
-function lengthColumns(lengths: SolutionPreview['pieceLengths']): readonly (readonly ComparedRow[])[] {
+function lengthColumns(lengths: MeasuredChange['pieceLengths']): readonly (readonly ComparedRow[])[] {
   const rows = lengths.map(({ name, before, after }) => ({ label: `${name} 기장`, before: formatCm(before), after: formatCm(after) }));
   return splitColumns(rows);
 }
@@ -21,7 +22,7 @@ const compared = (label: string, values: LengthComparison): ComparedRow => ({
   label, before: formatCm(values.before), after: formatCm(values.after),
 });
 
-function armholeColumns(armhole: ArmholeComparison) {
+function armholeColumns(armhole: NonNullable<MeasuredChange['armhole']>) {
   const rows = [compared('암홀 전체', armhole.girth)];
   if (armhole.sleeveCap) {
     const { sleeveCap, girth } = armhole;
@@ -43,7 +44,7 @@ function widthColumns(width: WidthComparison) {
 }
 
 /** Both columns of the computed measurement table; every key neck, shoulder, and armhole dimension is shown. */
-export function measureColumns(preview: SolutionPreview): readonly (readonly ComparedRow[])[] {
+export function measureColumns(preview: MeasuredChange): readonly (readonly ComparedRow[])[] {
   if (preview.armhole) return armholeColumns(preview.armhole);
   if (preview.width) return widthColumns(preview.width);
   const { measurementsBefore, measurementsAfter, pieceLengths } = preview;

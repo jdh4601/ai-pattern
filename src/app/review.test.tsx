@@ -7,8 +7,12 @@ import type { ConversationRecord, DesktopApi, MenuCommand } from '../shared/desk
 import type { Adjustment, Measurements, PatternEngine, PatternSession } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { useWorkspace } from './useWorkspace';
+import { toPastBlocks } from './view';
 
-const m = { neckTotal: 461.5 } as Measurements;
+const m: Measurements = {
+  frontNeckHalf: 1, backNeckHalf: 1, neckTotal: 461.5, collarLength: 439.8, frontNeckDepth: 1, frontNeckWidth: 78,
+  backNeckWidth: 1, frontShoulder: 1, backShoulder: 1, armholeTotal: 1,
+};
 const session = (source: string) => ({
   source, options: {}, measurements: ok(m), pattern: { styleName: source, size: '50', units: 'mm', sizes: ['50'], pieces: [
     { id: 'p', name: 'FR', edges: [{ id: 'neck', role: 'front-neck', points: [] }, { id: 'back', role: 'back-neck', points: [] }] },
@@ -77,7 +81,7 @@ function setup() {
   const command = (name: MenuCommand) => act(async () => { menu(name); });
   const openFile = async (name: string) => { nextFile = name; await command('open'); };
   const type = (text: string) => act(() => now().setDraftText(text));
-  const pick = (edgeId: string) => act(() => now().select({ area: null, edges: [{ pieceId: 'p', edgeId }] }));
+  const pick = (edgeId: string) => act(() => now().select({ areas: [{ area: null, edges: [{ pieceId: 'p', edgeId }] }] }));
   const send = async (text: string) => { type(text); await act(async () => { await now().send(); }); };
   const choose = () => act(async () => { await now().chooseSymptom('neck-tension'); });
   const solve = async (text: string) => { await send(text); await choose(); };
@@ -399,6 +403,46 @@ test('while a window is open the menu only opens files and settings', async () =
 });
 
 describe('opening a saved conversation', () => {
+  const blocks = (t: Setup) => toPastBlocks(t.now().state).map((block) => (block.kind === 'question' ? block.question.text : block.kind));
+  const longConversation = async (t: Setup) => {
+    await t.openFile('A');
+    await act(async () => { await t.now().attach('files'); });
+    await t.solve('질문 1');
+    await act(async () => { t.now().apply(); });
+    for (const n of [2, 3, 4, 5, 6, 7, 8]) await t.send(`질문 ${n}`);
+    return [...t.records.keys()][0]!;
+  };
+
+  test('shows every question and answer of a long conversation, also when it was applied or had files', async () => {
+    const t = setup();
+    const id = await longConversation(t);
+    const before = blocks(t);
+    act(() => t.now().newConversation());
+    await act(async () => { await t.now().openConversation(id); });
+    expect(blocks(t)).toEqual(before);
+    expect(before.slice(0, 4)).toEqual(['질문 1', 'diagnosis', 'applied', '질문 2']);
+    expect(toPastBlocks(t.now().state)[0]).toMatchObject({ question: { attachments: [{ id: 'photo', name: 'photo.png' }] } });
+    expect(t.now().state.step).toMatchObject({ name: 'symptoms', question: { text: '질문 8' } });
+  });
+
+  test('can be read without a pattern or with another one, and a new question does not change the record', async () => {
+    const t = setup();
+    const id = await longConversation(t);
+    const all = [...blocks(t), '질문 8', 'diagnosis'];
+    const reader = setup();
+    reader.records.set(id, t.records.get(id)!);
+    const saved = JSON.stringify(t.records.get(id));
+    await act(async () => { await reader.now().openConversation(id); });
+    expect(blocks(reader)).toEqual(all);
+    expect(reader.now().notice).toContain('A.dxf');
+    await reader.openFile('B');
+    await act(async () => { await reader.now().openConversation(id); });
+    expect(blocks(reader)).toEqual(all);
+    await reader.send('이 도면은 어때요?');
+    expect(JSON.stringify(reader.records.get(id))).toBe(saved);
+    expect(reader.records.size).toBe(2);
+  });
+
   test('does not save it again until something changes', async () => {
     const t = setup();
     await t.openFile('A');

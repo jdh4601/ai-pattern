@@ -9,6 +9,7 @@ import { AttachMenu } from './AttachMenu';
 import { AttachmentChips } from './AttachmentChips';
 import styles from './Composer.module.css';
 import { isComposing } from './isComposing';
+import { selectionLabel, useSelectionInset } from './selectionLayout';
 
 type ComposerProps = Pick<PanelProps, 'draft' | 'focusRequest' | 'onDraftTextChange' | 'onRemoveSelection' | 'onAttach' | 'onRemoveAttachment' | 'onSend'> & {
   isPending: boolean;
@@ -38,13 +39,18 @@ function hintFor(draft: Draft, isDraggingFiles: boolean): string {
   return hasContext(draft) ? '드래그한 부분이나 파일을 더 넣을 수 있습니다' : '도식화 이미지나 작업지시서를 드래그하여 넣어보세요';
 }
 
-const hasContext = (draft: Draft): boolean => draft.hasSelection || draft.attachments.length > 0;
+const hasContext = (draft: Draft): boolean => draft.selectionCount > 0 || draft.attachments.length > 0;
 
 export function Composer(props: ComposerProps) {
   const { draft, isPending, onSend } = props;
+  const selectionCount = Math.max(0, draft.selectionCount);
   const { ref, isAwaiting, stopAwaiting } = useRequestedFocus(props.focusRequest, draft.text === '');
+  const { chipsRef, inset } = useSelectionInset(selectionCount);
   const canSend = !isPending && draft.text.trim() !== '';
   const isFilled = draft.text !== '' || hasContext(draft);
+  const inputStyle = selectionCount > 0
+    ? { paddingTop: `${inset.paddingTop}px`, textIndent: `${inset.textIndent}px` }
+    : undefined;
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== 'Enter' || event.shiftKey) return;
@@ -57,15 +63,24 @@ export function Composer(props: ComposerProps) {
     <div className={[styles.box, isFilled && styles.filled, props.isDraggingFiles && styles.dropping].filter(Boolean).join(' ')}>
       {draft.attachments.length > 0 && <AttachmentChips attachments={draft.attachments} onRemove={props.onRemoveAttachment} />}
       <div className={styles.line}>
-        {draft.hasSelection && (
-          <span className={styles.selection}>
-            선택 영역
-            <button type="button" className={styles.selectionRemove} aria-label="선택 영역 삭제" onClick={props.onRemoveSelection}>
-              <img src={removeIcon} alt="" />
-            </button>
-          </span>
+        {selectionCount > 0 && (
+          <div ref={chipsRef} className={styles.selections} data-selection-chips="">
+            {Array.from({ length: selectionCount }, (_, index) => {
+              const label = selectionLabel(index, selectionCount);
+              return (
+                <span key={index} className={styles.selection} data-selection-chip="">
+                  {label}
+                  <button type="button" className={styles.selectionRemove} aria-label={`${label} 삭제`}
+                    onClick={() => props.onRemoveSelection(index)}>
+                    <img src={removeIcon} alt="" />
+                  </button>
+                </span>
+              );
+            })}
+          </div>
         )}
-        <textarea ref={ref} {...{ [AWAITING_INPUT]: isAwaiting || undefined }} className={styles.input} aria-label="질문" rows={1} value={draft.text}
+        <textarea ref={ref} {...{ [AWAITING_INPUT]: isAwaiting || undefined }} className={styles.input} style={inputStyle}
+          aria-label="질문" rows={1} value={draft.text}
           placeholder={props.isFirstQuestion ? '무엇을 수정해볼까요?' : '이어서 물어보세요'}
           onChange={(event) => { stopAwaiting(); props.onDraftTextChange(event.target.value); }}
           onCompositionStart={stopAwaiting} onKeyDown={handleKeyDown} />

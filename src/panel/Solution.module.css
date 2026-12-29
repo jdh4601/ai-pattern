@@ -43,3 +43,9 @@
 .warningList li + li { margin-top: 3px; }
 .evidenceWrap { margin-top: 12px; }
 .evidenceWrap:empty { display: none; }
+
+.pastSolutions { display: flex; flex-direction: column; gap: 12px; user-select: text; }
+.pastSolutions .summary { margin: 0; }
+.pastCards { display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.pastCard + .pastCard { padding-top: 16px; border-top: 1px solid var(--separator); }
+.pastCount { flex: none; color: var(--secondary); font-size: 13px; font-weight: 600; }

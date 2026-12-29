@@ -1,13 +1,14 @@
 import type { AiError, AttachmentEvidence, AttachmentInfo, ConversationTurn, SymptomAnalysis, SymptomId } from '../shared/ai';
 import type { EdgeRef, PatternSession } from '../shared/pattern';
-import type { PatternSelection, SentQuestion, SolutionCard } from '../shared/ui';
+import { NO_SELECTION, selectedEdges } from '../shared/selection';
+import type { PatternSelection, ReadCard, SentQuestion, SolutionCard } from '../shared/ui';
 import { ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
 import { emptyHistory, entryOf, mergeRecords, redoAfterVisit, sessionOf, turnsAt, withReplay, type ConversationCheckpoint, type ReplayResult, type TrackedTurn, type VersionHistory } from './versions';
 
 /** The lines are kept with the question, because the selection on the canvas can change afterwards. */
 export interface AskedQuestion extends SentQuestion {
   edges: readonly EdgeRef[];
-  /** Names of files that went with a saved question and can no longer be read. */
+  /** Names of files of a saved question. They are still listed, but the AI can no longer read them. */
   lostAttachments: readonly string[];
 }
 
@@ -25,6 +26,15 @@ export type SettledStep =
   | { name: 'symptoms'; question: AskedQuestion; analysis: SymptomAnalysis }
   | SolutionsStep
   | { name: 'applied'; from: SolutionsStep };
+/** An answer read from a saved conversation. It has no drawings, so it can be read but not chosen from. */
+export interface SavedStep {
+  name: 'saved';
+  question: SentQuestion;
+  analysis: SymptomAnalysis;
+  solutions: { summary: string; cards: readonly ReadCard[] } | null;
+  applied: ReadCard | null;
+}
+export type LoggedStep = SettledStep | SavedStep;
 /** `previous` is restored when the request fails or is cancelled. */
 export type PendingStep = {
   name: 'analyzing' | 'proposing';
@@ -44,7 +54,7 @@ export interface AppState {
   conversationId: string | null;
   turns: readonly TrackedTurn[];
   /** The answered steps before the current one, oldest first, so that they can still be read. */
-  log: readonly SettledStep[];
+  log: readonly LoggedStep[];
   step: Step;
   selection: PatternSelection;
   draft: { text: string; attachments: readonly AttachmentInfo[] };
@@ -58,6 +68,7 @@ export type AppAction =
   | { type: 'opened'; documentId: string; fileName: string; session: PatternSession }
   | { type: 'reidentified'; session: PatternSession }
   | { type: 'select'; selection: PatternSelection }
+  | { type: 'selection-removed'; index: number }
   | { type: 'draft-text'; text: string }
   | { type: 'attached'; attachments: readonly AttachmentInfo[] }
   | { type: 'attachment-removed'; id: string }
@@ -68,14 +79,13 @@ export type AppAction =
   | { type: 'proposed'; requestId: string; summary: string; cards: readonly SolutionCard[]; evidence: readonly AttachmentEvidence[] }
   | { type: 'ai-failed'; requestId: string; error: AiError }
   | { type: 'solution-index'; index: number }
-  | { type: 'restored'; conversationId: string; title: string; step: SettledStep; turns: readonly ConversationTurn[] }
+  | { type: 'restored'; conversationId: string | null; title: string; step: SettledStep; turns: readonly ConversationTurn[]; log: readonly LoggedStep[] }
   | { type: 'apply'; versionId: string; createdAt: string }
   | { type: 'versions-loaded'; root: PatternSession; records: readonly VersionRecord[] }
   | { type: 'version-replayed'; root: PatternSession; result: ReplayResult }
   | { type: 'go-version'; id: string }
   | { type: 'back' | 'undo' | 'redo' | 'new-conversation' };
 
-const NO_SELECTION: PatternSelection = { area: null, edges: [] };
 const NEW_CONVERSATION = {
   title: '새 대화',
   conversationId: null,
@@ -97,7 +107,7 @@ function send(state: AppState, action: Extract<AppAction, { type: 'send' }>): Ap
   if (!state.document || !draft.text.trim() || isPending(step)) return state;
   const question = {
     text: draft.text.trim(), attachments: draft.attachments, selectionLabels: action.selectionLabels,
-    edges: state.selection.edges, lostAttachments: [],
+    edges: selectedEdges(state.selection), lostAttachments: [],
   };
   return {
     ...state,
@@ -119,16 +129,9 @@ function answer(state: AppState, { requestId, text }: Extract<AppAction, { type:
     ...state,
     error: null,
     failedSymptomId: null,
-    step: { name: 'analyzing', requestId, question: { ...step.question, text }, previous: step, sentSelection: { area: null, edges } },
+    step: { name: 'analyzing', requestId, question: { ...step.question, text }, previous: step, sentSelection: edges.length > 0 ? { areas: [{ area: null, edges }] } : NO_SELECTION },
   };
 }
-
-/** Only the question and the summary of an earlier turn are saved. */
-const toLoggedStep = ({ question, heading, intro }: ConversationTurn): SettledStep => ({
-  name: 'symptoms',
-  question: { text: question, attachments: [], selectionLabels: [], edges: [], lostAttachments: [] },
-  analysis: { conversationTitle: heading, heading, intro, symptoms: [], evidence: [] },
-});
 
 const checkpoint = ({ title, conversationId, turns, log }: AppState, step: SettledStep): ConversationCheckpoint =>
   ({ step, title, conversationId, turns, log });
@@ -148,7 +151,7 @@ function settle(state: AppState, action: Extract<AppAction, { type: 'analyzed' |
       ...state,
       step: step.previous,
       draft: restore ? restoreDraft(state.draft, step.question) : state.draft,
-      selection: restore && state.selection.edges.length === 0 && step.sentSelection ? step.sentSelection : state.selection,
+      selection: restore && state.selection.areas.length === 0 && step.sentSelection ? step.sentSelection : state.selection,
       error: isCancelled ? null : action.error,
       failedSymptomId: isCancelled ? null : step.symptomId ?? null,
     };
@@ -251,6 +254,7 @@ export function reduce(state: AppState, action: AppAction): AppState {
       ? { ...state, versionHistory: withReplay(state.versionHistory, action.result) } : state;
     case 'go-version': return goVersion(state, action.id);
     case 'select': return { ...state, selection: action.selection };
+    case 'selection-removed': return { ...state, selection: { areas: state.selection.areas.filter((_, index) => index !== action.index) } };
     case 'draft-text': return { ...state, draft: { ...draft, text: action.text } };
     case 'attached': return { ...state, draft: { ...draft, attachments: [...draft.attachments, ...action.attachments] } };
     case 'attachment-removed':
@@ -278,8 +282,8 @@ export function reduce(state: AppState, action: AppAction): AppState {
     case 'undo':
     case 'redo': return travel(state, action.type);
     case 'restored': {
-      const { conversationId, title, turns } = action;
-      return isPending(step) ? state : { ...state, ...NEW_CONVERSATION, conversationId, title, turns, step: action.step, log: turns.slice(0, -1).map(toLoggedStep) };
+      const { conversationId, title, turns, log } = action;
+      return isPending(step) ? state : { ...state, ...NEW_CONVERSATION, conversationId, title, turns, log, step: action.step };
     }
     case 'new-conversation': return isPending(step) ? state : { ...state, ...NEW_CONVERSATION };
   }

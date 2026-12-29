@@ -17,7 +17,7 @@ const question = { text: '카라가 처져요', selectionLabels: ['앞목둘레'
 const turn = { question: question.text, heading: analysis.heading, intro: analysis.intro };
 const session = { source: 'current' } as PatternSession;
 const adjustment = { kind: 'narrow-neck', mm: 5 } as const;
-const preview = { adjustment, before: session, after: session } as SolutionPreview;
+const preview = { adjustment, before: session, after: session, measurementsBefore: null, measurementsAfter: null, pieceLengths: [], warnings: ['노치 확인'] } as unknown as SolutionPreview;
 const document = { id: 'd', fileName: 'polo.dxf', session };
 const engine = { preview: jest.fn(() => ok(preview)) } as unknown as jest.Mocked<Pick<PatternEngine, 'preview'>>;
 const solutions = {
@@ -45,13 +45,23 @@ test('a conversation without an answer is not saved', () => {
 test('solutions are recalculated on the pattern that is open now', () => {
   const saved = roundTrip({ ...initialState, document, step: solutions });
   expect(JSON.stringify(saved)).not.toContain('current');
-  expect(restoreConversation(engine, document, saved)).toEqual(ok({ step: solutions, turns: [turn] }));
+  expect(restoreConversation(engine, document, saved)).toEqual(ok({ step: solutions, turns: [turn], log: [], readOnlyFileName: null }));
   expect(engine.preview).toHaveBeenCalledWith(session, adjustment);
 });
 
-test('an applied solution reopens as a solution, because the open pattern may not include it', () => {
-  const restored = restoreConversation(engine, document, roundTrip({ ...initialState, document, step: { name: 'applied', from: solutions } }));
-  expect(restored.ok && restored.value.step.name).toBe('solutions');
+test('an applied solution reopens as something that was done, with its numbers and without its drawings', () => {
+  const armhole = { girth: { before: 480, after: 500 }, sleeveCap: null, pieces: [{ name: 'FR', depth: null, curve: { before: 240, after: 250 } }] };
+  const drawn = { ...armhole, depthChange: 1, edges, focus: { pieceId: 'p', vertexIndices: [1] } };
+  const card = { ...solutions.cards[0]!, preview: { ...preview, armhole: drawn } as unknown as SolutionPreview };
+  const saved = roundTrip({ ...initialState, document, step: { name: 'applied', from: { ...solutions, cards: [card] } } });
+  expect(JSON.stringify(saved)).not.toContain('current');
+  const restored = restoreConversation(engine, document, saved);
+  expect(restored.ok && restored.value).toMatchObject({
+    step: { name: 'compose' }, readOnlyFileName: null,
+    log: [{ name: 'saved', question: { text: question.text }, applied: { title: '목너비 축소' } }],
+  });
+  const last = restored.ok ? restored.value.log[0] : undefined;
+  expect(last?.name === 'saved' && last.applied?.preview).toEqual({ measurementsBefore: null, measurementsAfter: null, pieceLengths: [], armhole, warnings: ['노치 확인'] });
 });
 
 test('solutions that no longer fit fall back to the symptoms', () => {
@@ -60,10 +70,26 @@ test('solutions that no longer fit fall back to the symptoms', () => {
   expect(restored.ok && restored.value.step.name).toBe('symptoms');
 });
 
-test('a conversation about another file asks for that file', () => {
-  const saved = roundTrip({ ...initialState, document, step: solutions });
-  const restored = restoreConversation(engine, { ...document, fileName: 'tee.dxf' }, saved);
-  expect(!restored.ok && restored.error).toContain('polo.dxf');
+test.each([['another file', { ...document, fileName: 'tee.dxf' }], ['no file', null]])('with %s open, a conversation can only be read', (_name, open) => {
+  const restored = restoreConversation(engine, open, roundTrip({ ...initialState, document, step: solutions }));
+  expect(restored.ok && restored.value).toMatchObject({
+    step: { name: 'compose' }, readOnlyFileName: 'polo.dxf',
+    turns: [],
+    log: [{ name: 'saved', applied: null, solutions: {
+      summary: '요약', cards: [{ title: '목너비 축소', description: ['옆목점을 안쪽으로 옮깁니다.'], reason: '넓음', preview: { warnings: ['노치 확인'] } }],
+    } }],
+  });
+});
+
+test('a record of version 2 opens with the summaries it has and the names of its files', () => {
+  const { log: _log, applied: _applied, cards: _cards, question: asked, ...rest } = roundTrip({ ...initialState, document, step: solutions }) as Record<string, object>;
+  const first = { question: '첫 질문', heading: '첫 진단', intro: '첫 요약' };
+  const old = { ...rest, version: 2, question: { ...asked, attachmentNames: ['사진.png'] }, turns: [first, turn] };
+  const restored = restoreConversation(engine, document, old);
+  expect(restored.ok && restored.value).toMatchObject({
+    log: [{ name: 'saved', question: { text: '첫 질문' }, analysis: { heading: '첫 진단', intro: '**첫 진단**\n\n첫 요약' } }],
+    step: { name: 'solutions', question: { attachments: [{ name: '사진.png' }], lostAttachments: ['사진.png'] } },
+  });
 });
 
 test('a damaged record is reported', () => {
@@ -80,7 +106,7 @@ test('a reason that was hidden stays empty', () => {
 test('an explained refusal without solutions reopens as it was', () => {
   const refusal = { ...solutions, summary: '두 길이를 모두 고정할 수는 없습니다.', cards: [] };
   const restored = restoreConversation(engine, document, roundTrip({ ...initialState, document, step: refusal }));
-  expect(restored).toEqual(ok({ step: refusal, turns: [turn] }));
+  expect(restored).toEqual(ok({ step: refusal, turns: [turn], log: [], readOnlyFileName: null }));
 });
 
 test('earlier turns are kept, but not what was applied, because the open pattern may not include it', () => {
@@ -91,7 +117,7 @@ test('earlier turns are kept, but not what was applied, because the open pattern
 });
 
 test('names of lost attachments survive being saved again', () => {
-  const lost = { ...solutions, question: { ...question, lostAttachments: ['사진.png'] } };
+  const lost = { ...solutions, question: { ...question, attachments: [{ id: 'a', name: '사진.png', kind: 'image' as const, bytes: 1 }], lostAttachments: ['사진.png'] } };
   const restored = restoreConversation(engine, document, roundTrip({ ...initialState, document, step: lost }));
   expect(restored.ok && restored.value.step).toMatchObject({ question: { lostAttachments: ['사진.png'] } });
 });
@@ -155,7 +181,7 @@ describe('a conversation saved by version 1', () => {
 });
 
 test.each([
-  ['nothing', null], ['a text', 'x'], ['a newer version', { version: 3 }],
+  ['nothing', null], ['a text', 'x'], ['a newer version', { version: 4 }],
   ['an unknown adjustment', { ...(JSON.parse(JSON.stringify(toSnapshot({ ...initialState, document, step: solutions }))) as object), proposals: [{ adjustment: { kind: 'widen', mm: 1 } }] }],
 ])('a record with %s is reported without failing', (_name, saved) => {
   expect(restoreConversation(engine, document, saved)).toEqual(err('저장된 대화를 읽지 못했습니다.'));
@@ -194,6 +220,13 @@ test('the same amount of depth and of girth are told apart when a conversation i
   const saved = roundTrip({ ...initialState, document, step: { ...solutions, cards: [card('depth'), card('girth')], index: 1 }, turns: [turn] } as AppState);
   const echo = { preview: (_: PatternSession, change: Adjustment) => ok({ ...preview, adjustment: change }) };
   const restored = restoreConversation(echo, document, saved);
+  expect(restored.ok && restored.value.step).toMatchObject({ name: 'solutions', index: 1 });
+});
+
+test('the same amount on different pieces is told apart when a conversation is reopened', () => {
+  const card = (name: string) => ({ ...solutions.cards[0]!, preview: { ...preview, adjustment: { kind: 'change-length', mm: -30, pieceNames: [name] } } });
+  const saved = roundTrip({ ...initialState, document, step: { ...solutions, cards: [card('앞판'), card('뒤판')], index: 1 } } as AppState);
+  const restored = restoreConversation(calculated, document, saved);
   expect(restored.ok && restored.value.step).toMatchObject({ name: 'solutions', index: 1 });
 });
 

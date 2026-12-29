@@ -47,23 +47,51 @@ function Question({ symptom, clarification, onAnswer }: Pick<ActionProps, 'sympt
   );
 }
 
+function SymptomDetails({ symptom }: { symptom: DiagnosedSymptom }) {
+  return (
+    <>
+      <strong className={styles.name}><InlineMarkdown text={symptom.title} /></strong>
+      <span className={styles.summary}><InlineMarkdown text={symptom.summary} /></span>
+      <span className={styles.check}>확인할 점: <InlineMarkdown text={symptom.checkPoint} /></span>
+    </>
+  );
+}
+
 function Action({ symptom, onChoose, onAnswer }: ActionProps) {
-  const { id, title, summary, checkPoint, clarification } = symptom;
-  if (clarification) return <li><Question symptom={symptom} clarification={clarification} onAnswer={onAnswer} /></li>;
+  if (symptom.clarification) return <li><Question symptom={symptom} clarification={symptom.clarification} onAnswer={onAnswer} /></li>;
   return (
     <li>
-      <button type="button" className={styles.action} onClick={() => onChoose(id)}>
-        <strong className={styles.name}><InlineMarkdown text={title} /></strong>
-        <span className={styles.summary}><InlineMarkdown text={summary} /></span>
-        <span className={styles.check}>확인할 점: <InlineMarkdown text={checkPoint} /></span>
+      <button type="button" className={styles.action} onClick={() => onChoose(symptom.id)}>
+        <SymptomDetails symptom={symptom} />
         <span className={styles.next}>수정안 보기 <span aria-hidden="true">›</span></span>
       </button>
     </li>
   );
 }
 
+function PastDiagnosisItem({ symptom }: { symptom: DiagnosedSymptom }) {
+  if (symptom.clarification) {
+    const { question, options } = symptom.clarification;
+    return (
+      <li className={styles.pastItem}>
+        <p className={styles.question}><InlineMarkdown text={question} /></p>
+        {options.length > 0 && (
+          <ul className={styles.pastOptions} aria-label="선택지">
+            {options.map((option) => <li key={option}>{option}</li>)}
+          </ul>
+        )}
+      </li>
+    );
+  }
+  return (
+    <li className={styles.pastItem}>
+      <SymptomDetails symptom={symptom} />
+    </li>
+  );
+}
+
 /** A diagnosis further up in the conversation. It can be read but not chosen again. */
-export function PastDiagnosis({ analysis }: { analysis: SymptomAnalysis }) {
+export function PastDiagnosis({ analysis, attachments = [] }: { analysis: SymptomAnalysis; attachments?: readonly AttachmentInfo[] }) {
   const offered = analysis.symptoms.filter(canPress);
   return (
     <article className={styles.diagnosis} aria-label="이전 답변">
@@ -72,12 +100,11 @@ export function PastDiagnosis({ analysis }: { analysis: SymptomAnalysis }) {
         <>
           <h3 className={styles.heading}>{analysis.heading}</h3>
           <ul className={styles.offered} aria-label="이전 진단 항목">
-            {offered.map(({ id, title, clarification }) => (
-              <li key={id}>{clarification ? <InlineMarkdown text={clarification.question} /> : <strong><InlineMarkdown text={title} /></strong>}</li>
-            ))}
+            {offered.map((symptom) => <PastDiagnosisItem key={symptom.id} symptom={symptom} />)}
           </ul>
         </>
       )}
+      <EvidenceDetails evidence={analysis.evidence} attachments={attachments} />
     </article>
   );
 }

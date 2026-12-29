@@ -1,11 +1,14 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 import type { AiError, AttachmentEvidence, AttachmentInfo, SymptomAnalysis, SymptomId } from './ai';
 import type { ConversationSummary } from './desktop';
-import type { EdgeRef, EdgeRole, PatternEngine, PatternSession, PieceRole, Rect, SnapMode, SolutionPreview } from './pattern';
+import type { ArmholeComparison, EdgeRef, EdgeRole, PatternEngine, PatternSession, PieceRole, Rect, SnapMode, SolutionPreview } from './pattern';
 
-export type Tool = 'select' | 'length' | 'tape' | 'ask';
-export interface PatternSelection { area: Rect | null; edges: readonly EdgeRef[] }
+export type Tool = 'select' | 'length' | 'tape';
+/** The lines found by one drag. `area` is null when only the lines are known. */
+export interface SelectedArea { area: Rect | null; edges: readonly EdgeRef[] }
+/** Oldest first. An area always has at least one line. */
+export interface PatternSelection { areas: readonly SelectedArea[] }
 
 // ---- src/canvas/index.ts exports PatternCanvas, Toolbar, StatusBar, SolutionDrawing ----
 
@@ -19,12 +22,21 @@ export interface PatternCanvasProps {
   preview: SolutionPreview | null;
   /** Each increase fits the main pieces into the view. The first value does nothing. */
   fitRequest: number;
-  /** Empty edges with a null area clears the selection. */
+  /** The whole new selection. Shift + drag adds an area to the current ones, and no areas clears the selection. */
   onSelect(selection: PatternSelection): void;
   onSnapModeChange(mode: SnapMode): void;
 }
 /** Leaves the first 80px free for the native window buttons and is the window drag region. */
-export interface ToolbarProps { styleName: string; size: string; tool: Tool; onToolChange(tool: Tool): void }
+export interface ToolbarProps {
+  styleName: string;
+  size: string;
+  tool: Tool;
+  onToolChange(tool: Tool): void;
+  isVersionHistoryOpen: boolean;
+  /** Receives the focus when the history is closed from its own button. */
+  versionHistoryButtonRef?: Ref<HTMLButtonElement>;
+  onToggleVersionHistory(): void;
+}
 /** `message` replaces the tool hint, for example while a solution is shown. */
 export interface StatusBarProps { tool: Tool; message: string | null; snapMode: SnapMode; onSnapModeChange(mode: SnapMode): void }
 /** The 400x168 close-up inside a solution. Fills its container. */
@@ -43,6 +55,13 @@ export interface SolutionCard {
   reason: string | null;
 }
 
+/** The numbers of a change without its drawings, so that they can be saved with a conversation. */
+export interface MeasuredChange extends Pick<SolutionPreview, 'measurementsBefore' | 'measurementsAfter' | 'pieceLengths' | 'width' | 'warnings'> {
+  armhole?: Pick<ArmholeComparison, 'girth' | 'sleeveCap'> & { pieces: readonly Pick<ArmholeComparison['pieces'][number], 'name' | 'depth' | 'curve'>[] };
+}
+/** A solution that can still be read but not chosen. */
+export interface ReadCard extends Omit<SolutionCard, 'preview'> { preview: MeasuredChange }
+
 export type PanelView =
   | { step: 'compose'; selected: readonly MeasureRow[]; related: readonly MeasureRow[] }
   | { step: 'analyzing' | 'proposing'; question: SentQuestion }
@@ -58,10 +77,10 @@ export type PanelView =
 export type PastBlock =
   | { kind: 'question'; question: SentQuestion }
   | { kind: 'diagnosis'; analysis: SymptomAnalysis }
-  | { kind: 'solutions'; summary: string; cards: readonly SolutionCard[] }
-  | { kind: 'applied'; card: SolutionCard };
+  | { kind: 'solutions'; summary: string; cards: readonly ReadCard[] }
+  | { kind: 'applied'; card: ReadCard };
 
-export interface Draft { text: string; attachments: readonly AttachmentInfo[]; hasSelection: boolean }
+export interface Draft { text: string; attachments: readonly AttachmentInfo[]; selectionCount: number }
 
 export interface PanelProps {
   title: string;
@@ -77,7 +96,8 @@ export interface PanelProps {
   /** The panel cannot import src/canvas, so the app passes SolutionDrawing in. */
   renderDrawing(preview: SolutionPreview): ReactNode;
   onDraftTextChange(text: string): void;
-  onRemoveSelection(): void;
+  /** `index` counts from 0 in the order the areas were selected. */
+  onRemoveSelection(index: number): void;
   onAttach(source: 'files' | 'folder'): void;
   onDropFiles(files: readonly File[]): void;
   onRemoveAttachment(id: string): void;

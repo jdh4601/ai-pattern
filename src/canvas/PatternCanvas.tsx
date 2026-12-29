@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import type { Point, Rect } from '../shared/pattern';
+import { NO_SELECTION, selectedEdges } from '../shared/selection';
 import type { PatternCanvasProps } from '../shared/ui';
 import { findNearestEdge } from './geometry';
 import {
@@ -15,7 +16,6 @@ import { PatternLayer } from './PatternLayer';
 import { PreviewOverlay } from './PreviewOverlay';
 import { HorizontalRuler, VerticalRuler } from './Rulers';
 import {
-  EMPTY_SELECTION,
   buildSheetDragRect,
   clampPointToBounds,
   isBoxDrag,
@@ -105,6 +105,7 @@ export function PatternCanvas({
     viewport,
     session,
     engine,
+    selection,
     panOrigin,
     dragBox,
     setPanOrigin,
@@ -120,8 +121,8 @@ export function PatternCanvas({
       setDragBox(null);
       setLengthMeasure(null);
       setTapeMeasure(null);
-      if (selection.edges.length > 0 || selection.area !== null) {
-        onSelect(EMPTY_SELECTION);
+      if (selection.areas.length > 0) {
+        onSelect(NO_SELECTION);
       }
     },
     onSnapModeChange,
@@ -200,7 +201,10 @@ export function PatternCanvas({
       return;
     }
     if (isDragSelectionTool(tool) && !preview) {
-      setDragBox({ start: pt, current: pt });
+      if (e.shiftKey) {
+        e.preventDefault();
+      }
+      setDragBox({ start: pt, current: pt, additive: e.shiftKey });
     }
   };
 
@@ -212,7 +216,7 @@ export function PatternCanvas({
   };
 
   const grid = buildGridPaths(size.width, size.height, viewport);
-  const selectedKeys = preview ? undefined : selectedEdgeSet(selection.edges);
+  const selectedKeys = preview ? undefined : selectedEdgeSet(selectedEdges(selection));
   const liveRect =
     dragBox && isBoxDrag(dragBox.start, dragBox.current)
       ? buildSheetDragRect(dragBox.start, dragBox.current, viewport)
@@ -223,7 +227,7 @@ export function PatternCanvas({
       ? styles.panning
       : spacePressed
         ? styles.spaceReady
-        : tool === 'ask' || isMeasureTool(tool)
+        : tool === 'select' || isMeasureTool(tool)
           ? styles.crosshair
           : '',
   ]

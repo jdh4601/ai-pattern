@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { formatCm } from '../shared/measure';
 import type { Adjustment } from '../shared/pattern';
 import { ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
@@ -11,7 +11,7 @@ interface Props {
   currentId: string;
   entries: readonly Entry[];
   disabledReason: string | null;
-  onToggle(): void;
+  onCollapse(): void;
   onSelect(id: string): void;
 }
 
@@ -75,28 +75,24 @@ function VersionRow({ id, title, time, summary, branch, current, disabledReason,
   );
 }
 
-export function VersionHistoryPanel({ open, hasDocument, currentId, entries, disabledReason, onToggle, onSelect }: Props) {
+export function VersionHistoryPanel({ open, hasDocument, currentId, entries, disabledReason, onCollapse, onSelect }: Props) {
   const [now, setNow] = useState(Date.now);
-  const previous = useRef(open);
-  const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (previous.current !== open) toggle.current?.focus();
-    previous.current = open;
     if (!open) return;
     setNow(Date.now());
     const interval = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(interval);
   }, [open]);
 
-  if (!open) return <button ref={toggle} type="button" className={styles.reopen} aria-expanded={false} onKeyDown={stopCanvasSpace} onKeyUp={stopCanvasSpace} onClick={onToggle}>수정 이력</button>;
+  if (!open) return null;
   const newest = [...entries].reverse();
   const titles = new Map(entries.map(({ record }) => [record.id, record.title]));
   return (
     <section className={styles.panel} aria-label="수정 이력" onKeyDown={stopCanvasSpace} onKeyUp={stopCanvasSpace}>
       <header className={styles.header}>
         <h2>수정 이력</h2>
-        <button ref={toggle} type="button" className={styles.collapse} aria-label="수정 이력 접기" aria-expanded={true}
-          title="수정 이력 접기" onClick={onToggle}><span aria-hidden="true">‹</span></button>
+        <button type="button" className={styles.collapse} aria-label="수정 이력 접기"
+          title="수정 이력 접기" onClick={onCollapse}><span aria-hidden="true">‹</span></button>
       </header>
       <div className={styles.body}>
         {disabledReason && <p className={styles.message} role="status">{disabledReason}</p>}

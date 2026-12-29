@@ -1,4 +1,5 @@
 import type { SymptomAnalysis } from '../shared/ai';
+import { selectedEdges } from '../shared/selection';
 import type { PatternSession, SolutionPreview } from '../shared/pattern';
 import { initialState, reduce, type AppAction, type AppState } from './state';
 
@@ -28,7 +29,7 @@ const applyAction = () => ({ type: 'apply' as const, versionId: `test-${++nextVe
 
 const run = (actions: readonly AppAction[], from: AppState = initialState): AppState => actions.reduce(reduce, from);
 const opened: AppAction = { type: 'opened', documentId: 'd1', fileName: 'polo.dxf', session: original };
-const composed = run([opened, { type: 'select', selection: { area, edges } }, { type: 'draft-text', text: '카라가 처져요' }]);
+const composed = run([opened, { type: 'select', selection: { areas: [{ area, edges }] } }, { type: 'draft-text', text: '카라가 처져요' }]);
 const sent: AppAction = { type: 'send', requestId: 'r1', conversationId: 'c1', selectionLabels: ['앞목둘레'] };
 const symptoms = run([sent, { type: 'analyzed', requestId: 'r1', analysis }], composed);
 const solutions = run([
@@ -36,17 +37,33 @@ const solutions = run([
   { type: 'proposed', requestId: 'r2', summary: '요약', cards, evidence: [] },
 ], symptoms);
 
+describe('selecting several areas', () => {
+  const hem = [{ pieceId: 'front', edgeId: 'hem' }];
+  const both = run([{ type: 'select', selection: { areas: [{ area, edges }, { area, edges: [...hem, ...edges] }] } }], composed);
+
+  test('one area is removed without the others', () => {
+    expect(reduce(both, { type: 'selection-removed', index: 0 }).selection.areas).toEqual([{ area, edges: [...hem, ...edges] }]);
+  });
+
+  test('the question carries the lines of every area once, and a failure brings the areas back', () => {
+    const pending = reduce(both, sent);
+    expect(pending.step).toMatchObject({ question: { edges: [...edges, ...hem] } });
+    const failed = reduce(pending, { type: 'ai-failed', requestId: 'r1', error: { code: 'connection-failed', message: '' } });
+    expect(failed.selection).toEqual(both.selection);
+  });
+});
+
 describe('asking', () => {
   test('sending clears the input and selection immediately and keeps them empty on success', () => {
     const pending = run([sent], composed);
     expect(pending.step).toMatchObject({ name: 'analyzing', question: { text: '카라가 처져요', selectionLabels: ['앞목둘레'] } });
     expect(pending.draft).toEqual({ text: '', attachments: [] });
-    expect(pending.selection.edges).toEqual([]);
+    expect(pending.selection.areas).toEqual([]);
 
     expect(symptoms.step).toMatchObject({ name: 'symptoms', question: { text: '카라가 처져요', selectionLabels: ['앞목둘레'] } });
     expect(symptoms.draft.text).toBe('');
     expect(symptoms.title).toBe('카라 처짐');
-    expect(symptoms.selection.edges).toEqual([]);
+    expect(symptoms.selection.areas).toEqual([]);
     expect(symptoms.step).toMatchObject({ question: { edges } });
   });
 
@@ -55,7 +72,7 @@ describe('asking', () => {
     const failed = run([sent, { type: 'ai-failed', requestId: 'r1', error }], composed);
     expect(failed.step.name).toBe('compose');
     expect(failed.draft.text).toBe('카라가 처져요');
-    expect(failed.selection.edges).toEqual(edges);
+    expect(selectedEdges(failed.selection)).toEqual(edges);
     expect(failed.error).toEqual(error);
   });
 
@@ -267,7 +284,7 @@ describe('undo/redo and multi-turn invariants', () => {
     // Pending step blocks new-conversation and restored
     const pending = run([sent], composed);
     expect(reduce(pending, { type: 'new-conversation' })).toBe(pending);
-    expect(reduce(pending, { type: 'restored', conversationId: 'c2', title: 't', step: { name: 'compose' }, turns: [] })).toBe(pending);
+    expect(reduce(pending, { type: 'restored', conversationId: 'c2', title: 't', step: { name: 'compose' }, turns: [], log: [] })).toBe(pending);
     // Proposed arriving during analyzing (previous !== symptoms) is ignored
     expect(reduce(pending, { type: 'proposed', requestId: 'r1', summary: 's', cards, evidence: [] })).toBe(pending);
 
@@ -287,9 +304,9 @@ describe('undo/redo and multi-turn invariants', () => {
     });
 
     const newEdges = [{ pieceId: 'back', edgeId: 'shoulder' }];
-    const withNewSelection = reduce(pending, { type: 'select', selection: { area: null, edges: newEdges } });
+    const withNewSelection = reduce(pending, { type: 'select', selection: { areas: [{ area: null, edges: newEdges }] } });
     const failedSel = reduce(withNewSelection, { type: 'ai-failed', requestId: 'r1', error: { code: 'rate-limited', message: '한도' } });
-    expect(failedSel.selection.edges).toEqual(newEdges);
+    expect(selectedEdges(failedSel.selection)).toEqual(newEdges);
 
     // Apply ignores a card whose preview.before no longer matches the current document session
     const reidentified = reduce(solutions, { type: 'reidentified', session: session('replaced') });
@@ -319,11 +336,10 @@ describe('the earlier conversation', () => {
     expect(reduce(undone, { type: 'redo' }).log).toEqual(second.log);
   });
 
-  test('a restored conversation lists its earlier turns, and a new one is empty', () => {
-    const turns = ['처음', '마지막'].map((question) => ({ question, heading: `${question} 제목`, intro: '요약' }));
-    if (symptoms.step.name !== 'symptoms') throw new Error('unexpected step');
-    const restored = reduce(second, { type: 'restored', conversationId: 'c2', title: '제목', step: symptoms.step, turns });
-    expect(restored.log).toMatchObject([{ name: 'symptoms', question: { text: '처음' }, analysis: { heading: '처음 제목', symptoms: [] } }]);
+  test('a restored conversation shows its saved answers, and a new one is empty', () => {
+    const saved = { name: 'saved', question: { text: '처음', attachments: [], selectionLabels: [] }, analysis, solutions: null, applied: null } as const;
+    const restored = reduce(second, { type: 'restored', conversationId: 'c2', title: '제목', step: { name: 'compose' }, turns: [], log: [saved] });
+    expect(restored.log).toEqual([saved]);
     expect(reduce(restored, { type: 'new-conversation' }).log).toEqual([]);
   });
 });
@@ -345,7 +361,7 @@ describe('answering a question of the AI', () => {
     const failed = reduce(sentAnswer, { type: 'ai-failed', requestId: 'r4', error: { code: 'connection-failed', message: '' } });
     expect(failed.step.name).toBe('symptoms');
     expect(failed.draft.text).toBe('깊이를 줄입니다');
-    expect(failed.selection.edges).toEqual(edges);
+    expect(selectedEdges(failed.selection)).toEqual(edges);
   });
 });
 
@@ -364,13 +380,13 @@ describe('version history', () => {
 
   test('clicking an older version keeps every version, conversation and draft, and clears stale solutions', () => {
     const before = chosen(second(), '아직 적용하지 않은 수정', 9);
-    const selected = reduce({ ...before, selection: { area, edges } }, { type: 'go-version', id: 'v1' });
+    const selected = reduce({ ...before, selection: { areas: [{ area, edges }] } }, { type: 'go-version', id: 'v1' });
     expect(selected.document?.session.source).toBe('첫 수정');
     expect(selected.versionHistory?.entries.map(v => v.record.id)).toEqual(['v1', 'v2']);
     expect(selected.versionHistory?.currentId).toBe('v1');
     expect(selected.step.name).toBe('compose');
     expect(selected.log.at(-1)?.name).toBe('solutions');
-    expect(selected.selection).toEqual({ area: null, edges: [] });
+    expect(selected.selection).toEqual({ areas: [] });
     expect(selected.title).toBe(before.title);
     expect(selected.turns[0]?.appliedAdjustment).toEqual({ kind: 'raise-front-neck', mm: 5 });
     expect(selected.turns[1]).not.toHaveProperty('appliedAdjustment');

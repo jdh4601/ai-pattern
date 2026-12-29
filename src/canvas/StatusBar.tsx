@@ -3,8 +3,7 @@ import type { StatusBarProps, Tool } from '../shared/ui';
 import styles from './StatusBar.module.css';
 
 const TOOL_HINTS: Readonly<Record<Tool, string>> = {
-  ask: '묻기: 문제가 있는 부분을 드래그하세요',
-  select: '선택: 확인할 선을 드래그해서 선택하세요',
+  select: '선택: 물어볼 부분을 드래그하세요. Shift를 누르면 더 선택합니다',
   length: '길이: 길이를 잴 선을 클릭하세요',
   tape: '줄자: 거리를 잴 두 점을 클릭하세요',
 };

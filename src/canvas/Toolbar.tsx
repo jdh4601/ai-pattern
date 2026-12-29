@@ -1,5 +1,5 @@
-import { useId, useState } from 'react';
-import toolAskIcon from '../shared/icons/tool-ask.svg';
+import { useId, useState, type KeyboardEvent } from 'react';
+import historyIcon from '../shared/icons/history.svg';
 import toolCurveIcon from '../shared/icons/tool-curve.svg';
 import toolCutIcon from '../shared/icons/tool-cut.svg';
 import toolLengthIcon from '../shared/icons/tool-length.svg';
@@ -29,13 +29,6 @@ const LEFT_TOOLS: readonly ToolItem[] = [
   { kind: 'unsupported', id: 'seam', label: '시접', icon: toolSeamIcon },
   { kind: 'supported', id: 'tape', label: '줄자', icon: toolTapeIcon },
 ];
-
-const ASK_TOOL: ToolItem = {
-  kind: 'supported',
-  id: 'ask',
-  label: '묻기',
-  icon: toolAskIcon,
-};
 
 interface ToolButtonProps {
   readonly item: ToolItem;
@@ -94,7 +87,14 @@ function ToolButton({
   );
 }
 
-export function Toolbar({ styleName, size, tool, onToolChange }: ToolbarProps) {
+/** Space presses the button also when the pointer is over the drawing, where it would start a pan. */
+function stopCanvasSpace(event: KeyboardEvent) {
+  if (event.code === 'Space') event.stopPropagation();
+}
+
+export function Toolbar({
+  styleName, size, tool, onToolChange, isVersionHistoryOpen, versionHistoryButtonRef, onToggleVersionHistory,
+}: ToolbarProps) {
   const noticeId = useId();
   const [hoveredUnsupported, setHoveredUnsupported] = useState<string | null>(null);
   const [clickedUnsupported, setClickedUnsupported] = useState<string | null>(null);
@@ -112,32 +112,43 @@ export function Toolbar({ styleName, size, tool, onToolChange }: ToolbarProps) {
         <p className={styles.styleName}>{styleName}</p>
         <p className={styles.size}>{size ? `사이즈 ${size}` : '열린 파일 없음'}</p>
       </div>
-      <div className={styles.tools} role="toolbar" aria-label="도면 도구">
-        {LEFT_TOOLS.map((item) => (
-          <ToolButton
-            key={item.id}
-            item={item}
-            activeTool={tool}
-            noticeId={noticeId}
-            showNotice={activeUnsupported === item.id}
-            onSelect={handleSelect}
-            onHoverUnsupported={(id) => {
-              setHoveredUnsupported(id);
-              if (id === null) setClickedUnsupported(null);
-            }}
-            onClickUnsupported={(id) => setClickedUnsupported(id)}
-          />
-        ))}
-        <div className={styles.gap} aria-hidden="true" />
-        <ToolButton
-          item={ASK_TOOL}
-          activeTool={tool}
-          noticeId={noticeId}
-          showNotice={false}
-          onSelect={handleSelect}
-          onHoverUnsupported={() => {}}
-          onClickUnsupported={() => {}}
-        />
+      <div className={styles.actions}>
+        <div className={styles.tools} role="toolbar" aria-label="도면 도구">
+          {LEFT_TOOLS.map((item) => (
+            <ToolButton
+              key={item.id}
+              item={item}
+              activeTool={tool}
+              noticeId={noticeId}
+              showNotice={activeUnsupported === item.id}
+              onSelect={handleSelect}
+              onHoverUnsupported={(id) => {
+                setHoveredUnsupported(id);
+                if (id === null) setClickedUnsupported(null);
+              }}
+              onClickUnsupported={(id) => setClickedUnsupported(id)}
+            />
+          ))}
+        </div>
+        <span data-part="toolbar-divider" className={styles.divider} aria-hidden="true" />
+        <button
+          ref={versionHistoryButtonRef}
+          type="button"
+          className={[styles.panelToggle, isVersionHistoryOpen ? styles.panelOpen : ''].filter(Boolean).join(' ')}
+          aria-expanded={isVersionHistoryOpen}
+          title={isVersionHistoryOpen ? '수정 이력 닫기' : '수정 이력 열기'}
+          onKeyDown={stopCanvasSpace}
+          onKeyUp={stopCanvasSpace}
+          onClick={onToggleVersionHistory}
+        >
+          <span className={styles.iconSlot} aria-hidden="true">
+            <img src={historyIcon} alt="" className={styles.icon} />
+          </span>
+          <span className={styles.label}>수정 이력</span>
+          {isVersionHistoryOpen && (
+            <span data-part="open-indicator" className={styles.openIndicator} aria-hidden="true" />
+          )}
+        </button>
       </div>
       {activeUnsupported && (
         <div id={noticeId} role="status" className={styles.notice}>

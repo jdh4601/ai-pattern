@@ -21,7 +21,7 @@ describe('measure tool helpers', () => {
   it('identifies measurement tools and Korean snap labels', () => {
     expect(isMeasureTool('length')).toBe(true);
     expect(isMeasureTool('tape')).toBe(true);
-    expect(isMeasureTool('ask')).toBe(false);
+    expect(isMeasureTool('select')).toBe(false);
     expect(isMeasureTool('select')).toBe(false);
     expect(SNAP_LABELS.endpoint).toBe('끝점');
     expect(SNAP_LABELS.free).toBe('임의점');

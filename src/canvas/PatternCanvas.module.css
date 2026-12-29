@@ -7,6 +7,7 @@
   background: var(--canvas);
   overflow: hidden;
   position: relative;
+  user-select: none;
 }
 
 .corner {
@@ -62,6 +63,7 @@
   width: 100%;
   height: 100%;
   touch-action: none;
+  user-select: none;
 }
 
 .panning {

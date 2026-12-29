@@ -1,12 +1,13 @@
+import { selectedEdges } from '../shared/selection';
 import type { PanelView, PastBlock } from '../shared/ui';
 import { describeSelection } from './selection';
-import type { AppState, SettledStep } from './state';
+import type { AppState, LoggedStep, SavedStep, SettledStep } from './state';
 
 export function toPanelView({ document, step, selection, failedSymptomId }: AppState): PanelView {
   switch (step.name) {
     case 'compose': {
       const { selected, related } = document
-        ? describeSelection(document.session, selection.edges) : { selected: [], related: [] };
+        ? describeSelection(document.session, selectedEdges(selection)) : { selected: [], related: [] };
       return { step: 'compose', selected, related };
     }
     case 'analyzing':
@@ -24,13 +25,18 @@ export function toPanelView({ document, step, selection, failedSymptomId }: AppS
   }
 }
 
-const askedBlocks = ({ question, analysis }: Extract<SettledStep, { name: 'symptoms' | 'solutions' }>): readonly PastBlock[] =>
+const askedBlocks = ({ question, analysis }: Extract<SettledStep, { name: 'symptoms' | 'solutions' }> | SavedStep): readonly PastBlock[] =>
   [{ kind: 'question', question }, { kind: 'diagnosis', analysis }];
 
-function answeredBlocks(step: SettledStep): readonly PastBlock[] {
+function answeredBlocks(step: LoggedStep): readonly PastBlock[] {
   switch (step.name) {
     case 'compose': return [];
     case 'symptoms': return askedBlocks(step);
+    case 'saved': return [
+      ...askedBlocks(step),
+      ...(step.applied ? [{ kind: 'applied' as const, card: step.applied }]
+        : step.solutions ? [{ kind: 'solutions' as const, ...step.solutions }] : []),
+    ];
     case 'solutions': return [...askedBlocks(step), { kind: 'solutions', summary: step.summary, cards: step.cards }];
     case 'applied': {
       const card = step.from.cards[step.from.index];

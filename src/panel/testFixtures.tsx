@@ -14,7 +14,7 @@ export function panelProps(overrides: Partial<PanelProps> = {}): PanelProps {
     title: '새 대화',
     view: { step: 'compose', selected: [], related: [] },
     past: [],
-    draft: { text: '', attachments: [], hasSelection: false },
+    draft: { text: '', attachments: [], selectionCount: 0 },
     focusRequest: 0,
     error: null,
     history: [],
