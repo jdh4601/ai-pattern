@@ -2,9 +2,10 @@ import { useId, type ReactNode } from 'react';
 
 import type { AttachmentEvidence, AttachmentInfo } from '../shared/ai';
 import type { SolutionPreview } from '../shared/pattern';
-import type { SolutionCard } from '../shared/ui';
+import type { ReadCard, SolutionCard } from '../shared/ui';
 import { EvidenceDetails } from './EvidenceDetails';
 import { InlineMarkdown, Markdown } from './Markdown';
+import { measureColumns } from './measureColumns';
 import { MeasureTable } from './MeasureTable';
 import styles from './Solution.module.css';
 
@@ -42,6 +43,57 @@ export function WarningList({ warnings }: { warnings: readonly string[] }) {
   );
 }
 
+function SolutionBody({ card }: { card: ReadCard }) {
+  const hasMeasures = measureColumns(card.preview).length > 0;
+  return (
+    <>
+      <h3 className={styles.title}><InlineMarkdown text={card.title} /></h3>
+      <div className={styles.description}>
+        {card.description.map((line, i) => <p key={`${i}-${line}`}><InlineMarkdown text={line} /></p>)}
+        {card.reason && <p className={styles.reason}><InlineMarkdown text={card.reason} /></p>}
+      </div>
+      {hasMeasures && (
+        <>
+          <h4 className={`${styles.sectionTitle} ${styles.values}`}>계산한 값 (cm)</h4>
+          <MeasureTable preview={card.preview} showsBefore />
+        </>
+      )}
+      <WarningList warnings={card.preview.warnings} />
+    </>
+  );
+}
+
+function SolutionLabel({ guide }: { guide: string }) {
+  return (
+    <div className={styles.label}>
+      <strong>해결안</strong>
+      <span><InlineMarkdown text={guide} /></span>
+    </div>
+  );
+}
+
+/** Solutions from earlier in the conversation. Shown in full for reading, with nothing to press. */
+export function PastSolutions({ summary, cards }: { summary: string; cards: readonly ReadCard[] }) {
+  return (
+    <div className={styles.pastSolutions}>
+      {summary.trim() !== '' && <div className={styles.summary}><Markdown text={summary} /></div>}
+      {cards.length > 0 && (
+        <ul className={styles.pastCards} aria-label="이전 해결안">
+          {cards.map((card, i) => (
+            <li key={`${i}-${card.title}`} className={styles.pastCard}>
+              <div className={styles.head}>
+                <SolutionLabel guide={card.guide} />
+                {cards.length > 1 && <span className={styles.pastCount}>{i + 1} / {cards.length}</span>}
+              </div>
+              <SolutionBody card={card} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function SolutionView({ summary, cards, index, evidence, attachments, renderDrawing, onIndexChange }: SolutionViewProps) {
   const card = cards[index];
   if (!card) {
@@ -58,21 +110,11 @@ export function SolutionView({ summary, cards, index, evidence, attachments, ren
     <div>
       {summary.trim() !== '' && <div className={styles.summary}><Markdown text={summary} /></div>}
       <div className={styles.head}>
-        <div className={styles.label}>
-          <strong>해결안</strong>
-          <span><InlineMarkdown text={card.guide} /></span>
-        </div>
+        <SolutionLabel guide={card.guide} />
         <Pager index={index} count={cards.length} onIndexChange={onIndexChange} />
       </div>
       <div className={styles.drawing}>{renderDrawing(card.preview)}</div>
-      <h3 className={styles.title}><InlineMarkdown text={card.title} /></h3>
-      <div className={styles.description}>
-        {card.description.map((line, i) => <p key={`${i}-${line}`}><InlineMarkdown text={line} /></p>)}
-        {card.reason && <p className={styles.reason}><InlineMarkdown text={card.reason} /></p>}
-      </div>
-      <h4 className={`${styles.sectionTitle} ${styles.values}`}>계산한 값 (cm)</h4>
-      <MeasureTable preview={card.preview} showsBefore />
-      <WarningList warnings={card.preview.warnings} />
+      <SolutionBody card={card} />
       <div className={styles.evidenceWrap}>
         <EvidenceDetails evidence={evidence} attachments={attachments} />
       </div>

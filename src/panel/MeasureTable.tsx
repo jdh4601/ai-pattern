@@ -15,9 +15,11 @@ function Value({ row, showsBefore }: { row: ComparedRow; showsBefore: boolean })
 
 /** `showsBefore` is false once the solution has been applied. */
 export function MeasureTable({ preview, showsBefore }: { preview: MeasuredChange; showsBefore: boolean }) {
+  const columns = measureColumns(preview);
+  if (columns.length === 0) return null;
   return (
     <div className={showsBefore ? `${styles.table} ${styles.compared}` : styles.table}>
-      {measureColumns(preview).map((rows, column) => (
+      {columns.map((rows, column) => (
         <dl key={column}>
           {rows.map((row) => (
             <div key={row.label} className={styles.row}>

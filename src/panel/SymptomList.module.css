@@ -19,7 +19,10 @@
 .action:focus-visible, .option:focus-visible { outline: 2px solid var(--label); outline-offset: 2px; }
 .hint { margin: 6px 0 0; color: var(--secondary); font-size: 12px; }
 
-.offered { margin: 0; padding-left: 18px; }
+.offered { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; user-select: text; }
+.pastItem { display: flex; flex-direction: column; gap: 3px; }
+.pastItem .question { margin: 0; }
+.pastOptions { margin: 2px 0 0; padding-left: 18px; color: var(--secondary); font-size: 13px; line-height: 1.5; }
 
 .evidence { font-size: 13px; }
 .evidence summary { color: var(--secondary); font-weight: 600; cursor: pointer; }

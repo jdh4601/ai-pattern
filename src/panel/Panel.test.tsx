@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import type { PastBlock, ReadCard } from '../shared/ui';
 import { renderPanel } from './testFixtures';
 
 // jsdom has no PointerEvent, so fireEvent would drop button and clientX.
@@ -220,20 +221,30 @@ test('history closes on an outside click and displays multiple saved conversatio
 });
 
 describe('the earlier conversation', () => {
+  const emptyCard: ReadCard = {
+    title: '첫 수정안',
+    guide: '안내',
+    description: ['설명'],
+    appliedSummary: '',
+    reason: null,
+    preview: { measurementsBefore: null, measurementsAfter: null, pieceLengths: [], warnings: [] },
+  };
   const symptoms = [
     { id: 'a', title: '기장 줄이기', summary: '요약', checkPoint: '확인', canModify: true },
     { id: 'b', title: '주머니 점검', summary: '요약', checkPoint: '확인', canModify: false },
   ];
-  const past = [
-    { kind: 'question' as const, question: { text: '처음 질문', attachments: [], selectionLabels: [] } },
-    { kind: 'diagnosis' as const, analysis: { conversationTitle: '', heading: '처음 진단', intro: '처음 요약', symptoms, evidence: [] } },
-    { kind: 'solutions' as const, summary: '제안 요약', cards: [{ title: '첫 수정안', guide: '안내' }] as never },
+  const past: readonly PastBlock[] = [
+    { kind: 'question', question: { text: '처음 질문', attachments: [], selectionLabels: [] } },
+    { kind: 'diagnosis', analysis: { conversationTitle: '', heading: '처음 진단', intro: '처음 요약', symptoms, evidence: [] } },
+    { kind: 'solutions', summary: '제안 요약', cards: [emptyCard] },
   ];
 
   test('stays readable above the current answer but offers nothing to press', () => {
     renderPanel({ past, view: { step: 'analyzing', question: { text: '새 질문', attachments: [], selectionLabels: [] } } });
     const earlier = screen.getByRole('region', { name: '이전 대화' });
-    for (const text of ['처음 질문', '처음 진단', '기장 줄이기', '주머니 점검', '첫 수정안']) expect(within(earlier).getByText(text)).toBeVisible();
+    for (const text of ['처음 질문', '처음 진단', '기장 줄이기', '주머니 점검', '첫 수정안']) {
+      expect(within(earlier).getByText(text)).toBeVisible();
+    }
     expect(within(earlier).queryAllByRole('button')).toEqual([]);
     expect(earlier.compareDocumentPosition(screen.getByText('새 질문'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });

@@ -58,8 +58,3 @@
 .thread { display: flex; flex-direction: column; gap: 16px; padding-bottom: 8px; }
 .solving { gap: 12px; padding-bottom: 0; }
 .past { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; }
-.pastSolutions { font-size: 13px; }
-.pastSolutions p { margin: 0; }
-.pastSolutions ul { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
-.pastSolutions li { display: flex; flex-direction: column; }
-.pastSolutions strong { font-weight: 600; }
