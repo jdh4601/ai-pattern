@@ -44,18 +44,20 @@ const turnCompletedEvent = z.object({ type: z.literal('turn.completed') });
 const turnFailedEvent = z.object({ type: z.literal('turn.failed'), error: z.object({ message: z.string() }) });
 const topLevelErrorEvent = z.object({ type: z.literal('error'), message: z.string() });
 
+/** A final answer replaces other messages, and notes about the progress are ignored. */
+export const withAgentMessage = (outcome: CliOutcome, text: string, phase: string | undefined): CliOutcome => {
+  if (phase === 'commentary') return outcome;
+  const isFinal = phase === 'final_answer';
+  if (!isFinal && outcome.hasFinalAnswer) return outcome;
+  return { ...outcome, text, hasFinalAnswer: outcome.hasFinalAnswer || isFinal };
+};
+
 export const readLine = (outcome: CliOutcome, line: string): CliOutcome => {
   const message = parseLine(line);
   if (!message || typeof message !== 'object') return outcome;
 
   const agent = agentMessageEvent.safeParse(message);
-  if (agent.success) {
-    const { phase, text } = agent.data.item;
-    if (phase === 'commentary') return outcome;
-    const isFinal = phase === 'final_answer';
-    if (!isFinal && outcome.hasFinalAnswer) return outcome;
-    return { ...outcome, text, hasFinalAnswer: outcome.hasFinalAnswer || isFinal };
-  }
+  if (agent.success) return withAgentMessage(outcome, agent.data.item.text, agent.data.item.phase);
   if (turnCompletedEvent.safeParse(message).success) return { ...outcome, completed: true };
 
   const failed = turnFailedEvent.safeParse(message);

@@ -18,6 +18,7 @@ export const sendWithFallback = (primary: SendRequest, fallback: SendRequest): S
     if (first.ok) return first;
     if (signal?.aborted) return err(aiError('cancelled'));
     if (!FALLBACK_ON.has(first.error.code)) return first;
+    request.onText?.('');
     const second = await fallback(request, signal);
     // Without the second CLI, the first problem is the one the user can solve.
     if (second.ok || second.error.code === 'missing-key') return second.ok ? second : first;

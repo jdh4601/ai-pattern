@@ -8,7 +8,8 @@ import type { AiError } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
 import type { CliOptions } from './cli';
-import { preparePayload } from './cli-payload';
+import { normalizeSchema, preparePayload } from './cli-payload';
+import type { PreparedPayload } from './cli-payload';
 import { DEFAULT_LIMITS, runProcess, withSearchPath, withTempDir } from './cli-process';
 import { errorForEnd, explainFailure, REQUEST_ERRORS } from './cli-result';
 import type { CliErrors } from './cli-result';
@@ -72,10 +73,10 @@ const toSettings = (imageDirectory: string | null, home: string): object => ({
   },
 });
 
-const toArguments = (model: string, schemaPath: string, settingsPath: string, imageDirectory: string | null): string[] => [
+const toArguments = (model: string, schemaPath: string | null, settingsPath: string, imageDirectory: string | null): string[] => [
   '-p', '', '--input-format', 'stream-json', '--output-format', 'stream-json',
   '--model', model,
-  '--json-schema', schemaPath,
+  ...(schemaPath === null ? [] : ['--json-schema', schemaPath]),
   '--settings', settingsPath,
   '--disable-slash-commands', '--no-server', '--sandbox',
   ...(imageDirectory === null ? [] : ['--add-dir', imageDirectory]),
@@ -90,17 +91,41 @@ const resultEvent = z.object({
     error: z.unknown().optional(),
   }),
 });
+const deltaEvent = z.object({
+  event: z.literal('step_update'),
+  step_update: z.object({ step_index: z.number(), step_type: z.literal('agent_response'), text_delta: z.string() }),
+});
 type AgyResult = z.infer<typeof resultEvent>['result'];
 
-/** null for progress events and for notices that are not JSON. */
-const readResult = (line: string): AgyResult | null => {
+const parseLine = (line: string): unknown => {
   try {
-    const parsed = resultEvent.safeParse(JSON.parse(line));
-    return parsed.success ? parsed.data.result : null;
+    return JSON.parse(line);
   } catch {
-    return null;
+    return null; // A notice that is not part of the output format.
   }
 };
+
+/** null for progress events. */
+const readResult = (event: unknown): AgyResult | null => resultEvent.safeParse(event).data?.result ?? null;
+
+/** Each step of the agent writes its own text. */
+const createTextReader = (onText: (text: string) => void): ((event: unknown) => void) => {
+  let step = -1;
+  let text = '';
+  return (event) => {
+    const update = deltaEvent.safeParse(event).data?.step_update;
+    if (!update) return;
+    text = update.step_index === step ? text + update.text_delta : update.text_delta;
+    step = update.step_index;
+    onText(text);
+  };
+};
+
+/** Without an enforced format the JSON may stand inside a code block or a sentence. */
+const jsonIn = (text: string): string => text.slice(Math.max(0, text.indexOf('{')), text.lastIndexOf('}') + 1) || text;
+
+const formatInstruction = (schema: Record<string, unknown>): string =>
+  `\n[응답 형식]\n아래 JSON Schema에 맞는 JSON 객체 하나만 출력한다. 필드는 스키마에 나온 순서대로 쓰고, 코드 블록이나 다른 설명은 붙이지 않는다.\n${JSON.stringify(normalizeSchema(schema))}\n`;
 
 const toReply = ({ status, structured_output: structured, response, error }: AgyResult, stderr: string): Result<string, AiError> => {
   if (status !== 'SUCCESS') {
@@ -112,27 +137,28 @@ const toReply = ({ status, structured_output: structured, response, error }: Agy
   return text === '' ? err(AGY_ERRORS.noStructure) : ok(text);
 };
 
-const ask = async (
-  executable: string, options: AgyCliOptions, request: ModelRequest, tempDir: string, signal: AbortSignal | undefined,
-): Promise<Result<string, AiError>> => {
-  const { workingDirectory, env, readPdf = extractPdf, model = AGY_FALLBACK_MODEL, ...limits } = options;
-  const payload = await preparePayload(request, tempDir, readPdf, signal, true);
-  if (!payload.ok) return payload;
-  const imageDirectory = payload.value.images.length > 0 ? payload.value.imageDirectory : null;
-  const settingsPath = path.join(tempDir, 'settings.json');
-  await writeFile(settingsPath, JSON.stringify(toSettings(imageDirectory, env.HOME || homedir())));
+interface AgyRun { executable: string; options: AgyCliOptions; payload: PreparedPayload; settingsPath: string; signal: AbortSignal | undefined }
 
+/** The CLI holds back the text until the end when it enforces a format, so `schemaPath` is null while streaming. */
+const runAgy = async (
+  { executable, options, payload, settingsPath, signal }: AgyRun, prompt: string, schemaPath: string | null, onText?: (text: string) => void,
+): Promise<Result<string, AiError>> => {
+  const { workingDirectory, env, readPdf: _readPdf, model = AGY_FALLBACK_MODEL, ...limits } = options;
+  const imageDirectory = payload.images.length > 0 ? payload.imageDirectory : null;
+  const readText = onText && createTextReader(onText);
   let result: AgyResult | null = null as AgyResult | null;
   const { end, stderr } = await runProcess({
     executable,
-    args: toArguments(model, payload.value.schemaPath, settingsPath, imageDirectory),
+    args: toArguments(model, schemaPath, settingsPath, imageDirectory),
     cwd: workingDirectory,
     env: withSearchPath(executable, Object.fromEntries(Object.entries(env).filter(([name]) => !OTHER_ACCOUNT.test(name)))),
-    input: `${JSON.stringify({ event: 'user', message: { role: 'user', content: payload.value.prompt } })}\n`,
+    input: `${JSON.stringify({ event: 'user', message: { role: 'user', content: prompt } })}\n`,
     limits: { ...DEFAULT_LIMITS, ...limits },
     signal,
     onLine: (line) => {
-      result = readResult(line) ?? result;
+      const event = parseLine(line);
+      readText?.(event);
+      result = readResult(event) ?? result;
       return result !== null;
     },
   });
@@ -140,6 +166,27 @@ const ask = async (
   if (failure) return err(failure);
   if (result !== null) return toReply(result, stderr);
   return err(explainFailure(null, stderr, AGY_ERRORS) ?? (end === 'timed-out' ? AGY_ERRORS.timedOut : AGY_ERRORS.exited));
+};
+
+const ask = async (
+  executable: string, options: AgyCliOptions, request: ModelRequest, tempDir: string, signal: AbortSignal | undefined,
+): Promise<Result<string, AiError>> => {
+  const { env, readPdf = extractPdf } = options;
+  const payload = await preparePayload(request, tempDir, readPdf, signal, true);
+  if (!payload.ok) return payload;
+  const { prompt, schemaPath, images, imageDirectory } = payload.value;
+  const settingsPath = path.join(tempDir, 'settings.json');
+  await writeFile(settingsPath, JSON.stringify(toSettings(images.length > 0 ? imageDirectory : null, env.HOME || homedir())));
+
+  const run: AgyRun = { executable, options, payload: payload.value, settingsPath, signal };
+  if (request.onText) {
+    const streamed = await runAgy(run, `${prompt}${formatInstruction(request.format.schema)}`, null, request.onText);
+    if (!streamed.ok && streamed.error !== AGY_ERRORS.noStructure) return streamed;
+    const text = streamed.ok ? jsonIn(streamed.value) : '';
+    if (streamed.ok && (request.accepts?.(text) ?? true)) return ok(text);
+    request.onText('');
+  }
+  return runAgy(run, prompt, schemaPath);
 };
 
 /** Uses the Antigravity CLI (Gemini 4 Neon) that is installed and logged in on this Mac. */

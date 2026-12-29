@@ -1,6 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 
-import type { AiError, AttachmentEvidence, DiagnosedSymptom, PatternAdvisor, PatternContext, SymptomAnalysis } from '../shared/ai';
+import type { AiError, AttachmentEvidence, DiagnosedSymptom, OnDraft, PatternAdvisor, PatternContext, SymptomAnalysis } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
 import { sendWithAgyCli } from './agy-cli';
@@ -12,12 +12,14 @@ import { checkAdvice, checkAnalysis } from './check-numbers';
 import { sendWithCli } from './cli';
 import type { CliOptions } from './cli';
 import { ADVICE_FORMAT, ANALYSIS_FORMAT, parseAdvice, parseAnalysis } from './contract';
+import { readDraft } from './draft';
 import { aiError } from './errors';
-import { checkEvidence, readKnownNumbers } from './evidence';
+import { checkEvidence, hideUnsupportedNumbers, readKnownNumbers } from './evidence';
 import type { KnownNumbers } from './evidence';
 import { sendWithFallback } from './fallback';
 import {
   ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersForSolution, knownNumbersSource, namesOf, possibleChanges } from './prompt';
+import { finishedSentences } from './reason';
 import type { SendRequest } from './request';
 
 export type AdvisorClient = ApiClient;
@@ -37,6 +39,8 @@ interface Task<T> {
   knownNumbers: string;
   /** Texts whose numbers are not lengths. */
   names: string;
+  /** The field of the reply that is shown while it is written. */
+  draftField: string;
   parse(text: string, attachmentIds: readonly string[]): Result<T, string>;
   check(reply: T, known: KnownNumbers): T;
 }
@@ -52,8 +56,24 @@ const knownNumbersFor = (
   return readKnownNumbers([knownNumbers, ...texts.values(), ...notes].join('\n'), names);
 };
 
+/** Passes on each new sentence once its numbers are checked, so that a wrong measurement never appears. */
+const createDraftReader = (task: Task<unknown>, texts: ReadonlyMap<string, string>, onDraft: OnDraft): ((reply: string) => void) => {
+  let finished = '';
+  let shown = '';
+  return (reply) => {
+    const draft = readDraft(reply, task.draftField);
+    const next = draft ? (draft.isFinished ? draft.text : finishedSentences(draft.text)) : '';
+    if (next === finished) return;
+    finished = next;
+    const text = draft ? hideUnsupportedNumbers(next, knownNumbersFor(task, texts, draft.evidence)) : '';
+    if (text === shown) return;
+    shown = text;
+    onDraft(text);
+  };
+};
+
 const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
-  send: SendRequest, readAttachment: ReadAttachment, task: Task<T>, signal: AbortSignal | undefined,
+  send: SendRequest, readAttachment: ReadAttachment, task: Task<T>, signal: AbortSignal | undefined, onDraft: OnDraft | undefined,
 ): Promise<Result<T, AiError>> => {
   if (signal?.aborted) return err(aiError('cancelled'));
   const attachments = await readAttachments(task.attachmentIds, readAttachment);
@@ -67,6 +87,8 @@ const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
     format,
     content: [...attachments.value.blocks, { type: 'text', text: task.prompt }],
     onExtractedText: (id, text) => { texts.set(id, text); },
+    onText: onDraft && createDraftReader(task, texts, onDraft),
+    accepts: (text) => task.parse(text, task.attachmentIds).ok,
   }, signal);
   if (signal?.aborted) return err(aiError('cancelled'));
   if (!reply.ok) return reply;
@@ -92,26 +114,28 @@ const withoutDeadEnds = (analysis: SymptomAnalysis): SymptomAnalysis => {
 };
 
 const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): PatternAdvisor => ({
-  analyze: (context, signal) => run(send, readAttachment, {
+  analyze: (context, signal, onDraft) => run(send, readAttachment, {
     system: ANALYSIS_SYSTEM,
     prompt: describeQuestion(context),
     format: ANALYSIS_FORMAT,
     attachmentIds: context.attachmentIds,
     knownNumbers: knownNumbersSource(context),
     names: namesOf(context),
+    draftField: 'intro',
     parse: parseAnalysis,
     check: (reply, known) => withoutDeadEnds(withoutChanges(checkAnalysis(reply, known), context)),
-  }, signal),
-  propose: (request, signal) => run(send, readAttachment, {
+  }, signal, onDraft),
+  propose: (request, signal, onDraft) => run(send, readAttachment, {
     system: SOLUTION_SYSTEM,
     prompt: describeSolutionRequest(request),
     format: ADVICE_FORMAT,
     attachmentIds: request.attachmentIds,
     knownNumbers: knownNumbersForSolution(request),
     names: namesOf(request),
+    draftField: 'summary',
     parse: parseAdvice,
     check: checkAdvice,
-  }, signal),
+  }, signal, onDraft),
 });
 
 /** Claude API with claude-opus-5-6. */
