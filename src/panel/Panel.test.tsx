@@ -259,3 +259,85 @@ describe('the earlier conversation', () => {
     tops.mockRestore();
   });
 });
+
+describe('composer position in a new conversation', () => {
+  const panel = () => screen.getByRole('complementary', { name: '도우미' });
+  const question = { text: '카라가 처져요', attachments: [], selectionLabels: [] };
+  const pastQuestion = [{ kind: 'question' as const, question }];
+
+  test('centers the composer before the first question and moves it to the bottom otherwise', () => {
+    const { update } = renderPanel();
+    expect(panel()).toHaveAttribute('data-composer-position', 'center');
+
+    update({ past: pastQuestion, view: { step: 'compose', selected: [], related: [] } });
+    expect(panel()).toHaveAttribute('data-composer-position', 'bottom');
+
+    update({ past: [], view: { step: 'analyzing', question } });
+    expect(panel()).toHaveAttribute('data-composer-position', 'bottom');
+
+    update({
+      past: [],
+      view: { step: 'solutions', question, summary: '요약', cards: [], index: 0, evidence: [] },
+    });
+    expect(panel()).toHaveAttribute('data-composer-position', 'bottom');
+
+    update({ past: [], view: { step: 'compose', selected: [], related: [] } });
+    expect(panel()).toHaveAttribute('data-composer-position', 'center');
+  });
+
+  test('keeps the same textarea element and focus when switching between center and bottom', () => {
+    const { update } = renderPanel({ draft: { text: '입력 중', attachments: [], selectionCount: 0 } });
+    const textarea = screen.getByRole('textbox', { name: '질문' });
+    textarea.focus();
+    expect(textarea).toHaveFocus();
+
+    update({ view: { step: 'analyzing', question }, draft: { text: '입력 중', attachments: [], selectionCount: 0 } });
+    expect(panel()).toHaveAttribute('data-composer-position', 'bottom');
+    expect(screen.getByRole('textbox', { name: '질문' })).toBe(textarea);
+    expect(textarea).toHaveFocus();
+    expect(textarea).toHaveValue('입력 중');
+
+    update({ past: [], view: { step: 'compose', selected: [], related: [] }, draft: { text: '입력 중', attachments: [], selectionCount: 0 } });
+    expect(panel()).toHaveAttribute('data-composer-position', 'center');
+    expect(screen.getByRole('textbox', { name: '질문' })).toBe(textarea);
+    expect(textarea).toHaveFocus();
+  });
+
+  test('keeps MeasureList in the scrollable region above the centered composer', () => {
+    renderPanel({
+      view: {
+        step: 'compose',
+        selected: [{ label: '앞목너비 (반쪽)', mm: 81.2 }],
+        related: [{ label: '카라 달림선', mm: 430 }],
+      },
+    });
+    expect(panel()).toHaveAttribute('data-composer-position', 'center');
+    const scroller = screen.getByTestId('conversation');
+    const selectedRegion = screen.getByRole('region', { name: '선택한 부분' });
+    const textarea = screen.getByRole('textbox', { name: '질문' });
+    expect(scroller).toContainElement(selectedRegion);
+    expect(scroller.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('attach menu, error notice, and file drop still work while centered', async () => {
+    const { props } = renderPanel({
+      draft: { text: '카라가 처져요', attachments: [], selectionCount: 0 },
+      error: { code: 'connection-failed', message: '연결을 확인하세요.' },
+    });
+    expect(panel()).toHaveAttribute('data-composer-position', 'center');
+
+    const alert = screen.getByRole('alert');
+    const textarea = screen.getByRole('textbox', { name: '질문' });
+    expect(alert.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: '다시 보내기' }));
+    expect(props.onSend).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole('button', { name: '첨부' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /파일 업로드/ }));
+    expect(props.onAttach).toHaveBeenCalledWith('files');
+
+    const file = new File(['x'], '도식화.png');
+    fireEvent.drop(panel(), { dataTransfer: { types: ['Files'], files: [file] } });
+    expect(props.onDropFiles).toHaveBeenCalledWith([file]);
+  });
+});

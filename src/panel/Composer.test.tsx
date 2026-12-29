@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
-import { createEvent, fireEvent, screen } from '@testing-library/react';
+import { act, createEvent, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { isAwaitingInput } from '../shared/awaiting-input';
@@ -62,8 +62,28 @@ test('the selection chip appears only with a selection and can be removed', asyn
   const { props, update } = renderPanel();
   expect(screen.queryByText('선택 영역')).not.toBeInTheDocument();
   update({ draft: { ...withText, selectionCount: 1 } });
+  expect(screen.getByText('선택 영역')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: '선택 영역 삭제' }));
-  expect(props.onRemoveSelection).toHaveBeenCalledTimes(1);
+  expect(props.onRemoveSelection).toHaveBeenCalledWith(0);
+});
+
+test('multiple selection chips are numbered and each removes its own index', async () => {
+  const { props, update } = renderPanel({ draft: { ...withText, selectionCount: 3 } });
+  expect(screen.queryByText('선택 영역')).not.toBeInTheDocument();
+  expect(screen.getByText('선택 영역 1')).toBeInTheDocument();
+  expect(screen.getByText('선택 영역 2')).toBeInTheDocument();
+  expect(screen.getByText('선택 영역 3')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: '선택 영역 2 삭제' }));
+  expect(props.onRemoveSelection).toHaveBeenLastCalledWith(1);
+  await userEvent.click(screen.getByRole('button', { name: '선택 영역 1 삭제' }));
+  expect(props.onRemoveSelection).toHaveBeenLastCalledWith(0);
+  await userEvent.click(screen.getByRole('button', { name: '선택 영역 3 삭제' }));
+  expect(props.onRemoveSelection).toHaveBeenLastCalledWith(2);
+
+  update({ draft: { ...withText, selectionCount: 1 } });
+  expect(screen.getByText('선택 영역')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '선택 영역 삭제' })).toBeInTheDocument();
 });
 
 test.each([
@@ -237,5 +257,87 @@ describe('after a part of the drawing was dragged', () => {
     update({ draft, focusRequest: 1 });
     expect(input()).toHaveFocus();
     expect(isAwaitingInput(input())).toBe(false);
+  });
+});
+
+describe('selection chip inset and wrapping layout', () => {
+  type RectBox = { top: number; bottom: number; left: number; right: number; width: number; height: number };
+  const rect = (left: number, top: number, width: number, height: number): DOMRect =>
+    ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+
+  let containerRect: RectBox = rect(0, 0, 300, 20);
+  let lastChipRect: RectBox = rect(0, 0, 74, 20);
+  let resizeCallbacks: ResizeObserverCallback[] = [];
+  const originalResizeObserver = globalThis.ResizeObserver;
+  let rectSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    containerRect = rect(0, 0, 300, 20);
+    lastChipRect = rect(0, 0, 74, 20);
+    resizeCallbacks = [];
+    globalThis.ResizeObserver = class {
+      constructor(cb: ResizeObserverCallback) { resizeCallbacks.push(cb); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as typeof ResizeObserver;
+    rectSpy = jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function measure(this: Element) {
+      if (this.hasAttribute('data-selection-chips')) return containerRect as DOMRect;
+      if (this.hasAttribute('data-selection-chip') && this.nextElementSibling === null) return lastChipRect as DOMRect;
+      return rect(0, 0, 0, 0);
+    });
+  });
+
+  afterEach(() => {
+    rectSpy.mockRestore();
+    globalThis.ResizeObserver = originalResizeObserver;
+  });
+
+  test('indents the first line right after the last chip and clears inset when selections are removed', () => {
+    const { update } = renderPanel({ draft: { ...withText, selectionCount: 1 } });
+    expect(input().style.paddingTop).toBe('0px');
+    expect(input().style.textIndent).toBe('80px');
+
+    update({ draft: { ...withText, selectionCount: 0 } });
+    expect(input().style.paddingTop).toBe('');
+    expect(input().style.textIndent).toBe('');
+  });
+
+  test('offsets padding-top to the last chip row when chips wrap onto multiple lines', () => {
+    containerRect = rect(10, 10, 300, 44);
+    lastChipRect = rect(10, 34, 84, 20);
+    renderPanel({ draft: { ...withText, selectionCount: 4 } });
+    expect(input().style.paddingTop).toBe('24px');
+    expect(input().style.textIndent).toBe('90px');
+  });
+
+  test('starts text on the next line when little room remains after the last chip', () => {
+    containerRect = rect(0, 0, 280, 20);
+    lastChipRect = rect(160, 0, 84, 20); // right = 244, remaining after 6px gap = 30px < 64px
+    renderPanel({ draft: { ...withText, selectionCount: 3 } });
+    expect(input().style.paddingTop).toBe('24px');
+    expect(input().style.textIndent).toBe('0px');
+  });
+
+  test('recalculates inset when the panel width changes', () => {
+    renderPanel({ draft: { ...withText, selectionCount: 2 } });
+    expect(input().style.paddingTop).toBe('0px');
+    expect(input().style.textIndent).toBe('80px');
+
+    containerRect = rect(0, 0, 120, 20);
+    lastChipRect = rect(0, 0, 84, 20); // remaining = 30px -> next line
+    act(() => {
+      for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+    });
+    expect(input().style.paddingTop).toBe('24px');
+    expect(input().style.textIndent).toBe('0px');
+  });
+
+  test('computes the same inset relative to the chips container even when scrolled', () => {
+    containerRect = rect(0, -60, 300, 44);
+    lastChipRect = rect(0, -36, 84, 20);
+    renderPanel({ draft: { ...withText, selectionCount: 4 } });
+    expect(input().style.paddingTop).toBe('24px');
+    expect(input().style.textIndent).toBe('90px');
   });
 });
