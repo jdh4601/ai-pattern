@@ -14,15 +14,17 @@ export interface ApiClient { messages: Pick<Anthropic['messages'], 'stream'> }
 export const createApiClient = (apiKey: string): Anthropic =>
   new Anthropic({ apiKey, authToken: null, baseURL: 'https://api.anthropic.com' });
 
-export const sendWithApi = (client: ApiClient): SendRequest => async ({ system, content, format }, signal) => {
+export const sendWithApi = (client: ApiClient): SendRequest => async ({ system, content, format, onText }, signal) => {
   try {
-    const message = await client.messages.stream({
+    const stream = client.messages.stream({
       model: MODEL,
       max_tokens: MAX_TOKENS,
       system,
       messages: [{ role: 'user', content }],
       output_config: { effort: 'high', format },
-    }, { signal }).finalMessage();
+    }, { signal });
+    if (onText) stream.on('text', (_delta, snapshot) => onText(snapshot));
+    const message = await stream.finalMessage();
     const error = errorForStopReason(message.stop_reason);
     if (error) return err(error);
     return ok(message.content.findLast((block) => block.type === 'text')?.text ?? '');

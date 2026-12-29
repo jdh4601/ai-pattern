@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 
 import type { MenuCommand } from '../src/shared/desktop';
-import { EDIT_TEXT, MENU_COMMAND } from './channels';
+import { AI_DRAFT, EDIT_TEXT, MENU_COMMAND } from './channels';
 import { createDesktopApi } from './desktop-api';
 import { ARGUMENTS } from './ipc-schemas';
 
@@ -18,8 +18,8 @@ const setUp = (isTyping = false) => {
   return { api, ipc, press, events };
 };
 
-it('offers exactly the functions that the main process handles, and onMenuCommand', () => {
-  expect(Object.keys(setUp().api).sort()).toEqual([...Object.keys(ARGUMENTS), 'onMenuCommand'].sort());
+it('offers exactly the functions that the main process handles, and the events', () => {
+  expect(Object.keys(setUp().api).sort()).toEqual([...Object.keys(ARGUMENTS), 'onMenuCommand', 'onAiDraft'].sort());
 });
 
 it('passes arguments to the main process and returns its reply', async () => {
@@ -60,4 +60,14 @@ it('undoes typing instead of the pattern while the user is typing', () => {
   for (const command of ['undo', 'redo', 'open'] as const) press(command);
   expect(ipc.send.mock.calls).toEqual([[EDIT_TEXT, 'undo'], [EDIT_TEXT, 'redo']]);
   expect(listener.mock.calls).toEqual([['open']]);
+});
+
+it('passes on the text of an answer that is being written until the window stops listening', () => {
+  const { api, events } = setUp();
+  const listener = jest.fn();
+  const stop = api.onAiDraft(listener);
+  events.emit(AI_DRAFT, { sender: 'secret' }, { requestId: 'r', text: '글' });
+  stop();
+  events.emit(AI_DRAFT, { sender: 'secret' }, { requestId: 'r', text: '글자' });
+  expect(listener.mock.calls).toEqual([[{ requestId: 'r', text: '글' }]]);
 });

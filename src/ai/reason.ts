@@ -45,6 +45,25 @@ export const keepSentences = (text: string, shouldKeep: (sentence: string) => bo
     return kept === '' ? [] : [`${marker}${withoutHalfBold(kept)}`];
   }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
+const isTableRow = (line: string | undefined): boolean => line?.trimStart().startsWith('|') ?? false;
+
+/** A row counts only when it is complete, and the last sentence of a line may still go on. */
+const finishedPart = (line: string): string => {
+  if (isTableRow(line)) return '';
+  const [, marker = '', rest = ''] = LINE_MARK.exec(line) ?? [];
+  const sentences = rest.split(SENTENCE_END).slice(0, -1);
+  return sentences.length === 0 ? '' : `${marker}${sentences.join(' ')}`;
+};
+
+/** The part of an unfinished text that will not change any more. */
+export const finishedSentences = (text: string): string => {
+  const lineStart = text.lastIndexOf('\n') + 1;
+  const kept = `${text.slice(0, lineStart)}${finishedPart(text.slice(lineStart))}`.trimEnd();
+  const lines = kept.split('\n');
+  // The first row alone is not a table yet and would be shown as text with bars.
+  return isTableRow(lines.at(-1)) && !isTableRow(lines.at(-2)) ? lines.slice(0, -1).join('\n').trimEnd() : kept;
+};
+
 const GENERAL_TITLE = '패턴 상담';
 /** Words that only make sense in front of the quantity that follows them. */
 const LEADS_QUANTITY = new RegExp(`^(?:약|${NUMERAL})$`, 'u');

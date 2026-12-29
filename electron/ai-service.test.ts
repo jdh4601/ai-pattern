@@ -51,8 +51,25 @@ describe('createAiService', () => {
     const service = serviceWith({ analyze, propose });
     expect(await service.analyze('r1', context)).toEqual(ok(analysisReply));
     expect(await service.propose('r2', solutionRequest)).toEqual(ok({ summary: '', proposals: [], evidence: [] }));
-    expect(analyze).toHaveBeenCalledWith(context, expect.any(AbortSignal));
-    expect(propose).toHaveBeenCalledWith(solutionRequest, expect.any(AbortSignal));
+    expect(analyze).toHaveBeenCalledWith(context, expect.any(AbortSignal), expect.any(Function));
+    expect(propose).toHaveBeenCalledWith(solutionRequest, expect.any(AbortSignal), expect.any(Function));
+  });
+
+  it('passes on the text of an answer with its request, but not after a cancellation', async () => {
+    const onDraft = jest.fn();
+    let write: (text: string) => void = () => undefined;
+    const analyze: PatternAdvisor['analyze'] = (_context, signal, draft) => new Promise((resolve) => {
+      write = draft!;
+      signal!.addEventListener('abort', () => resolve(err({ code: 'cancelled', message: '' })));
+    });
+    const service = createAiService({ choose: async () => ok({ analyze } as PatternAdvisor), checkAttachments: () => ok(undefined), onDraft });
+    const pending = service.analyze('r1', context);
+    await settled();
+    write('첫 문장.');
+    service.cancel('r1');
+    write('첫 문장. 둘째 문장.');
+    await pending;
+    expect(onDraft.mock.calls).toEqual([['r1', '첫 문장.']]);
   });
 
   it('cancels only the given request', async () => {
@@ -114,8 +131,8 @@ describe('createAiService', () => {
 
     expect(checkAttachments).toHaveBeenNthCalledWith(1, ['a', 'b']);
     expect(checkAttachments).toHaveBeenNthCalledWith(2, ['x', 'y']);
-    expect(analyze).toHaveBeenCalledWith(expect.objectContaining({ attachmentIds: ['a', 'b'] }), expect.any(AbortSignal));
-    expect(propose).toHaveBeenCalledWith(expect.objectContaining({ attachmentIds: ['x', 'y'] }), expect.any(AbortSignal));
+    expect(analyze).toHaveBeenCalledWith(expect.objectContaining({ attachmentIds: ['a', 'b'] }), expect.any(AbortSignal), expect.any(Function));
+    expect(propose).toHaveBeenCalledWith(expect.objectContaining({ attachmentIds: ['x', 'y'] }), expect.any(AbortSignal), expect.any(Function));
   });
 
   it('propagates choose failure, handles propose errors/cancellation, and cleans up after throws', async () => {

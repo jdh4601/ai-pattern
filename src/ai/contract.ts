@@ -41,7 +41,9 @@ const symptomItem = z.object({
   }).nullable().default(null).describe('요청을 두 가지 이상으로 해석할 수 있어 답에 따라 수정 방법이 달라질 때만 적는다. 분명하면 null이다.'),
 });
 
+/** The evidence comes first, because the numbers in its notes decide which sentences may be shown while the rest is written. */
 const analysisSchema = z.object({
+  evidence,
   conversationTitle: text.describe('대화 목록에 표시할 짧은 제목'),
   heading: text.describe('진단 화면 상단에 표시할 질문 맞춤형 제목 (예: 암홀·소매 불편 원인 진단, 카라 남음 주름 원인 분석)'),
   intro: text.describe('질문에 대한 답변 본문. 질문에 맞는 길이와 구성으로 자유롭게 쓴다.'),
@@ -49,7 +51,6 @@ const analysisSchema = z.object({
     .array(symptomItem)
     .refine((items) => hasUnique(items.map(({ id }) => id)), '진단 항목 id는 서로 달라야 합니다')
     .describe('사용자가 눌러 진행할 항목. 도면을 고칠 수 있거나 되물어야 할 때만 적는다. 답만 필요한 질문이면 빈 배열이다.'),
-  evidence,
 });
 
 const proposalItem = z.object({
@@ -92,11 +93,11 @@ const proposalItem = z.object({
 });
 
 const adviceSchema = z.object({
+  evidence,
   summary: text.describe('제안 전략 요약. 안전하게 적용할 수정안이 없으면(proposals가 빈 배열) 왜 자동 수정이 불가능한지와 대안을 설명한다.'),
   proposals: z
     .array(proposalItem)
     .describe('현재 패턴과 질문 조건에 실제로 적합하고 정합성에 맞는 해결안 0~3개를 추천 순서대로 적는다. 같은 종류는 조정량을 비교할 때만 되풀이한다. 모순·불가능 요청이면 빈 배열을 반환한다.'),
-  evidence,
 });
 
 /** Without the SDK's `parse`, which would throw on cut-off JSON before `stop_reason` can be read. */

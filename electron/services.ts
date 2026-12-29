@@ -10,7 +10,7 @@ import type { ReadAttachment } from '../src/ai/attachments';
 import { findAgy, findCodex, searchDirectories } from '../src/ai/cli-path';
 import type { PatternAdvisor } from '../src/shared/ai';
 import { chooseAdvisor, createAiService } from './ai-service';
-import type { AiService } from './ai-service';
+import type { AiService, AiServiceOptions } from './ai-service';
 import { createApiKeyStore } from './api-key';
 import type { Encryption } from './api-key';
 import { createAttachmentStore } from './attachment-store';
@@ -50,7 +50,7 @@ const createCli = (readAttachment: ReadAttachment, userData: string) => async ()
 
 export interface Services { handlers: DesktopHandlers; ai: AiService }
 
-export const createServices = (dialogs: Dialogs): Services => {
+export const createServices = (dialogs: Dialogs, onDraft?: AiServiceOptions['onDraft']): Services => {
   const userData = app.getPath('userData');
   const files = createDxfFiles(dialogs);
   const attachments = createAttachmentStore({ dialogs, createThumbnail });
@@ -64,6 +64,7 @@ export const createServices = (dialogs: Dialogs): Services => {
       createCli: createCli(attachments.read, userData),
     }),
     checkAttachments: attachments.checkTotal,
+    onDraft,
   });
   return {
     ai,

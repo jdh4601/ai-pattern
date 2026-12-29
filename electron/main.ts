@@ -2,10 +2,10 @@ import path from 'node:path';
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron';
 
-import type { MenuCommand } from '../src/shared/desktop';
+import type { AiDraft, MenuCommand } from '../src/shared/desktop';
 import { createAppPage } from './app-page';
 import type { AppPage } from './app-page';
-import { EDIT_TEXT, MENU_COMMAND } from './channels';
+import { AI_DRAFT, EDIT_TEXT, MENU_COMMAND } from './channels';
 import { registerIpc } from './ipc';
 import { createMenuTemplate } from './menu';
 import { createServices } from './services';
@@ -57,7 +57,9 @@ function sendCommand(page: AppPage, command: MenuCommand): void {
 }
 
 function connect(page: AppPage): void {
-  const { handlers, ai } = createServices(dialogs);
+  const { handlers, ai } = createServices(dialogs, (requestId, text) => {
+    mainWindow?.webContents.send(AI_DRAFT, { requestId, text } satisfies AiDraft);
+  });
   registerIpc(ipcMain, handlers, (event) => isAppFrame(event, mainWindow?.webContents, page));
   ipcMain.on(EDIT_TEXT, (event, command: unknown) => {
     if (!isAppFrame(event, mainWindow?.webContents, page)) return;

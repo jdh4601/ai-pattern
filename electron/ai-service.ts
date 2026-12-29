@@ -1,4 +1,4 @@
-import type { AiError, PatternAdvisor, PatternContext, SolutionAdvice, SolutionRequest, SymptomAnalysis } from '../src/shared/ai';
+import type { AiError, OnDraft, PatternAdvisor, PatternContext, SolutionAdvice, SolutionRequest, SymptomAnalysis } from '../src/shared/ai';
 import { err, ok } from '../src/shared/result';
 import type { Result } from '../src/shared/result';
 import { aiError } from '../src/ai/errors';
@@ -21,6 +21,8 @@ export const chooseAdvisor = ({ readStoredKey, createApi, createCli }: AdvisorSo
 export interface AiServiceOptions {
   choose: ChooseAdvisor;
   checkAttachments(ids: readonly string[]): Result<void, { message: string }>;
+  /** Receives the text of an answer while it is written. */
+  onDraft?(requestId: string, text: string): void;
 }
 export interface AiService {
   analyze(requestId: string, context: PatternContext): Promise<Result<SymptomAnalysis, AiError>>;
@@ -29,12 +31,12 @@ export interface AiService {
   cancelAll(): void;
 }
 
-export const createAiService = ({ choose, checkAttachments }: AiServiceOptions): AiService => {
+export const createAiService = ({ choose, checkAttachments, onDraft }: AiServiceOptions): AiService => {
   const running = new Map<string, AbortController>();
 
   const run = async <T>(
     requestId: string, attachmentIds: readonly string[],
-    ask: (advisor: PatternAdvisor, signal: AbortSignal, uniqueAttachmentIds: readonly string[]) => Promise<Result<T, AiError>>,
+    ask: (advisor: PatternAdvisor, signal: AbortSignal, uniqueAttachmentIds: readonly string[], draft: OnDraft) => Promise<Result<T, AiError>>,
   ): Promise<Result<T, AiError>> => {
     const uniqueIds = [...new Set(attachmentIds)];
     const total = checkAttachments(uniqueIds);
@@ -42,10 +44,11 @@ export const createAiService = ({ choose, checkAttachments }: AiServiceOptions):
     const controller = new AbortController();
     running.get(requestId)?.abort();
     running.set(requestId, controller);
+    const draft: OnDraft = (text) => { if (!controller.signal.aborted) onDraft?.(requestId, text); };
     try {
       const advisor = await choose();
       if (controller.signal.aborted) return err(aiError('cancelled'));
-      return advisor.ok ? await ask(advisor.value, controller.signal, uniqueIds) : advisor;
+      return advisor.ok ? await ask(advisor.value, controller.signal, uniqueIds, draft) : advisor;
     } finally {
       if (running.get(requestId) === controller) running.delete(requestId);
     }
@@ -53,11 +56,11 @@ export const createAiService = ({ choose, checkAttachments }: AiServiceOptions):
 
   return {
     analyze: (requestId, context) =>
-      run(requestId, context.attachmentIds, (advisor, signal, attachmentIds) =>
-        advisor.analyze({ ...context, attachmentIds }, signal)),
+      run(requestId, context.attachmentIds, (advisor, signal, attachmentIds, draft) =>
+        advisor.analyze({ ...context, attachmentIds }, signal, draft)),
     propose: (requestId, request) =>
-      run(requestId, request.attachmentIds, (advisor, signal, attachmentIds) =>
-        advisor.propose({ ...request, attachmentIds }, signal)),
+      run(requestId, request.attachmentIds, (advisor, signal, attachmentIds, draft) =>
+        advisor.propose({ ...request, attachmentIds }, signal, draft)),
     cancel: (requestId) => running.get(requestId)?.abort(),
     cancelAll: () => running.forEach((controller) => controller.abort()),
   };

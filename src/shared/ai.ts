@@ -93,8 +93,11 @@ export type AiErrorCode =
   | 'refused' | 'invalid-response' | 'attachment-unreadable' | 'cancelled';
 export interface AiError { code: AiErrorCode; message: string }
 
+/** Receives the checked text of the answer so far. An empty text means that the answer starts over. */
+export type OnDraft = (text: string) => void;
+
 /** Implemented in src/ai and called only from the Electron main process. */
 export interface PatternAdvisor {
-  analyze(context: PatternContext, signal?: AbortSignal): Promise<Result<SymptomAnalysis, AiError>>;
-  propose(request: SolutionRequest, signal?: AbortSignal): Promise<Result<SolutionAdvice, AiError>>;
+  analyze(context: PatternContext, signal?: AbortSignal, onDraft?: OnDraft): Promise<Result<SymptomAnalysis, AiError>>;
+  propose(request: SolutionRequest, signal?: AbortSignal, onDraft?: OnDraft): Promise<Result<SolutionAdvice, AiError>>;
 }

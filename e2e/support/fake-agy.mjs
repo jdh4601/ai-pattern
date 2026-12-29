@@ -13,6 +13,6 @@ const read = (option) => readFileSync(argv[argv.indexOf(option) + 1], 'utf8');
 if (process.env.FAKE_AGY_LOG) {
   appendFileSync(process.env.FAKE_AGY_LOG, `${JSON.stringify({ text: message.content, settings: JSON.parse(read('--settings')) })}\n`);
 }
-const structured = replyTo(message.content, read('--json-schema'));
+const structured = replyTo(message.content, argv.includes('--json-schema') ? read('--json-schema') : message.content.split('[응답 형식]')[1]);
 console.log(JSON.stringify({ event: 'init' }));
-console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: '', structured_output: structured } }));
+console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: JSON.stringify(structured) } }));

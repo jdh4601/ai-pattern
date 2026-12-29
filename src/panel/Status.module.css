@@ -1,5 +1,7 @@
 .pending { display: flex; align-items: center; gap: 10px; }
 .pending p { flex: 1; margin: 0; color: var(--secondary); }
+/* Stays in reach at the bottom while the answer above it grows. */
+.writing { position: sticky; bottom: 0; padding: 8px 0; background: var(--sidebar); }
 .spinner { flex: none; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--label); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }

@@ -25,10 +25,12 @@ export interface ProcessRequest {
   cwd: string;
   env: NodeJS.ProcessEnv;
   input: string;
+  /** Keeps the input open for `write`. Such a process does not end by itself, so it is stopped once the answer is complete. */
+  staysOpen?: boolean;
   limits: ProcessLimits;
   signal: AbortSignal | undefined;
   /** Returns true once the answer is complete, after which the process only gets a short time to end. */
-  onLine(line: string): boolean;
+  onLine(line: string, write: (text: string) => void): boolean;
 }
 export type ProcessEnd = 'closed' | 'timed-out' | 'cancelled' | 'not-found' | 'not-started';
 export interface ProcessReport { end: ProcessEnd; stderr: string }
@@ -78,7 +80,7 @@ const failureOf = (error: unknown): ProcessEnd =>
   (error as NodeJS.ErrnoException | null)?.code === 'ENOENT' ? 'not-found' : 'not-started';
 
 const follow = (
-  child: ChildProcessWithoutNullStreams, { input, limits, signal, onLine }: ProcessRequest,
+  child: ChildProcessWithoutNullStreams, { input, staysOpen = false, limits, signal, onLine }: ProcessRequest,
 ): Promise<ProcessReport> => new Promise((resolve) => {
   let stderr = '';
   let isComplete = false;
@@ -105,8 +107,9 @@ const follow = (
 
   child.stdout.on('data', () => { if (!isComplete) wait(limits.idleTimeoutMs); });
   readLines(child.stdout, (line) => {
-    if (!onLine(line) || isComplete) return;
+    if (isSettled || !onLine(line, (text) => { child.stdin.write(text); }) || isComplete) return;
     isComplete = true;
+    if (staysOpen) { settle('closed'); return; }
     wait(limits.killGraceMs);
   });
   child.stderr.setEncoding('utf8');
@@ -114,7 +117,8 @@ const follow = (
   child.on('error', (error) => settle(failureOf(error)));
   child.on('close', () => settle('closed'));
   child.stdin.on('error', () => undefined); // The process may end without reading its input; `close` reports that.
-  child.stdin.end(input);
+  if (staysOpen) child.stdin.write(input);
+  else child.stdin.end(input);
 });
 
 /** Never throws for a process that cannot be started. */

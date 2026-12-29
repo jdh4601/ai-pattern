@@ -1,11 +1,11 @@
 import type { IpcRenderer } from 'electron';
 
-import type { DesktopApi, MenuCommand } from '../src/shared/desktop';
-import { EDIT_TEXT, MENU_COMMAND } from './channels';
+import type { AiDraft, DesktopApi, MenuCommand } from '../src/shared/desktop';
+import { AI_DRAFT, EDIT_TEXT, MENU_COMMAND } from './channels';
 
 type Ipc = Pick<IpcRenderer, 'invoke' | 'send'> & {
-  on(channel: string, listener: (event: unknown, command: MenuCommand) => void): unknown;
-  removeListener(channel: string, listener: (event: unknown, command: MenuCommand) => void): unknown;
+  on<T>(channel: string, listener: (event: unknown, value: T) => void): unknown;
+  removeListener<T>(channel: string, listener: (event: unknown, value: T) => void): unknown;
 };
 
 /** The page is not trusted to name paths. An object with its own `map` could, so only a real array of dropped files is taken. */
@@ -35,6 +35,11 @@ export const createDesktopApi = (ipc: Ipc, isTyping: () => boolean, pathOf: (fil
   saveConversation: (record) => ipc.invoke('saveConversation', record),
   loadVersionHistory: (documentId, scope) => ipc.invoke('loadVersionHistory', documentId, scope),
   appendVersion: (documentId, scope, record) => ipc.invoke('appendVersion', documentId, scope, record),
+  onAiDraft: (listener) => {
+    const onDraft = (_event: unknown, draft: AiDraft): void => listener(draft);
+    ipc.on(AI_DRAFT, onDraft);
+    return () => { ipc.removeListener(AI_DRAFT, onDraft); };
+  },
   onMenuCommand: (listener) => {
     const onCommand = (_event: unknown, command: MenuCommand): void => {
       if ((command === 'undo' || command === 'redo') && isTyping()) ipc.send(EDIT_TEXT, command);

@@ -421,3 +421,19 @@ describe('version history', () => {
     expect(reduce(pending, { type: 'go-version', id: 'original' })).toBe(pending);
   });
 });
+
+describe('an answer that is being written', () => {
+  const pending = reduce(composed, sent);
+  const drafted = reduce(pending, { type: 'drafted', requestId: 'r1', text: '첫 문장.' });
+
+  test('is shown only for the current request', () => {
+    expect(drafted.step).toMatchObject({ name: 'analyzing', draft: '첫 문장.' });
+    expect(reduce(pending, { type: 'drafted', requestId: 'old', text: '늦은 글' })).toBe(pending);
+    expect(reduce(symptoms, { type: 'drafted', requestId: 'r1', text: '늦은 글' })).toBe(symptoms);
+  });
+
+  test('is gone after a cancellation', () => {
+    const cancelled = reduce(drafted, { type: 'ai-failed', requestId: 'r1', error: { code: 'cancelled', message: '' } });
+    expect(JSON.stringify(cancelled)).not.toContain('첫 문장.');
+  });
+});

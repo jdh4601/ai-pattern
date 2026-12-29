@@ -9,7 +9,7 @@ import { conversationId, conversationRecord } from './conversations';
 import { makeVersionRecordSchema, versionScope } from './version-history';
 
 /** The preload script turns dropped files into paths, which the page itself never sees. */
-export type DesktopHandlers = Omit<DesktopApi, 'onMenuCommand' | 'attachDropped'> & {
+export type DesktopHandlers = Omit<DesktopApi, 'onMenuCommand' | 'onAiDraft' | 'attachDropped'> & {
   attachDropped(paths: readonly string[]): ReturnType<DesktopApi['attachDropped']>;
 };
 
