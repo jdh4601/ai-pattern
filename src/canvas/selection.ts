@@ -1,5 +1,6 @@
 import type { EdgeRef, Point, Rect } from '../shared/pattern';
-import type { Tool } from '../shared/ui';
+import { NO_SELECTION, selectedEdges } from '../shared/selection';
+import type { PatternSelection, Tool } from '../shared/ui';
 import { normalizeRect } from './geometry';
 import { screenToSheet, type Viewport } from './viewport';
 
@@ -30,4 +31,19 @@ export function edgeKey(ref: EdgeRef): string {
 
 export function selectedEdgeSet(edges: readonly EdgeRef[]): ReadonlySet<string> {
   return new Set(edges.map(edgeKey));
+}
+
+export function resolveDragSelection(
+  current: PatternSelection,
+  area: Rect,
+  edges: readonly EdgeRef[],
+  additive: boolean,
+): PatternSelection | null {
+  if (!additive) {
+    return edges.length > 0 ? { areas: [{ area, edges }] } : NO_SELECTION;
+  }
+  if (edges.length === 0) return null;
+  const existing = selectedEdgeSet(selectedEdges(current));
+  if (!edges.some((edge) => !existing.has(edgeKey(edge)))) return null;
+  return { areas: [...current.areas, { area, edges }] };
 }

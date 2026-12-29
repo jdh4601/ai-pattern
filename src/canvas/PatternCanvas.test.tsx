@@ -283,6 +283,135 @@ describe('PatternCanvas (Task 2: drag selection, outside release, and Esc guards
     fireEvent.mouseUp(window, { clientX: 501, clientY: 501 });
     expect(onSelect).toHaveBeenCalledWith({ areas: [] });
   });
+
+  it('appends a new area on Shift+drag based on mousedown shiftKey, and replaces without Shift', () => {
+    const existingArea = {
+      area: { x: 0, y: 0, width: 40, height: 40 },
+      edges: [{ pieceId: 'front', edgeId: 'e-front-neck' }],
+    };
+    const nextEdges = [{ pieceId: 'front', edgeId: 'e-front-shoulder' }];
+    const selectEdges = jest.fn(
+      (_session: PatternCanvasProps['session'], _area: Rect) => nextEdges,
+    );
+    const onSelect = jest.fn();
+
+    const { rerender } = render(
+      <PatternCanvas
+        {...makeProps({
+          selection: { areas: [existingArea] },
+          engine: { selectEdges, snap: jest.fn((_s, p) => p) },
+          onSelect,
+        })}
+      />,
+    );
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+
+    // Shift pressed on mousedown, released before mouseup -> still appends
+    fireEvent.mouseDown(svg, { button: 0, shiftKey: true, clientX: 82.8, clientY: 36 });
+    fireEvent.mouseMove(window, { shiftKey: false, clientX: 82.8 + 108, clientY: 36 + 108 });
+    fireEvent.mouseUp(window, { shiftKey: false, clientX: 82.8 + 108, clientY: 36 + 108 });
+
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    const addedArea = selectEdges.mock.calls[0]?.[1];
+    expect(onSelect).toHaveBeenCalledWith({
+      areas: [existingArea, { area: addedArea, edges: nextEdges }],
+    });
+
+    // Shift NOT pressed on mousedown, pressed on mouseup -> replaces
+    onSelect.mockClear();
+    selectEdges.mockClear();
+    rerender(
+      <PatternCanvas
+        {...makeProps({
+          selection: { areas: [existingArea] },
+          engine: { selectEdges, snap: jest.fn((_s, p) => p) },
+          onSelect,
+        })}
+      />,
+    );
+    fireEvent.mouseDown(svg, { button: 0, shiftKey: false, clientX: 82.8, clientY: 36 });
+    fireEvent.mouseMove(window, { shiftKey: true, clientX: 82.8 + 108, clientY: 36 + 108 });
+    fireEvent.mouseUp(window, { shiftKey: true, clientX: 82.8 + 108, clientY: 36 + 108 });
+
+    const replacedArea = selectEdges.mock.calls[0]?.[1];
+    expect(onSelect).toHaveBeenCalledWith({
+      areas: [{ area: replacedArea, edges: nextEdges }],
+    });
+  });
+
+  it('keeps existing selection without calling onSelect on Shift+click, empty Shift+drag, or already-selected Shift+drag', () => {
+    const neck = { pieceId: 'front', edgeId: 'e-front-neck' };
+    const collar = { pieceId: 'collar', edgeId: 'e-collar-attach' };
+    const existingSelection = {
+      areas: [
+        { area: { x: 0, y: 0, width: 40, height: 40 }, edges: [neck] },
+        { area: { x: 600, y: 50, width: 120, height: 400 }, edges: [collar] },
+      ],
+    };
+    const selectEdges = jest.fn(() => [] as typeof existingSelection.areas[number]['edges']);
+    const onSelect = jest.fn();
+
+    render(
+      <PatternCanvas
+        {...makeProps({
+          selection: existingSelection,
+          engine: { selectEdges, snap: jest.fn((_s, p) => p) },
+          onSelect,
+        })}
+      />,
+    );
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+
+    // 1. Shift + click -> keeps selection, does not call onSelect
+    fireEvent.mouseDown(svg, { button: 0, shiftKey: true, clientX: 200, clientY: 200 });
+    fireEvent.mouseUp(window, { shiftKey: true, clientX: 201, clientY: 201 });
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // 2. Shift + drag with no edges found -> keeps selection, does not call onSelect
+    selectEdges.mockReturnValueOnce([]);
+    fireEvent.mouseDown(svg, { button: 0, shiftKey: true, clientX: 82.8, clientY: 36 });
+    fireEvent.mouseMove(window, { shiftKey: true, clientX: 180, clientY: 140 });
+    fireEvent.mouseUp(window, { shiftKey: true, clientX: 180, clientY: 140 });
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // 3. Shift + drag where all found edges are already selected across existing areas -> does not call onSelect
+    selectEdges.mockReturnValueOnce([neck, collar]);
+    fireEvent.mouseDown(svg, { button: 0, shiftKey: true, clientX: 82.8, clientY: 36 });
+    fireEvent.mouseMove(window, { shiftKey: true, clientX: 220, clientY: 180 });
+    fireEvent.mouseUp(window, { shiftKey: true, clientX: 220, clientY: 180 });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('highlights selected edges across all selected areas and prevents text selection on Shift+drag', () => {
+    const selection = {
+      areas: [
+        { area: { x: 0, y: 0, width: 100, height: 100 }, edges: [{ pieceId: 'front', edgeId: 'e-front-neck' }] },
+        { area: { x: 640, y: 40, width: 90, height: 480 }, edges: [{ pieceId: 'collar', edgeId: 'e-collar-attach' }] },
+      ],
+    };
+    const { container } = render(<PatternCanvas {...makeProps({ selection })} />);
+
+    const selected = [...container.querySelectorAll('[data-part="edge"][data-selected="true"]')];
+    expect(selected.map((el) => el.getAttribute('data-edge-id'))).toEqual([
+      'e-front-neck',
+      'e-collar-attach',
+    ]);
+
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+    const shiftDown = new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      shiftKey: true,
+      clientX: 100,
+      clientY: 100,
+    });
+    act(() => {
+      svg.dispatchEvent(shiftDown);
+    });
+    expect(shiftDown.defaultPrevented).toBe(true);
+    fireEvent.mouseUp(window, { shiftKey: true, clientX: 100, clientY: 100 });
+  });
 });
 
 describe('PatternCanvas (Task 3: length, tape and F1~F4 snap)', () => {
