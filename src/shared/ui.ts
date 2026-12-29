@@ -59,7 +59,8 @@ export interface SolutionCard {
 export interface MeasuredChange extends Pick<SolutionPreview, 'measurementsBefore' | 'measurementsAfter' | 'pieceLengths' | 'width' | 'warnings'> {
   armhole?: Pick<ArmholeComparison, 'girth' | 'sleeveCap'> & { pieces: readonly Pick<ArmholeComparison['pieces'][number], 'name' | 'depth' | 'curve'>[] };
 }
-export interface AppliedCard extends Pick<SolutionCard, 'title' | 'description' | 'appliedSummary'> { preview: MeasuredChange }
+/** A solution that can still be read but not chosen. */
+export interface ReadCard extends Omit<SolutionCard, 'preview'> { preview: MeasuredChange }
 
 export type PanelView =
   | { step: 'compose'; selected: readonly MeasureRow[]; related: readonly MeasureRow[] }
@@ -76,8 +77,8 @@ export type PanelView =
 export type PastBlock =
   | { kind: 'question'; question: SentQuestion }
   | { kind: 'diagnosis'; analysis: SymptomAnalysis }
-  | { kind: 'solutions'; summary: string; cards: readonly Pick<SolutionCard, 'title' | 'guide'>[] }
-  | { kind: 'applied'; card: AppliedCard };
+  | { kind: 'solutions'; summary: string; cards: readonly ReadCard[] }
+  | { kind: 'applied'; card: ReadCard };
 
 export interface Draft { text: string; attachments: readonly AttachmentInfo[]; selectionCount: number }
 

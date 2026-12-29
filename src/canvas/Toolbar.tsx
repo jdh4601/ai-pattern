@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type KeyboardEvent } from 'react';
 import historyIcon from '../shared/icons/history.svg';
 import toolCurveIcon from '../shared/icons/tool-curve.svg';
 import toolCutIcon from '../shared/icons/tool-cut.svg';
@@ -87,6 +87,11 @@ function ToolButton({
   );
 }
 
+/** Space presses the button also when the pointer is over the drawing, where it would start a pan. */
+function stopCanvasSpace(event: KeyboardEvent) {
+  if (event.code === 'Space') event.stopPropagation();
+}
+
 export function Toolbar({
   styleName, size, tool, onToolChange, isVersionHistoryOpen, versionHistoryButtonRef, onToggleVersionHistory,
 }: ToolbarProps) {
@@ -132,6 +137,8 @@ export function Toolbar({
           className={[styles.panelToggle, isVersionHistoryOpen ? styles.panelOpen : ''].filter(Boolean).join(' ')}
           aria-expanded={isVersionHistoryOpen}
           title={isVersionHistoryOpen ? '수정 이력 닫기' : '수정 이력 열기'}
+          onKeyDown={stopCanvasSpace}
+          onKeyUp={stopCanvasSpace}
           onClick={onToggleVersionHistory}
         >
           <span className={styles.iconSlot} aria-hidden="true">

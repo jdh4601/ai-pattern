@@ -69,6 +69,15 @@ describe('Toolbar', () => {
     expect(screen.getByText('첫 버전에서는 지원하지 않습니다')).toBeInTheDocument();
   });
 
+  it('keeps Space on the history button away from the drawing', () => {
+    const onWindowKey = jest.fn();
+    window.addEventListener('keydown', onWindowKey);
+    render(<Toolbar styleName="" size="" tool="select" onToolChange={jest.fn()} {...HISTORY} />);
+    fireEvent.keyDown(screen.getByRole('button', { name: '수정 이력' }), { code: 'Space', key: ' ' });
+    window.removeEventListener('keydown', onWindowKey);
+    expect(onWindowKey).not.toHaveBeenCalled();
+  });
+
   it('shows an empty-file subtitle when size is blank', () => {
     render(<Toolbar styleName="새 도면" size="" tool="select" {...HISTORY} onToolChange={jest.fn()} />);
     expect(screen.getByText('새 도면')).toBeInTheDocument();

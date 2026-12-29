@@ -7,7 +7,7 @@ import type { ConversationRecord, ConversationSummary } from '../src/shared/desk
 import { writeFileAtomic } from './atomic-write';
 import { errorCode, logFailure } from './log';
 
-export const MAX_CONVERSATION_BYTES = 2_000_000;
+export const MAX_CONVERSATION_BYTES = 10_000_000;
 const MAX_CONCURRENT_READS = 16;
 
 export const conversationId = z.uuid();

@@ -74,17 +74,20 @@ test.each([['another file', { ...document, fileName: 'tee.dxf' }], ['no file', n
   const restored = restoreConversation(engine, open, roundTrip({ ...initialState, document, step: solutions }));
   expect(restored.ok && restored.value).toMatchObject({
     step: { name: 'compose' }, readOnlyFileName: 'polo.dxf',
-    log: [{ name: 'saved', solutions: { summary: '요약', cards: [{ title: '목너비 축소' }] }, applied: null }],
+    turns: [],
+    log: [{ name: 'saved', applied: null, solutions: {
+      summary: '요약', cards: [{ title: '목너비 축소', description: ['옆목점을 안쪽으로 옮깁니다.'], reason: '넓음', preview: { warnings: ['노치 확인'] } }],
+    } }],
   });
 });
 
 test('a record of version 2 opens with the summaries it has and the names of its files', () => {
-  const { log: _log, applied: _applied, question: asked, ...rest } = roundTrip({ ...initialState, document, step: solutions }) as Record<string, object>;
+  const { log: _log, applied: _applied, cards: _cards, question: asked, ...rest } = roundTrip({ ...initialState, document, step: solutions }) as Record<string, object>;
   const first = { question: '첫 질문', heading: '첫 진단', intro: '첫 요약' };
   const old = { ...rest, version: 2, question: { ...asked, attachmentNames: ['사진.png'] }, turns: [first, turn] };
   const restored = restoreConversation(engine, document, old);
   expect(restored.ok && restored.value).toMatchObject({
-    log: [{ name: 'saved', question: { text: '첫 질문' }, analysis: { heading: '첫 진단', intro: '첫 요약' } }],
+    log: [{ name: 'saved', question: { text: '첫 질문' }, analysis: { heading: '첫 진단', intro: '**첫 진단**\n\n첫 요약' } }],
     step: { name: 'solutions', question: { attachments: [{ name: '사진.png' }], lostAttachments: ['사진.png'] } },
   });
 });
@@ -217,6 +220,13 @@ test('the same amount of depth and of girth are told apart when a conversation i
   const saved = roundTrip({ ...initialState, document, step: { ...solutions, cards: [card('depth'), card('girth')], index: 1 }, turns: [turn] } as AppState);
   const echo = { preview: (_: PatternSession, change: Adjustment) => ok({ ...preview, adjustment: change }) };
   const restored = restoreConversation(echo, document, saved);
+  expect(restored.ok && restored.value.step).toMatchObject({ name: 'solutions', index: 1 });
+});
+
+test('the same amount on different pieces is told apart when a conversation is reopened', () => {
+  const card = (name: string) => ({ ...solutions.cards[0]!, preview: { ...preview, adjustment: { kind: 'change-length', mm: -30, pieceNames: [name] } } });
+  const saved = roundTrip({ ...initialState, document, step: { ...solutions, cards: [card('앞판'), card('뒤판')], index: 1 } } as AppState);
+  const restored = restoreConversation(calculated, document, saved);
   expect(restored.ok && restored.value.step).toMatchObject({ name: 'solutions', index: 1 });
 });
 

@@ -1,7 +1,7 @@
 import type { AiError, AttachmentEvidence, AttachmentInfo, ConversationTurn, SymptomAnalysis, SymptomId } from '../shared/ai';
 import type { EdgeRef, PatternSession } from '../shared/pattern';
 import { NO_SELECTION, selectedEdges } from '../shared/selection';
-import type { AppliedCard, PatternSelection, SentQuestion, SolutionCard } from '../shared/ui';
+import type { PatternSelection, ReadCard, SentQuestion, SolutionCard } from '../shared/ui';
 import { ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
 import { emptyHistory, entryOf, mergeRecords, redoAfterVisit, sessionOf, turnsAt, withReplay, type ConversationCheckpoint, type ReplayResult, type TrackedTurn, type VersionHistory } from './versions';
 
@@ -31,8 +31,8 @@ export interface SavedStep {
   name: 'saved';
   question: SentQuestion;
   analysis: SymptomAnalysis;
-  solutions: { summary: string; cards: readonly Pick<SolutionCard, 'title' | 'guide'>[] } | null;
-  applied: AppliedCard | null;
+  solutions: { summary: string; cards: readonly ReadCard[] } | null;
+  applied: ReadCard | null;
 }
 export type LoggedStep = SettledStep | SavedStep;
 /** `previous` is restored when the request fails or is cancelled. */
