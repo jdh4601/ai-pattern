@@ -1,13 +1,12 @@
 import type { EdgeRef, Point, Rect } from '../shared/pattern';
-import type { PatternSelection, Tool } from '../shared/ui';
+import type { Tool } from '../shared/ui';
 import { normalizeRect } from './geometry';
 import { screenToSheet, type Viewport } from './viewport';
 
 export const DRAG_THRESHOLD_PX = 3;
-export const EMPTY_SELECTION: PatternSelection = { area: null, edges: [] };
 
 export function isDragSelectionTool(tool: Tool): boolean {
-  return tool === 'ask' || tool === 'select';
+  return tool === 'select';
 }
 
 export function isBoxDrag(startScreen: Point, endScreen: Point): boolean {

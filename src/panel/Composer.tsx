@@ -38,7 +38,7 @@ function hintFor(draft: Draft, isDraggingFiles: boolean): string {
   return hasContext(draft) ? '드래그한 부분이나 파일을 더 넣을 수 있습니다' : '도식화 이미지나 작업지시서를 드래그하여 넣어보세요';
 }
 
-const hasContext = (draft: Draft): boolean => draft.hasSelection || draft.attachments.length > 0;
+const hasContext = (draft: Draft): boolean => draft.selectionCount > 0 || draft.attachments.length > 0;
 
 export function Composer(props: ComposerProps) {
   const { draft, isPending, onSend } = props;
@@ -57,10 +57,10 @@ export function Composer(props: ComposerProps) {
     <div className={[styles.box, isFilled && styles.filled, props.isDraggingFiles && styles.dropping].filter(Boolean).join(' ')}>
       {draft.attachments.length > 0 && <AttachmentChips attachments={draft.attachments} onRemove={props.onRemoveAttachment} />}
       <div className={styles.line}>
-        {draft.hasSelection && (
+        {draft.selectionCount > 0 && (
           <span className={styles.selection}>
             선택 영역
-            <button type="button" className={styles.selectionRemove} aria-label="선택 영역 삭제" onClick={props.onRemoveSelection}>
+            <button type="button" className={styles.selectionRemove} aria-label="선택 영역 삭제" onClick={() => props.onRemoveSelection(0)}>
               <img src={removeIcon} alt="" />
             </button>
           </span>

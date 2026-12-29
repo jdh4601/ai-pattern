@@ -77,7 +77,7 @@ function setup() {
   const command = (name: MenuCommand) => act(async () => { menu(name); });
   const openFile = async (name: string) => { nextFile = name; await command('open'); };
   const type = (text: string) => act(() => now().setDraftText(text));
-  const pick = (edgeId: string) => act(() => now().select({ area: null, edges: [{ pieceId: 'p', edgeId }] }));
+  const pick = (edgeId: string) => act(() => now().select({ areas: [{ area: null, edges: [{ pieceId: 'p', edgeId }] }] }));
   const send = async (text: string) => { type(text); await act(async () => { await now().send(); }); };
   const choose = () => act(async () => { await now().chooseSymptom('neck-tension'); });
   const solve = async (text: string) => { await send(text); await choose(); };

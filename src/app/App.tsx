@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { PatternCanvas, SolutionDrawing, StatusBar, Toolbar } from '../canvas';
 import { patternEngine } from '../core';
@@ -27,9 +27,10 @@ const EMPTY_SESSION: PatternSession = {
 
 export function App({ desktop }: { desktop: DesktopApi }) {
   const workspace = useWorkspace(desktop, patternEngine);
-  const [tool, setTool] = useState<Tool>('ask');
+  const [tool, setTool] = useState<Tool>('select');
   const [snapMode, setSnapMode] = useState<SnapMode>('endpoint');
   const [panelWidth, setPanelWidth] = useState(DEFAULT_PANEL_WIDTH);
+  const historyButton = useRef<HTMLButtonElement>(null);
   const { state, notice, isPanelOpen } = workspace;
   const { document, step, draft, selection } = state;
   const shownCard = step.name === 'solutions' ? step.cards[step.index] : undefined;
@@ -44,13 +45,16 @@ export function App({ desktop }: { desktop: DesktopApi }) {
             size={session.pattern.size}
             tool={tool}
             onToolChange={setTool}
+            isVersionHistoryOpen={workspace.isVersionHistoryOpen}
+            versionHistoryButtonRef={historyButton}
+            onToggleVersionHistory={workspace.toggleVersionHistory}
           />
           <div className={styles.stage}>
             <VersionHistoryPanel open={workspace.isVersionHistoryOpen} hasDocument={!!document}
               currentId={state.versionHistory?.currentId ?? ORIGINAL_VERSION} entries={historyRows(state.versionHistory)}
               disabledReason={isPending(step) ? 'AI 답변을 기다리는 동안 수정 이력을 이동할 수 없습니다.' :
                 workspace.loadingVersionId ? '수정 이력을 다시 만드는 중입니다.' : null}
-              onToggle={workspace.toggleVersionHistory} onSelect={(id) => void workspace.goVersion(id)} />
+              onCollapse={() => { workspace.toggleVersionHistory(); historyButton.current?.focus(); }} onSelect={(id) => void workspace.goVersion(id)} />
             <div className={styles.canvas}>
               <PatternCanvas
                 key={document?.id ?? 'empty'}
@@ -74,13 +78,13 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               title={state.title}
               view={toPanelView(state)}
               past={toPastBlocks(state)}
-              draft={{ ...draft, hasSelection: selection.edges.length > 0 }}
+              draft={{ ...draft, selectionCount: selection.areas.length }}
               focusRequest={workspace.focusRequest}
               error={state.error}
               history={workspace.history}
               renderDrawing={(preview) => <SolutionDrawing preview={preview} />}
               onDraftTextChange={workspace.setDraftText}
-              onRemoveSelection={() => workspace.select({ area: null, edges: [] })}
+              onRemoveSelection={workspace.removeSelection}
               onAttach={(source) => void workspace.attach(source)}
               onDropFiles={(files) => void workspace.attachDropped(files)}
               onRemoveAttachment={(id) => void workspace.removeAttachment(id)}

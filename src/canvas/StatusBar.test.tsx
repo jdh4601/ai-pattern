@@ -6,9 +6,9 @@ import { StatusBar } from './StatusBar';
 describe('StatusBar', () => {
   it('shows tool-specific Korean guidance text and unit label', () => {
     const { rerender } = render(
-      <StatusBar message={null} tool="ask" snapMode="endpoint" onSnapModeChange={jest.fn()} />,
+      <StatusBar message={null} tool="select" snapMode="endpoint" onSnapModeChange={jest.fn()} />,
     );
-    expect(screen.getByText('묻기: 문제가 있는 부분을 드래그하세요')).toBeInTheDocument();
+    expect(screen.getByText('선택: 물어볼 부분을 드래그하세요. Shift를 누르면 더 선택합니다')).toBeInTheDocument();
     expect(screen.getByText('cm')).toBeInTheDocument();
 
     rerender(<StatusBar message={null} tool="length" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
@@ -42,8 +42,8 @@ describe('StatusBar', () => {
   });
 
   it('shows the message of the current step instead of the tool hint', () => {
-    render(<StatusBar tool="ask" message="적용되었습니다" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
+    render(<StatusBar tool="select" message="적용되었습니다" snapMode="endpoint" onSnapModeChange={jest.fn()} />);
     expect(screen.getByText('적용되었습니다')).toBeInTheDocument();
-    expect(screen.queryByText(/^묻기/)).toBeNull();
+    expect(screen.queryByText(/^선택/)).toBeNull();
   });
 });

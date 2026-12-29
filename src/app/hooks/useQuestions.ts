@@ -2,6 +2,7 @@ import type { AiError, PatternContext, SymptomId } from '../../shared/ai';
 import type { DesktopApi } from '../../shared/desktop';
 import type { PatternEngine } from '../../shared/pattern';
 import { err, type Result } from '../../shared/result';
+import { selectedEdges } from '../../shared/selection';
 import { describeSelection, toPatternContext } from '../selection';
 import { toSolutionCards } from '../solutions';
 import { isPending, type AskedQuestion } from '../state';
@@ -40,10 +41,11 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
   };
 
   const send = async () => {
-    const { document, draft, step, selection: { edges }, turns, versionHistory } = latestState();
+    const { document, draft, step, selection, turns, versionHistory } = latestState();
     if (!draft.text.trim() || isPending(step)) return;
     if (!document) { showNotice('먼저 DXF 패턴을 열어 주세요.'); return; }
     const { session } = document;
+    const edges = selectedEdges(selection);
     const requestId = crypto.randomUUID();
     const { labels } = describeSelection(session, edges);
     showNotice(null);

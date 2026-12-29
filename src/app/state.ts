@@ -1,5 +1,6 @@
 import type { AiError, AttachmentEvidence, AttachmentInfo, ConversationTurn, SymptomAnalysis, SymptomId } from '../shared/ai';
 import type { EdgeRef, PatternSession } from '../shared/pattern';
+import { NO_SELECTION, selectedEdges } from '../shared/selection';
 import type { PatternSelection, SentQuestion, SolutionCard } from '../shared/ui';
 import { ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
 import { emptyHistory, entryOf, mergeRecords, redoAfterVisit, sessionOf, turnsAt, withReplay, type ConversationCheckpoint, type ReplayResult, type TrackedTurn, type VersionHistory } from './versions';
@@ -58,6 +59,7 @@ export type AppAction =
   | { type: 'opened'; documentId: string; fileName: string; session: PatternSession }
   | { type: 'reidentified'; session: PatternSession }
   | { type: 'select'; selection: PatternSelection }
+  | { type: 'selection-removed'; index: number }
   | { type: 'draft-text'; text: string }
   | { type: 'attached'; attachments: readonly AttachmentInfo[] }
   | { type: 'attachment-removed'; id: string }
@@ -75,7 +77,6 @@ export type AppAction =
   | { type: 'go-version'; id: string }
   | { type: 'back' | 'undo' | 'redo' | 'new-conversation' };
 
-const NO_SELECTION: PatternSelection = { area: null, edges: [] };
 const NEW_CONVERSATION = {
   title: '새 대화',
   conversationId: null,
@@ -97,7 +98,7 @@ function send(state: AppState, action: Extract<AppAction, { type: 'send' }>): Ap
   if (!state.document || !draft.text.trim() || isPending(step)) return state;
   const question = {
     text: draft.text.trim(), attachments: draft.attachments, selectionLabels: action.selectionLabels,
-    edges: state.selection.edges, lostAttachments: [],
+    edges: selectedEdges(state.selection), lostAttachments: [],
   };
   return {
     ...state,
@@ -119,7 +120,7 @@ function answer(state: AppState, { requestId, text }: Extract<AppAction, { type:
     ...state,
     error: null,
     failedSymptomId: null,
-    step: { name: 'analyzing', requestId, question: { ...step.question, text }, previous: step, sentSelection: { area: null, edges } },
+    step: { name: 'analyzing', requestId, question: { ...step.question, text }, previous: step, sentSelection: edges.length > 0 ? { areas: [{ area: null, edges }] } : NO_SELECTION },
   };
 }
 
@@ -148,7 +149,7 @@ function settle(state: AppState, action: Extract<AppAction, { type: 'analyzed' |
       ...state,
       step: step.previous,
       draft: restore ? restoreDraft(state.draft, step.question) : state.draft,
-      selection: restore && state.selection.edges.length === 0 && step.sentSelection ? step.sentSelection : state.selection,
+      selection: restore && state.selection.areas.length === 0 && step.sentSelection ? step.sentSelection : state.selection,
       error: isCancelled ? null : action.error,
       failedSymptomId: isCancelled ? null : step.symptomId ?? null,
     };
@@ -251,6 +252,7 @@ export function reduce(state: AppState, action: AppAction): AppState {
       ? { ...state, versionHistory: withReplay(state.versionHistory, action.result) } : state;
     case 'go-version': return goVersion(state, action.id);
     case 'select': return { ...state, selection: action.selection };
+    case 'selection-removed': return { ...state, selection: { areas: state.selection.areas.filter((_, index) => index !== action.index) } };
     case 'draft-text': return { ...state, draft: { ...draft, text: action.text } };
     case 'attached': return { ...state, draft: { ...draft, attachments: [...draft.attachments, ...action.attachments] } };
     case 'attachment-removed':

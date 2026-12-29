@@ -1,3 +1,4 @@
+import { selectedEdges } from '../shared/selection';
 import type { PanelView, PastBlock } from '../shared/ui';
 import { describeSelection } from './selection';
 import type { AppState, SettledStep } from './state';
@@ -6,7 +7,7 @@ export function toPanelView({ document, step, selection, failedSymptomId }: AppS
   switch (step.name) {
     case 'compose': {
       const { selected, related } = document
-        ? describeSelection(document.session, selection.edges) : { selected: [], related: [] };
+        ? describeSelection(document.session, selectedEdges(selection)) : { selected: [], related: [] };
       return { step: 'compose', selected, related };
     }
     case 'analyzing':

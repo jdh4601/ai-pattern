@@ -32,7 +32,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   /** A part is dragged to ask about it, so the question can be typed right away. */
   const selectOnDrawing = (selection: PatternSelection) => {
     select(selection);
-    if (selection.edges.length === 0) return;
+    if (selection.areas.length === 0) return;
     setIsPanelOpen(true);
     setFocusRequest((count) => count + 1);
   };
@@ -63,7 +63,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
     ...versions,
     ...files, ...questions, ...attachments, ...settings, ...conversations,
     setDraftText: (text: string) => dispatch({ type: 'draft-text', text }),
-    select, selectOnDrawing, focusRequest,
+    select, selectOnDrawing, removeSelection: (index: number) => dispatch({ type: 'selection-removed', index }), focusRequest,
     showSolution: (index: number) => dispatch({ type: 'solution-index', index }),
     back: () => dispatch({ type: 'back' }),
     closeDialog: () => showDialog(null),

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import toolAskIcon from '../shared/icons/tool-ask.svg';
+import historyIcon from '../shared/icons/history.svg';
 import toolCurveIcon from '../shared/icons/tool-curve.svg';
 import toolCutIcon from '../shared/icons/tool-cut.svg';
 import toolLengthIcon from '../shared/icons/tool-length.svg';
@@ -29,13 +29,6 @@ const LEFT_TOOLS: readonly ToolItem[] = [
   { kind: 'unsupported', id: 'seam', label: '시접', icon: toolSeamIcon },
   { kind: 'supported', id: 'tape', label: '줄자', icon: toolTapeIcon },
 ];
-
-const ASK_TOOL: ToolItem = {
-  kind: 'supported',
-  id: 'ask',
-  label: '묻기',
-  icon: toolAskIcon,
-};
 
 interface ToolButtonProps {
   readonly item: ToolItem;
@@ -94,7 +87,9 @@ function ToolButton({
   );
 }
 
-export function Toolbar({ styleName, size, tool, onToolChange }: ToolbarProps) {
+export function Toolbar({
+  styleName, size, tool, onToolChange, isVersionHistoryOpen, versionHistoryButtonRef, onToggleVersionHistory,
+}: ToolbarProps) {
   const noticeId = useId();
   const [hoveredUnsupported, setHoveredUnsupported] = useState<string | null>(null);
   const [clickedUnsupported, setClickedUnsupported] = useState<string | null>(null);
@@ -129,15 +124,18 @@ export function Toolbar({ styleName, size, tool, onToolChange }: ToolbarProps) {
           />
         ))}
         <div className={styles.gap} aria-hidden="true" />
-        <ToolButton
-          item={ASK_TOOL}
-          activeTool={tool}
-          noticeId={noticeId}
-          showNotice={false}
-          onSelect={handleSelect}
-          onHoverUnsupported={() => {}}
-          onClickUnsupported={() => {}}
-        />
+        <button
+          ref={versionHistoryButtonRef}
+          type="button"
+          className={[styles.button, isVersionHistoryOpen ? styles.active : ''].filter(Boolean).join(' ')}
+          aria-expanded={isVersionHistoryOpen}
+          onClick={onToggleVersionHistory}
+        >
+          <span className={styles.iconSlot} aria-hidden="true">
+            <img src={historyIcon} alt="" className={styles.icon} />
+          </span>
+          <span className={styles.label}>수정 이력</span>
+        </button>
       </div>
       {activeUnsupported && (
         <div id={noticeId} role="status" className={styles.notice}>

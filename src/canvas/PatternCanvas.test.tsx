@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { Rect } from '../shared/pattern';
 import type { PatternCanvasProps } from '../shared/ui';
 import { PatternCanvas } from './PatternCanvas';
 import { createNeckRaisePreview, createSampleSession } from './test-fixture';
@@ -12,9 +13,9 @@ function makeProps(overrides: Partial<PatternCanvasProps> = {}): PatternCanvasPr
       selectEdges: jest.fn(() => []),
       snap: jest.fn((_session, point) => point),
     },
-    tool: 'ask',
+    tool: 'select',
     snapMode: 'endpoint',
-    selection: { area: null, edges: [] },
+    selection: { areas: [] },
     fitRequest: 0,
     preview: null,
     onSelect: jest.fn(),
@@ -137,15 +138,15 @@ describe('PatternCanvas (Task 1: drawing, grid, rulers, zoom & pan)', () => {
 });
 
 describe('PatternCanvas (Task 2: drag selection, outside release, and Esc guards)', () => {
-  it('drags a selection rectangle in ask and select tools and reports engine.selectEdges results', () => {
+  it('drags a selection rectangle with the select tool and reports engine.selectEdges results', () => {
     const matched = [{ pieceId: 'front', edgeId: 'e-front-neck' }];
     const selectEdges = jest.fn(
-      (_session: PatternCanvasProps['session'], _area: NonNullable<PatternCanvasProps['selection']['area']>) =>
+      (_session: PatternCanvasProps['session'], _area: Rect) =>
         matched,
     );
     const onSelect = jest.fn();
 
-    for (const tool of ['ask', 'select'] as const) {
+    for (const tool of ['select'] as const) {
       selectEdges.mockClear();
       onSelect.mockClear();
       const props = makeProps({
@@ -166,7 +167,7 @@ describe('PatternCanvas (Task 2: drag selection, outside release, and Esc guards
       expect(areaArg?.y).toBeCloseTo(0, 4);
       expect(areaArg?.width).toBeCloseTo(100, 4);
       expect(areaArg?.height).toBeCloseTo(100, 4);
-      expect(onSelect).toHaveBeenCalledWith({ area: areaArg, edges: matched });
+      expect(onSelect).toHaveBeenCalledWith({ areas: [{ area: areaArg, edges: matched }] });
       unmount();
     }
   });
@@ -174,12 +175,12 @@ describe('PatternCanvas (Task 2: drag selection, outside release, and Esc guards
   it('ends drag cleanly when mouseup occurs outside the canvas and clamps marquee to canvas bounds', () => {
     const matched = [{ pieceId: 'front', edgeId: 'e-front-neck' }];
     const selectEdges = jest.fn(
-      (_session: PatternCanvasProps['session'], _area: NonNullable<PatternCanvasProps['selection']['area']>) =>
+      (_session: PatternCanvasProps['session'], _area: Rect) =>
         matched,
     );
     const onSelect = jest.fn();
     const props = makeProps({
-      tool: 'ask',
+      tool: 'select',
       engine: { selectEdges, snap: jest.fn((_s, p) => p) },
       onSelect,
     });
@@ -203,10 +204,7 @@ describe('PatternCanvas (Task 2: drag selection, outside release, and Esc guards
 
   it('highlights selected edges without leaving the drag rectangle on screen', () => {
     const props = makeProps({
-      selection: {
-        area: { x: -5, y: 20, width: 90, height: 70 },
-        edges: [{ pieceId: 'front', edgeId: 'e-front-neck' }],
-      },
+      selection: { areas: [{ area: { x: -5, y: 20, width: 90, height: 70 }, edges: [{ pieceId: 'front', edgeId: 'e-front-neck' }] }] },
     });
     const { container } = render(<PatternCanvas {...props} />);
 
@@ -221,11 +219,8 @@ describe('PatternCanvas (Task 2: drag selection, outside release, and Esc guards
   it('clears selection on normal Escape and empty-space click, but ignores Escape in input/textarea, IME composition, open menu/dialog, or defaultPrevented events', () => {
     const onSelect = jest.fn();
     const props = makeProps({
-      tool: 'ask',
-      selection: {
-        area: { x: 0, y: 0, width: 50, height: 50 },
-        edges: [{ pieceId: 'front', edgeId: 'e-front-neck' }],
-      },
+      tool: 'select',
+      selection: { areas: [{ area: { x: 0, y: 0, width: 50, height: 50 }, edges: [{ pieceId: 'front', edgeId: 'e-front-neck' }] }] },
       onSelect,
     });
     const { rerender } = render(
@@ -279,14 +274,14 @@ describe('PatternCanvas (Task 2: drag selection, outside release, and Esc guards
     // 6. Normal Escape with no menu/dialog -> clears selection
     rerender(<PatternCanvas {...props} />);
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onSelect).toHaveBeenCalledWith({ area: null, edges: [] });
+    expect(onSelect).toHaveBeenCalledWith({ areas: [] });
 
     // 7. Empty-space click -> clears selection
     onSelect.mockClear();
     const svg = screen.getByRole('img', { name: '패턴 도면' });
     fireEvent.mouseDown(svg, { button: 0, clientX: 500, clientY: 500 });
     fireEvent.mouseUp(window, { clientX: 501, clientY: 501 });
-    expect(onSelect).toHaveBeenCalledWith({ area: null, edges: [] });
+    expect(onSelect).toHaveBeenCalledWith({ areas: [] });
   });
 });
 
@@ -484,7 +479,7 @@ describe('PatternCanvas (cross-review fixes 1-6)', () => {
   it('#5 clears Space pan state when window loses focus', () => {
     const selectEdges = jest.fn(() => []);
     const props = makeProps({
-      tool: 'ask',
+      tool: 'select',
       engine: { selectEdges, snap: jest.fn((_s, p) => p) },
     });
     const { container } = render(<PatternCanvas {...props} />);
@@ -524,7 +519,7 @@ describe('PatternCanvas (cross-review fixes 1-6)', () => {
 
 describe('PatternCanvas with the cursor in an input that was not typed in yet', () => {
   const setUp = (isAwaiting: boolean) => {
-    const props = makeProps({ selection: { area: null, edges: [{ pieceId: 'front', edgeId: 'e-front-neck' }] } });
+    const props = makeProps({ selection: { areas: [{ area: null, edges: [{ pieceId: 'front', edgeId: 'e-front-neck' }] }] } });
     const { container } = render(<><PatternCanvas {...props} /><textarea aria-label="질문" data-awaiting-input={isAwaiting || undefined} /></>);
     const input = screen.getByLabelText('질문');
     input.focus();

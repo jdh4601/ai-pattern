@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { isAwaitingInput } from '../shared/awaiting-input';
 import type { PatternEngine, PatternSession, Point, SnapMode } from '../shared/pattern';
+import { NO_SELECTION } from '../shared/selection';
 import type { PatternSelection } from '../shared/ui';
 import { snapModeForKey } from './measure-tools';
 import {
-  EMPTY_SELECTION,
   buildSheetDragRect,
   clampPointToBounds,
   isBoxDrag,
@@ -253,12 +253,12 @@ export function useWindowDrag({
       setDragBox(null);
 
       if (!isBoxDrag(start, end)) {
-        onSelect(EMPTY_SELECTION);
+        onSelect(NO_SELECTION);
         return;
       }
       const area = buildSheetDragRect(start, end, viewport);
       const edges = engine.selectEdges(session, area);
-      onSelect(edges.length > 0 ? { area, edges } : EMPTY_SELECTION);
+      onSelect(edges.length > 0 ? { areas: [{ area, edges }] } : NO_SELECTION);
     };
 
     const onBlur = () => {

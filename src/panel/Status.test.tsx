@@ -22,8 +22,8 @@ const analysis: SymptomAnalysis = {
 const symptoms = (failedSymptomId: string | null = null): PanelView =>
   ({ step: 'symptoms', question, analysis, failedSymptomId });
 const failed = (code: AiErrorCode, message = '다시 시도해 주세요.'): AiError => ({ code, message });
-const written = { text: '카라가 처져요', attachments: [], hasSelection: false };
-const empty = { text: '', attachments: [], hasSelection: false };
+const written = { text: '카라가 처져요', attachments: [], selectionCount: 0 };
+const empty = { text: '', attachments: [], selectionCount: 0 };
 const retry = () => screen.queryByRole('button', { name: '다시 보내기' });
 
 test.each([
@@ -171,7 +171,7 @@ test.each<PanelView>([
   { step: 'compose', selected: [], related: [] },
   { step: 'solutions', question, summary: '요약', cards: [], index: 0, evidence: [] },
 ])('there is no retry when the draft is blank whitespace on %o', (view) => {
-  renderPanel({ view, draft: { text: '   \n ', attachments: [], hasSelection: false }, error: failed('connection-failed') });
+  renderPanel({ view, draft: { text: '   \n ', attachments: [], selectionCount: 0 }, error: failed('connection-failed') });
   expect(retry()).not.toBeInTheDocument();
 });
 

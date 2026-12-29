@@ -1,6 +1,5 @@
 import {
   DRAG_THRESHOLD_PX,
-  EMPTY_SELECTION,
   buildSheetDragRect,
   clampPointToBounds,
   edgeKey,
@@ -11,8 +10,7 @@ import {
 import { DEFAULT_VIEWPORT } from './viewport';
 
 describe('selection helpers', () => {
-  it('enables box selection only for ask and select tools', () => {
-    expect(isDragSelectionTool('ask')).toBe(true);
+  it('enables box selection only for the select tool', () => {
     expect(isDragSelectionTool('select')).toBe(true);
     expect(isDragSelectionTool('length')).toBe(false);
     expect(isDragSelectionTool('tape')).toBe(false);
@@ -41,7 +39,6 @@ describe('selection helpers', () => {
     const set = selectedEdgeSet(refs);
     expect(set.has(edgeKey({ pieceId: 'front', edgeId: 'e-front-neck' }))).toBe(true);
     expect(set.has(edgeKey({ pieceId: 'collar', edgeId: 'e-collar-attach' }))).toBe(false);
-    expect(EMPTY_SELECTION).toEqual({ area: null, edges: [] });
   });
 
   it('clamps drag endpoints inside canvas bounds', () => {

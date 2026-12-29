@@ -8,7 +8,7 @@ import { drawing, photo, renderPanel } from './testFixtures';
 
 const input = () => screen.getByRole('textbox', { name: '질문' });
 const sendButton = () => screen.getByRole('button', { name: '보내기' });
-const withText = { text: '카라가 처져요', attachments: [], hasSelection: false };
+const withText = { text: '카라가 처져요', attachments: [], selectionCount: 0 };
 
 test('typing reports the new draft text and shows the initial prompt placeholder', async () => {
   const { props } = renderPanel();
@@ -61,7 +61,7 @@ test('the send button sends a written question', async () => {
 test('the selection chip appears only with a selection and can be removed', async () => {
   const { props, update } = renderPanel();
   expect(screen.queryByText('선택 영역')).not.toBeInTheDocument();
-  update({ draft: { ...withText, hasSelection: true } });
+  update({ draft: { ...withText, selectionCount: 1 } });
   await userEvent.click(screen.getByRole('button', { name: '선택 영역 삭제' }));
   expect(props.onRemoveSelection).toHaveBeenCalledTimes(1);
 });
@@ -139,9 +139,9 @@ test('follow-up steps show the follow-up placeholder and block sending while pro
 test('composer hint switches when a selection or attachment is present', () => {
   const { update } = renderPanel();
   expect(screen.getByText('도식화 이미지나 작업지시서를 드래그하여 넣어보세요')).toBeInTheDocument();
-  update({ draft: { text: '', attachments: [], hasSelection: true } });
+  update({ draft: { text: '', attachments: [], selectionCount: 1 } });
   expect(screen.getByText('드래그한 부분이나 파일을 더 넣을 수 있습니다')).toBeInTheDocument();
-  update({ draft: { text: '', attachments: [drawing], hasSelection: false } });
+  update({ draft: { text: '', attachments: [drawing], selectionCount: 0 } });
   expect(screen.getByText('드래그한 부분이나 파일을 더 넣을 수 있습니다')).toBeInTheDocument();
 });
 
@@ -209,7 +209,7 @@ test('image preview dialog closes automatically if its attachment is removed fro
 });
 
 describe('after a part of the drawing was dragged', () => {
-  const empty = { text: '', attachments: [], hasSelection: true };
+  const empty = { text: '', attachments: [], selectionCount: 1 };
 
   test('the cursor moves to the input on each request, and not before the first one', () => {
     const { update } = renderPanel({ draft: empty });

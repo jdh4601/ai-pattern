@@ -2,8 +2,8 @@
 .header { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--separator); }
 .header h2 { margin: 0; font-size: 14px; font-weight: 600; }
 .collapse { width: 28px; height: 28px; flex: none; border-radius: 6px; font-size: 25px; line-height: 1; cursor: pointer; }
-.collapse:hover, .reopen:hover { background: var(--control); }
-.collapse:focus-visible, .reopen:focus-visible, .row:focus-visible { outline: 2px solid var(--change); outline-offset: -2px; }
+.collapse:hover { background: var(--control); }
+.collapse:focus-visible, .row:focus-visible { outline: 2px solid var(--change); outline-offset: -2px; }
 .body { flex: 1; min-height: 0; overflow: auto; padding: 8px 8px 16px; }
 .timeline { margin: 0; padding: 0; list-style: none; }
 .item { position: relative; }
@@ -21,4 +21,3 @@
 .detail { color: var(--secondary); }
 .unavailable { color: var(--label); font-size: 11px; }
 .message { margin: 9px 8px; color: var(--secondary); font-size: 12px; line-height: 1.55; }
-.reopen { position: absolute; z-index: 10; top: 30px; left: 30px; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--sidebar); color: var(--label); font-size: 12px; font-weight: 500; cursor: pointer; }
