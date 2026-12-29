@@ -55,8 +55,15 @@ export function Panel(props: PanelProps) {
   const { isDraggingFiles, handlers } = useFileDrop(props.onDropFiles);
   const { scrollerRef, currentRef } = useScrollToCurrent(`${props.title}-${step}-${props.past.length}`);
   const isPending = step === 'analyzing' || step === 'proposing';
+  const isCentered = step === 'compose' && props.past.length === 0;
   return (
-    <aside ref={ref} className={styles.panel} aria-label="도우미" {...handlers}>
+    <aside
+      ref={ref}
+      className={isCentered ? `${styles.panel} ${styles.centered}` : styles.panel}
+      data-composer-position={isCentered ? 'center' : 'bottom'}
+      aria-label="도우미"
+      {...handlers}
+    >
       <ResizeHandle panelRef={ref} onWidthChange={props.onWidthChange} />
       <PanelHeader {...props} isPending={isPending} />
       <div ref={scrollerRef} className={styles.conversation} data-testid="conversation">
@@ -70,7 +77,7 @@ export function Panel(props: PanelProps) {
       )}
       <div className={styles.inputArea}>
         {props.error && <ErrorNotice error={props.error} onRetry={retry} onOpenSettings={props.onOpenSettings} />}
-        <Composer {...props} isPending={isPending} isFirstQuestion={step === 'compose'} isDraggingFiles={isDraggingFiles} />
+        <Composer {...props} isPending={isPending} isFirstQuestion={isCentered} isDraggingFiles={isDraggingFiles} />
       </div>
     </aside>
   );
