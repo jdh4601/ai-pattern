@@ -6,9 +6,9 @@ import { _electron as electron, type ElectronApplication, type Page } from '@pla
 
 export interface RunningApp { app: ElectronApplication; page: Page; folder: string; logPath: string; agyLogPath: string }
 
-/** Starts the built app with an empty profile and fake CLIs, so that no test uses an account. */
-export async function startApp(): Promise<RunningApp> {
-  const folder = await mkdtemp(join(tmpdir(), 'ai-pattern-e2e-'));
+/** Use a fresh profile unless a test restarts the app with its own folder. Always use fake CLIs. */
+export async function startApp(previousFolder?: string): Promise<RunningApp> {
+  const folder = previousFolder ?? await mkdtemp(join(tmpdir(), 'ai-pattern-e2e-'));
   const logPath = join(folder, 'codex.jsonl');
   const agyLogPath = join(folder, 'agy.jsonl');
   const { ANTHROPIC_API_KEY: _key, OPENAI_API_KEY: _openai, ...env } = process.env as Record<string, string>;

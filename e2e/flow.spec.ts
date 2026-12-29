@@ -6,25 +6,22 @@ import { expect, test } from '@playwright/test';
 
 import { garment, jacket } from '../src/core/sample';
 import { answerOpenDialog, answerSaveDialog, clickMenu, startApp } from './support/app';
+import { ask, dragArea, expectDraft, openPattern, openSavedConversation, question, removeArea } from './support/drawing';
 
 test('opens a pattern, asks with an attachment, applies, undoes and exports a new file', async () => {
-  const { app, page, folder, logPath } = await startApp();
-  const original = join(folder, 'demo.dxf');
+  const desktop = await startApp();
+  const { app, page, folder, logPath } = desktop;
   const memo = join(folder, 'memo.txt');
-  await writeFile(original, garment(), 'latin1');
   await writeFile(memo, '카라 달림선이 웁니다');
   try {
-    await answerOpenDialog(app, original);
-    await clickMenu(app, 'DXF 가져오기');
-    await expect(page.getByText('Demo').first()).toBeVisible();
+    const original = await openPattern(desktop);
 
     await answerOpenDialog(app, memo);
     await page.getByRole('button', { name: /넣기|추가|첨부/ }).first().click();
     await page.getByRole('menuitem', { name: /파일/ }).first().click();
     await expect(page.getByText('memo.txt')).toBeVisible();
 
-    await page.getByRole('textbox', { name: '질문' }).fill('카라가 처져요');
-    await page.getByRole('button', { name: '보내기' }).click();
+    await ask(page, '카라가 처져요');
     await page.getByRole('button', { name: /달림선/ }).click();
     await expect(page.getByText('1 / 3')).toBeVisible();
     const requests = (await readFile(logPath, 'utf8')).trim().split('\n');
@@ -55,16 +52,13 @@ test('opens a pattern, asks with an attachment, applies, undoes and exports a ne
 });
 
 test('a connection failure is shown and the question stays in the input', async () => {
-  const { app, page, folder } = await startApp();
-  const original = join(folder, 'demo.dxf');
-  await writeFile(original, garment(), 'latin1');
+  const desktop = await startApp();
+  const { app, page, folder } = desktop;
   try {
-    await answerOpenDialog(app, original);
-    await clickMenu(app, 'DXF 가져오기');
-    await page.getByRole('textbox', { name: '질문' }).fill('연결을 끊어 주세요');
-    await page.getByRole('button', { name: '보내기' }).click();
+    await openPattern(desktop);
+    await ask(page, '연결을 끊어 주세요');
     await expect(page.getByRole('alert')).toContainText('연결 실패');
-    await expect(page.getByRole('textbox', { name: '질문' })).toHaveValue('연결을 끊어 주세요');
+    await expectDraft(page, '연결을 끊어 주세요');
     expect(existsSync(join(folder, 'demo_v2.dxf'))).toBe(false);
   } finally {
     await app.close();
@@ -72,14 +66,11 @@ test('a connection failure is shown and the question stays in the input', async 
 });
 
 test('Gemini answers without access to files when the GPT usage limit is reached', async () => {
-  const { app, page, folder, agyLogPath } = await startApp();
-  const original = join(folder, 'demo.dxf');
-  await writeFile(original, garment(), 'latin1');
+  const desktop = await startApp();
+  const { app, page, agyLogPath } = desktop;
   try {
-    await answerOpenDialog(app, original);
-    await clickMenu(app, 'DXF 가져오기');
-    await page.getByRole('textbox', { name: '질문' }).fill('한도를 넘겨 주세요');
-    await page.getByRole('button', { name: '보내기' }).click();
+    await openPattern(desktop);
+    await ask(page, '한도를 넘겨 주세요');
     await page.getByRole('button', { name: /달림선/ }).click();
     await expect(page.getByText('1 / 3')).toBeVisible();
     await expect(page.getByRole('alert')).toBeHidden();
@@ -96,20 +87,16 @@ test('Gemini answers without access to files when the GPT usage limit is reached
 });
 
 test('a saved conversation can be reopened with its solutions', async () => {
-  const { app, page, folder } = await startApp();
-  const original = join(folder, 'demo.dxf');
-  await writeFile(original, garment(), 'latin1');
+  const desktop = await startApp();
+  const { app, page } = desktop;
   try {
-    await answerOpenDialog(app, original);
-    await clickMenu(app, 'DXF 가져오기');
-    await page.getByRole('textbox', { name: '질문' }).fill('카라가 처져요');
-    await page.getByRole('button', { name: '보내기' }).click();
+    await openPattern(desktop);
+    await ask(page, '카라가 처져요');
     await page.getByRole('button', { name: /달림선/ }).click();
     await expect(page.getByText('1 / 3')).toBeVisible();
     await page.getByRole('button', { name: '새 대화' }).click();
     await expect(page.getByText('1 / 3')).toBeHidden();
-    await page.getByRole('button', { name: '대화 기록' }).click();
-    await page.getByRole('button', { name: /카라 처짐 진단/ }).click();
+    await openSavedConversation(page, /카라 처짐 진단/);
     await expect(page.getByText('1 / 3')).toBeVisible();
     await expect(page.getByText('카라가 처져요')).toBeVisible();
   } finally {
@@ -118,23 +105,19 @@ test('a saved conversation can be reopened with its solutions', async () => {
 });
 
 test('a jacket that cannot be measured is asked about and shortened without choosing any line', async () => {
-  const { app, page, folder, logPath } = await startApp();
-  const original = join(folder, 'jacket.dxf');
-  await writeFile(original, jacket(), 'latin1');
+  const desktop = await startApp();
+  const { app, page, folder, logPath } = desktop;
   try {
-    await answerOpenDialog(app, original);
-    await clickMenu(app, 'DXF 가져오기');
+    const original = await openPattern(desktop, 'jacket');
     await expect(page.getByText('기장·품 수정과 진단은 AI에 요청할 수 있습니다')).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    await page.getByRole('textbox', { name: '질문' }).fill('암홀이 좁아 팔이 당겨요');
-    await page.getByRole('button', { name: '보내기' }).click();
+    await ask(page, '암홀이 좁아 팔이 당겨요');
     await expect(page.getByText('카라 심지 두께와 원단 탄성 회복률을 확인하세요.')).toBeVisible();
     await expect(page.getByText('자동 수정 미지원')).toHaveCount(0);
     expect(await readFile(logPath, 'utf8')).toContain('Body_Front 1번 선');
 
-    await page.getByRole('textbox', { name: '질문' }).fill('기장을 3cm 줄여 주세요');
-    await page.getByRole('button', { name: '보내기' }).click();
+    await ask(page, '기장을 3cm 줄여 주세요');
     await page.getByRole('button', { name: /몸판 기장 3cm 줄이기/ }).click();
     await expect(page.getByText('Body_Front 기장')).toBeVisible();
     await expect(page.getByText('74.0')).toHaveCount(2);
@@ -163,14 +146,11 @@ test('a jacket that cannot be measured is asked about and shortened without choo
 });
 
 test('the body of a jacket is widened by its whole girth and the new width is shown', async () => {
-  const { app, page, folder } = await startApp();
-  const original = join(folder, 'jacket.dxf');
-  await writeFile(original, jacket(), 'latin1');
+  const desktop = await startApp();
+  const { app, page } = desktop;
   try {
-    await answerOpenDialog(app, original);
-    await clickMenu(app, 'DXF 가져오기');
-    await page.getByRole('textbox', { name: '질문' }).fill('품을 전체 4cm 늘려 주세요');
-    await page.getByRole('button', { name: '보내기' }).click();
+    await openPattern(desktop, 'jacket');
+    await ask(page, '품을 전체 4cm 늘려 주세요');
     await page.getByRole('button', { name: /몸판 품 4cm 늘리기/ }).click();
     await expect(page.getByText('전체 둘레')).toBeVisible();
     await expect(page.getByText('Body_Front 품 너비')).toBeVisible();
@@ -182,14 +162,11 @@ test('the body of a jacket is widened by its whole girth and the new width is sh
 });
 
 test('an unclear request is asked back and the picked answer is diagnosed again', async () => {
-  const { app, page, folder, logPath } = await startApp();
-  const original = join(folder, 'jacket.dxf');
-  await writeFile(original, jacket(), 'latin1');
+  const desktop = await startApp();
+  const { app, page, logPath } = desktop;
   try {
-    await answerOpenDialog(app, original);
-    await clickMenu(app, 'DXF 가져오기');
-    await page.getByRole('textbox', { name: '질문' }).fill('암홀을 2cm 줄여 주세요');
-    await page.getByRole('button', { name: '보내기' }).click();
+    await openPattern(desktop, 'jacket');
+    await ask(page, '암홀을 2cm 줄여 주세요');
     await page.getByRole('button', { name: '깊이를 줄입니다' }).click();
     await expect(page.getByText('→ 깊이를 줄입니다')).toBeVisible();
     await expect(page.getByRole('list', { name: '진단 항목', exact: true })).toBeVisible();
@@ -202,55 +179,42 @@ test('an unclear request is asked back and the picked answer is diagnosed again'
 });
 
 test('dragging over the drawing puts the cursor in the input, also when the panel was closed', async () => {
-  const { app, page, folder } = await startApp();
-  const original = join(folder, 'demo.dxf');
-  await writeFile(original, garment(), 'latin1');
-  const drag = async (): Promise<void> => {
-    const box = (await page.getByRole('img', { name: '패턴 도면' }).boundingBox())!;
-    await page.mouse.move(box.x + 20, box.y + 20);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width - 20, box.y + box.height - 20, { steps: 5 });
-    await page.mouse.up();
-  };
-  const input = page.getByRole('textbox', { name: '질문' });
-  const chip = page.getByRole('button', { name: '선택 영역 삭제' });
+  const desktop = await startApp();
+  const { app, page } = desktop;
+  const input = question(page);
+  const chip = removeArea(page);
   try {
-    await answerOpenDialog(app, original);
-    await clickMenu(app, 'DXF 가져오기');
-    await expect(page.getByText('Demo').first()).toBeVisible();
-    await drag();
+    await openPattern(desktop);
+    await dragArea(page, 'front-shoulder');
     await expect(input).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(chip).toBeHidden();
 
     await clickMenu(app, '대화 패널 보기/숨기기');
     await expect(input).toBeHidden();
-    await drag();
+    await dragArea(page, 'front-shoulder');
     await expect(chip).toBeVisible();
     await expect(input).toBeFocused();
     await page.keyboard.type('이 부분 이름이 뭐야');
-    await expect(input).toHaveValue('이 부분 이름이 뭐야');
+    await expectDraft(page, '이 부분 이름이 뭐야');
   } finally {
     await app.close();
   }
 });
 
 test('an earlier version is reached from the history, branched from, and still listed after opening the file again', async () => {
-  const { app, page, folder } = await startApp();
-  const original = join(folder, 'jacket.dxf');
-  await writeFile(original, jacket(), 'latin1');
+  const desktop = await startApp();
+  const { app, page } = desktop;
   const history = page.getByRole('region', { name: '수정 이력' });
   const row = (name: RegExp) => history.getByRole('button', { name });
-  const change = async (question: string, card: RegExp) => {
-    await page.getByRole('textbox', { name: '질문' }).fill(question);
-    await page.getByRole('button', { name: '보내기' }).click();
+  const change = async (text: string, card: RegExp) => {
+    await ask(page, text);
     await page.getByRole('button', { name: card }).last().click();
     await page.getByRole('button', { name: /적용/ }).click();
     await expect(page.getByText('패턴 적용 완료').last()).toBeVisible();
   };
   try {
-    await answerOpenDialog(app, original);
-    await clickMenu(app, 'DXF 가져오기');
+    await openPattern(desktop, 'jacket');
     await expect(history).toContainText('수정안을 적용하면 여기에 쌓입니다');
     await change('기장을 3cm 줄여 주세요', /몸판 기장 3cm 줄이기.*수정안 보기/);
     await expect(row(/몸판 기장 3cm 줄이기.*현재/)).toContainText('몸판 기장 -3.0cm');
@@ -278,7 +242,8 @@ test('an earlier version is reached from the history, branched from, and still l
 });
 
 test('a work order dropped on the panel from outside the app is attached', async () => {
-  const { app, page, folder, logPath } = await startApp();
+  const desktop = await startApp();
+  const { app, page, folder, logPath } = desktop;
   const order = join(folder, '작업지시서.txt');
   await writeFile(order, '총장 74');
   try {
@@ -294,12 +259,8 @@ test('a work order dropped on the panel from outside the app is attached', async
     await drag('drop');
     await expect(page.getByRole('button', { name: /작업지시서\.txt/ }).first()).toBeVisible();
 
-    await answerOpenDialog(app, join(folder, 'demo.dxf'));
-    await writeFile(join(folder, 'demo.dxf'), garment(), 'latin1');
-    await clickMenu(app, 'DXF 가져오기');
-    await expect(page.getByText('Demo').first()).toBeVisible();
-    await page.getByRole('textbox', { name: '질문' }).fill('카라가 처져요');
-    await page.getByRole('button', { name: '보내기' }).click();
+    await openPattern(desktop);
+    await ask(page, '카라가 처져요');
     await expect(page.getByRole('button', { name: /달림선/ })).toBeVisible();
     expect(await readFile(logPath, 'utf8')).toContain('총장 74');
   } finally {
