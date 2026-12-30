@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { PatternPreview } from '../canvas';
-import { isUnconfirmed } from '../core/orientation';
-import { isCollar } from '../core/piece-kind';
+import { isCollar, isUnconfirmed } from '../core/piece-kind';
 import type { Pattern, PatternPiece, UpDirection } from '../shared/pattern';
 import { directionOf, type PieceState } from './piece-states';
 
@@ -18,7 +17,7 @@ interface PieceStatusDialogProps {
 }
 
 const SOURCES: Readonly<Record<NonNullable<PatternPiece['upSource']>, string>> = {
-  neck: '위아래: 목·어깨로 확인', shape: '위아래: 밑단 모양으로 확인', user: '위아래: 직접 지정',
+  neck: '위아래: 목·어깨로 확인', shape: '위아래: 암홀, 소매산, 밑위 모양으로 확인', user: '위아래: 직접 지정',
   convention: '위아래: 다른 조각을 보고 추정', guess: '위아래: 모름',
 };
 
@@ -68,7 +67,7 @@ export function PieceStatusDialog({ pattern, states, onCancel, onConfirm }: Piec
       <form onSubmit={(event) => { event.preventDefault(); confirm(); }}>
         <h2 id="pieces-title">조각 상태</h2>
         <p>{needsAnswer
-          ? '‘방향 확인 필요’ 조각의 그림에서 위쪽이 목, 허리, 소매산 쪽인지 확인해 주세요. 반대이면 ‘그림의 위아래가 반대’를 고르세요. 확인한 조각만 수정할 수 있습니다.'
+          ? '목, 어깨, 암홀, 소매산처럼 위쪽을 보여 주는 부위가 뚜렷하지 않은 조각은 밑단 대신 허리를 자를 수 있어 방향을 먼저 묻습니다. ‘방향 확인 필요’ 조각의 그림에서 위쪽이 목, 허리, 소매산 쪽인지 확인해 주세요. 반대이면 ‘그림의 위아래가 반대’를 고르세요. 확인한 조각만 수정할 수 있습니다.'
           : '조각마다 할 수 있는 수정입니다. 위쪽은 목, 허리, 소매산 쪽입니다.'}</p>
         {suggested.length > 0 && (
           <button type="button" className={styles.accept} onClick={acceptSuggestions}>추정한 {suggested.length}개 모두 ‘그림의 위쪽이 맞음’으로 선택</button>

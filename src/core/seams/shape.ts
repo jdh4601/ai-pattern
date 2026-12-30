@@ -2,7 +2,7 @@ import type { PatternPiece, Point } from '../../shared/pattern';
 import { widthBodyShape } from '../armhole-shape';
 import { cross, distance, dot, joinTolerance, last, length, norm, span } from '../geometry';
 import { upDirection } from '../neck';
-import { isUnconfirmed } from '../orientation';
+import { isUnconfirmed } from '../piece-kind';
 
 export interface SeamLine { edgeIds: readonly string[]; points: readonly Point[] }
 
@@ -76,7 +76,8 @@ function sideFrom(lines: readonly SeamLine[], frame: Frame): { side: SeamLine; c
 
 interface Split { left: SeamLine; right: SeamLine; /** From the left side to the right one. */ upper: readonly SeamLine[]; frame: Frame }
 
-function split(piece: PatternPiece): Split | null {
+/** Null when the piece has no two sides that start at one hem. */
+export function splitPiece(piece: PatternPiece): Split | null {
   const lines = ringOf(piece);
   if (lines.length < 4) return null;
   const frame = frameOf(piece, lines);
@@ -144,7 +145,7 @@ const sideIds = (piece: PatternPiece, side: readonly Point[], merged: readonly s
 };
 
 function readBody(piece: PatternPiece): SeamShape | null {
-  const parts = split(piece);
+  const parts = splitPiece(piece);
   if (!parts) return mergedBody(piece);
   const { left, right, upper, frame } = parts;
   const difference = topOf(frame, left) - topOf(frame, right);
@@ -155,7 +156,7 @@ function readBody(piece: PatternPiece): SeamShape | null {
 }
 
 function readSleeve(piece: PatternPiece): SeamShape | null {
-  const parts = split(piece);
+  const parts = splitPiece(piece);
   if (!parts || Math.abs(topOf(parts.frame, parts.left) - topOf(parts.frame, parts.right)) > SAME_LEVEL) return null;
   const { left, right, upper } = parts;
   const base = { piece, part: 'sleeve', isHalf: false, sides: [left, right], shoulders: [] } as const;
@@ -165,7 +166,7 @@ function readSleeve(piece: PatternPiece): SeamShape | null {
 }
 
 function readLeg(piece: PatternPiece): SeamShape | null {
-  const parts = split(piece);
+  const parts = splitPiece(piece);
   if (!parts) return null;
   const { left, right, upper, frame } = parts;
   const base = { piece, part: 'leg', armholes: [], shoulders: [], neck: null, cap: null } as const;

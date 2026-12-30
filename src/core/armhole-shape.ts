@@ -2,7 +2,7 @@ import type { ArmholeAdjustment, NamedPatternLines, Pattern, PatternEdge, Patter
 import type { DxfDocument } from './dxf/document';
 import { blockFor, cross, dot, last, length, norm, scale, span, sub, unit } from './geometry';
 import { upDirection } from './neck';
-import { isUnconfirmed } from './orientation';
+import { isUnconfirmed } from './piece-kind';
 import { isSimple } from './validation';
 
 export interface ArmholeShape {

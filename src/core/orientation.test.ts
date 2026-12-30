@@ -184,3 +184,22 @@ test.each([[0.85, 1], [0.95, 1], [0.85, 0.5]])('a flared skirt named only Front 
   const [piece] = unwrap(engine.open(source)).pattern.pieces;
   expect(piece!.canChangeLength && piece!.up!.y < 0).toBeFalsy();
 });
+
+/** A skirt with a straight waist at the top of the drawing. Its hem is rounded and its sides are waisted, but nothing shows which end is up. */
+const skirt = (waist: number, hip: number, knee: number, hem: number, isHalf: boolean): Pair[] => {
+  const right: Pair[] = [[200 + waist / 2, 700], [200 + hip / 2, 500], [200 + knee / 2, 220], [200 + hem / 2, 45], [200 + 0.3 * hem, 15], [200, 0]];
+  const left: Pair[] = isHalf ? [[200, 700]] : right.slice(0, -1).reverse().map(([x, y]): Pair => [400 - x, y]);
+  return [...right, ...left];
+};
+
+test('a skirt whose sides alone curve inwards is never cut at the waist', () => {
+  const wrong: string[] = [];
+  for (const waist of [240, 300, 340, 380, 400]) for (const hip of [380, 400, 440]) for (const knee of [240, 300, 360]) {
+    for (const hem of [340, 396, 420, 480]) for (const isHalf of [false, true]) for (const name of ['Front', '11']) {
+      const session = unwrap(engine.open(dxf(block(name, 'M', [...poly(1, skirt(waist, hip, knee, hem, isHalf)), ...line(7, [230, 500], [230, 300])]))));
+      const piece = session.pattern.pieces[0]!;
+      if (piece.canChangeLength && piece.up!.y < 0) wrong.push([waist, hip, knee, hem, isHalf, name].join('/'));
+    }
+  }
+  expect(wrong).toEqual([]);
+});

@@ -1,7 +1,7 @@
 import type { Pattern, PatternPiece, SeamKind, SeamPair, SeamPart, SeamQuestion } from '../../shared/pattern';
 import { dot, length, norm, span } from '../geometry';
 import { upDirection } from '../neck';
-import { isUnconfirmed } from '../orientation';
+import { isUnconfirmed } from '../piece-kind';
 import { isCollar } from '../piece-kind';
 import { readSeams, reversed, type SeamLine, type SeamShape } from './shape';
 

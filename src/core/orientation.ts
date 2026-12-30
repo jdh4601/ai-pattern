@@ -1,7 +1,8 @@
 import type { OpenOptions, PatternPiece, Point, UpDirection } from '../shared/pattern';
-import { convexHull, cross, dot, norm, span, sub, unit } from './geometry';
+import { convexHull, cross, dot, last, norm, span, sub, unit } from './geometry';
 import { knownUp } from './neck';
 import { isCollar } from './piece-kind';
+import { readSeams, splitPiece, type SeamShape } from './seams/shape';
 
 export const DIRECTIONS: Readonly<Record<UpDirection, Point>> = {
   up: { x: 0, y: 1 }, down: { x: 0, y: -1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 },
@@ -15,15 +16,12 @@ const END = 0.2;
 const LEVEL = 0.4, NOT_LEVEL = 0.3;
 /** Share of the width by which the upper end curves inwards. In the bundled patterns it is at least 0.025. */
 const HOLLOW = 0.02;
+/** Share of the width by which a shoulder may reach beyond the underarm. */
+const BESIDE = 0.01;
 /** A hem of a body is nearly as wide as the piece. */
 const WIDE = 0.85;
 /** A narrower cuff or trouser hem counts only when the piece is widest below this share of its height: a flared hem is wider. */
 const WIDEST_BELOW = 0.85;
-
-/** An underarm lies lower than this share of the height below the upper end. */
-const TOP = 0.15;
-/** Share of the width. The shoulder tip of a bundled back lies 0.02 outside its hem. */
-const FLARE = 0.03;
 
 /** The axis of the file that the grainline follows from its first to its last point. */
 function arrowOf({ grainline }: PatternPiece): Point | null {
@@ -45,46 +43,54 @@ function levelShare(outline: readonly Point[], up: Point, width: number): number
   return covered / width;
 }
 
-/** A neck, armhole, cap or crotch curves inwards. The rounded hem of a skirt and the bottom of a pocket do not. */
-function isHollowAbove(outline: readonly Point[], up: Point, width: number): boolean {
-  const hull = convexHull(outline), levels = outline.map((p) => dot(p, up));
-  const middle = (Math.min(...levels) + Math.max(...levels)) / 2;
+/** A shoulder runs from the armhole towards the centre. The hem of a skirt read upside down runs outwards from the knee. */
+function hasShoulders({ isHalf, neck, sides, shoulders }: SeamShape, up: Point): boolean {
+  const across = (p: Point) => cross(up, p);
+  const centre = isHalf && neck ? across(last(neck.points)) : (across(sides[0]!.points[0]!) + across(last(sides).points[0]!)) / 2;
+  const isInward = (points: readonly Point[]) => Math.abs(across(last(points)) - centre) < Math.abs(across(points[0]!) - centre);
+  // The half of a body whose armhole and side are one curve has no centre here, and its shoulder was checked with the armhole.
+  return (isHalf && !neck) || shoulders.every(({ points }) => isInward(points));
+}
+
+/** Whether a neck, armhole, cap or crotch curves inwards above the side seams and between them. */
+function isHollowBetweenSides(piece: PatternPiece, up: Point, width: number): boolean {
+  const parts = splitPiece({ ...piece, up });
+  if (!parts) return false;
+  const across = (p: Point) => cross(up, p);
+  const upper = parts.upper.flatMap(({ points }) => points), ends = [parts.left, parts.right].map(({ points }) => across(last(points)));
+  const isBetween = (p: Point) => across(p) >= Math.min(...ends) - BESIDE * width && across(p) <= Math.max(...ends) + BESIDE * width;
+  const hull = convexHull(piece.outline);
   const depth = (p: Point) => Math.min(...hull.map((a, i) => {
     const side = sub(hull[(i + 1) % hull.length]!, a);
     return Math.abs(cross(side, sub(p, a))) / norm(side);
   }));
-  return outline.some((p, i) => levels[i]! >= middle && depth(p) >= HOLLOW * width);
+  return upper.every(isBetween) && upper.some((p) => depth(p) >= HOLLOW * width);
 }
 
-/** A flared hem read upside down reaches further out than the straight waist, which would then be the hem. */
-function isFlaredAbove(levels: readonly number[], sides: readonly number[], width: number): boolean {
-  const highest = Math.max(...levels), lowest = Math.min(...levels), height = highest - lowest;
-  const low = sides.filter((_, i) => levels[i]! <= lowest + END * height);
-  const isOnlyAbove = (widest: number) => sides.every((side, i) => Math.abs(side - widest) > 0.5 || levels[i]! > highest - TOP * height);
-  const left = Math.min(...sides), right = Math.max(...sides);
-  const flare = (isOnlyAbove(left) ? Math.min(...low) - left : 0) + (isOnlyAbove(right) ? right - Math.max(...low) : 0);
-  return flare > FLARE * width;
+/** Whether the piece itself shows its upper end. Curved sides alone do not: a skirt has them both ways. */
+function hasUpperEnd(piece: PatternPiece, up: Point, width: number): boolean {
+  const seams = readSeams({ ...piece, up, upSource: 'user' });
+  if (seams?.shoulders.length) return hasShoulders(seams, up);
+  if (!seams && (piece.kind === 'front' || piece.kind === 'back')) return false;
+  return isHollowBetweenSides(piece, up, width);
 }
 
 /** Whether the piece has a straight hem at its lower end only. The straight waist of a skirt must not be taken for one. */
-function hasHemBelow({ outline, kind }: PatternPiece, up: Point): boolean {
+function hasHemBelow(piece: PatternPiece, up: Point): boolean {
+  const { outline, kind } = piece;
   const levels = outline.map((p) => dot(p, up)), sides = outline.map((p) => cross(up, p));
   const width = Math.max(...sides) - Math.min(...sides);
   // The waist of a skirt can be as straight and nearly as wide as a hem.
   if (width === 0 || kind === 'skirt') return false;
   const below = levelShare(outline, up, width), above = levelShare(outline, { x: -up.x, y: -up.y }, width);
   if (below < LEVEL || above > NOT_LEVEL) return false;
-  if (!isHollowAbove(outline, up, width)) return false;
-  if (isFlaredAbove(levels, sides, width)) return false;
+  if (!hasUpperEnd(piece, up, width)) return false;
   if (below >= WIDE) return true;
   if (kind === 'front' || kind === 'back') return false;
   const low = Math.min(...levels), height = Math.max(...levels) - low;
   const widest = [Math.min(...sides), Math.max(...sides)].map((side) => levels[sides.indexOf(side)]!);
   return widest.every((level) => level <= low + WIDEST_BELOW * height);
 }
-
-/** Nothing on the piece itself shows which end is up, and the user has not said it either. */
-export const isUnconfirmed = ({ upSource }: PatternPiece): boolean => upSource === 'guess' || upSource === 'convention';
 
 type Oriented = Required<Pick<PatternPiece, 'up' | 'upSource'>>;
 

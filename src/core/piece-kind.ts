@@ -60,3 +60,6 @@ export function kindsOf(pieces: readonly PieceLabels[]): (PieceKind | null)[] {
 /** A file with two collars has no piece in the role of the collar, but both are still collars. */
 export const isCollar = ({ role, kind }: PatternPiece): boolean =>
   role === 'collar' || (kind === 'collar' && role !== 'front' && role !== 'back');
+
+/** Nothing on the piece itself shows which end is up, and the user has not said it either. */
+export const isUnconfirmed = ({ upSource }: PatternPiece): boolean => upSource === 'guess' || upSource === 'convention';
