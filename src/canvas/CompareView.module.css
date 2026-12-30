@@ -7,17 +7,23 @@
 .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 24px; }
 .group, .grid { display: contents; }
 .group h3 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 14px; font-weight: 600; }
-.scroll { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; align-items: stretch; align-content: start; }
+.scroll { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 12px; align-items: stretch; align-content: start; }
 .card { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 12px; text-align: left; border: 1px solid var(--border); border-radius: 8px; background: var(--card); cursor: pointer; min-width: 0; }
 .card:hover { background: var(--control); }
 .card[aria-pressed='true'] { border-color: var(--border-strong); }
 .card:focus-visible, .close:focus-visible { outline: 2px solid var(--label); outline-offset: 2px; }
 .title { font-size: 14px; overflow-wrap: anywhere; }
 .drawings { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; }
-.piece { flex: none; width: 120px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--secondary); }
-.piece span { width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drawing { display: block; width: 120px; height: 120px; background: var(--canvas); border: 1px solid var(--separator); border-radius: 5px; overflow: hidden; }
+.piece { flex: none; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--secondary); }
+.caption { width: 100%; display: flex; justify-content: center; align-items: center; gap: 6px; }
+.piece span { min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.full { width: 100%; }
+.half { width: calc(50% - 3px); }
+.third { width: calc(33.333% - 4px); }
+.drawing { display: block; width: 100%; background: var(--canvas); border: 1px solid var(--separator); border-radius: 5px; overflow: hidden; }
 .original { fill: none; stroke: var(--label); stroke-width: 1; stroke-linejoin: round; stroke-linecap: round; }
+.locator { flex: none; width: 44px; height: 56px; fill: none; stroke: var(--secondary); stroke-width: 1; overflow: visible; }
+.locatorWindow { stroke: var(--change); stroke-width: 1.5; }
 .noDrawing { height: 120px; display: grid; place-items: center; color: var(--secondary); }
 .details { flex: 1; display: flex; flex-direction: column; gap: 6px; }
 .measures { display: flex; flex-direction: column; gap: 3px; }

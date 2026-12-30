@@ -65,10 +65,17 @@ test('mounts drawing paths only when a card is near the viewport', () => {
     expect(observers).toHaveLength(20);
     expect(container.querySelectorAll('svg')).toHaveLength(0);
     act(() => observers[0]!([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
-    expect(container.querySelectorAll('svg')).toHaveLength(2);
+    expect(container.querySelectorAll('svg[data-piece-id]')).toHaveLength(2);
     act(() => observers[0]!([{ isIntersecting: false } as IntersectionObserverEntry], {} as IntersectionObserver));
     expect(container.querySelectorAll('svg')).toHaveLength(0);
   } finally {
     globalThis.IntersectionObserver = original;
   }
+});
+
+test('shows where an enlarged part lies on the whole piece', () => {
+  const { container } = render(<CompareView cards={cards(2)} index={0} onSelect={jest.fn()} onClose={jest.fn()} />);
+  expect(container.querySelector('[data-locator-piece="front"] rect[data-part="locator-window"]')).not.toBeNull();
+  // The collar window already shows the whole piece.
+  expect(container.querySelector('[data-locator-piece="collar"]')).toBeNull();
 });

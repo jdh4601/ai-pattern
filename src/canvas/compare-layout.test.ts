@@ -1,5 +1,5 @@
 import type { SolutionCard } from '../shared/ui';
-import { compareGroups, compareMeasurements, compareDrawings } from './compare-layout';
+import { compareDrawings, compareGroupRows, compareGroups, compareMeasurements } from './compare-layout';
 import { createCollarMatchPreview, createNeckRaisePreview, createSampleSession } from './test-fixture';
 
 const before = createSampleSession();
@@ -44,4 +44,30 @@ test('groups compound changes by their ordered steps and target pieces', () => {
     return { ...card, preview: { ...card.preview, adjustment: { kind: 'compound', steps: index === 2 ? [balance, shoulder] : [shoulder, balance] } } };
   });
   expect(compareGroups(cards).map(group => group.entries.map(entry => entry.index))).toEqual([[0, 1], [2], [3]]);
+});
+
+test('gives a piece one size for every card, so that its scale is the same everywhere', () => {
+  const cards = [comparisonCard(0), { ...comparisonCard(1), preview: createCollarMatchPreview(before) }];
+  // The collar is alone in the second card, but shares the first one with the front.
+  expect([...compareDrawings(cards).sizes]).toEqual([['front', 'half'], ['collar', 'half']]);
+  expect(compareDrawings([cards[1]!]).sizes.get('collar')).toBe('full');
+});
+
+test('draws a wide change alone on its row as a wide window, not a square', () => {
+  const { windows } = compareDrawings([{ ...comparisonCard(0), preview: createCollarMatchPreview(before) }]);
+  const window = windows.get('collar')!;
+  expect(window.width / window.height).toBeGreaterThanOrEqual(1.5);
+});
+
+test('says how much each value changed when amounts of one group round to the same text', () => {
+  const measurements = comparisonCard(0).preview.measurementsBefore!;
+  const card = (index: number, collarLength: number) => {
+    const { preview } = comparisonCard(index);
+    return { ...comparisonCard(index), preview: { ...preview, measurementsAfter: { ...measurements, collarLength } } };
+  };
+  const cards = [card(0, measurements.collarLength - 2), card(1, measurements.collarLength - 2.4)];
+  const changes = compareGroupRows(cards).map(rows => rows.find(row => row.label === '카라 길이'));
+  expect(changes[0]?.after).toBe(changes[1]?.after);
+  expect(changes.map(row => row?.change)).toEqual(['−2.0mm', '−2.4mm']);
+  expect(compareGroupRows([cards[0]!])[0]?.every(row => row.change === undefined)).toBe(true);
 });
