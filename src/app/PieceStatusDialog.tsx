@@ -24,7 +24,7 @@ const SOURCES: Readonly<Record<NonNullable<PatternPiece['upSource']>, string>> =
 interface RowProps { pattern: Pattern; state: PieceState; turn: Turn | undefined; onTurn(turn: Turn): void }
 
 function Row({ pattern, state, turn, onTurn }: RowProps) {
-  const { piece, changes, reason, needsDirection, isSuggested, canTurn } = state;
+  const { piece, changes, reason, refused, needsDirection, isSuggested, canTurn } = state;
   const status = needsDirection ? '방향 확인 필요' : changes.length > 0 ? `수정 가능: ${changes.join(', ')}` : '수정할 수 없음';
   return (
     <li className={styles.row} aria-label={piece.name}>
@@ -36,6 +36,9 @@ function Row({ pattern, state, turn, onTurn }: RowProps) {
         <strong>{piece.name}</strong>
         <span>{status}</span>
         {reason && <span className={styles.detail}>{reason}</span>}
+        {refused.map(({ changes: names, reason: message }) => (
+          <span key={message} className={styles.detail}>할 수 없는 수정: {names.join(', ')}. {message}</span>
+        ))}
         {(!reason || isSuggested) && piece.upSource && <span className={styles.detail}>{SOURCES[piece.upSource]}</span>}
       </span>
       {canTurn && (

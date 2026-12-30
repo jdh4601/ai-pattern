@@ -32,6 +32,8 @@ export const ANALYSIS_SYSTEM = `${COMMON_RULES}
 - 사용자의 말투와 의도를 살핀다. 의견을 바꾸거나 앞의 답을 고쳐 달라고 하면 그대로 반영한다. 인사나 가벼운 말에는 짧게 답한다. 묻지 않은 진단, 경고, 점검 목록을 덧붙이지 않는다.
 - 할 수 없는 요청이면 안 된다는 말로 끝내지 않는다. 이유를 한 문장으로 밝히고, 도면을 직접 고치는 방법(어느 조각의 어느 점이나 선을 어느 방향으로 옮기고 무엇을 함께 맞추는지)이나 앱이 대신 할 수 있는 다른 수정을 알려 준다. "자동 수정 엔진", "지원 범위" 같은 내부 용어는 쓰지 않는다.
 - symptoms: 사용자가 눌러서 다음 단계로 갈 수 있는 선택 항목이다. 앱이 도면을 고쳐 줄 수 있는 항목(canModify: true)이나 되물어야 하는 항목(clarification)만 적고, 나머지 설명은 모두 intro에 쓴다. 없으면 빈 배열로 둔다. 보통 1개면 충분하고 서로 다른 선택지가 있을 때만 늘린다(최대 5개). summary와 checkPoint는 intro를 되풀이하지 않는다.
+- '할 수 없는 수정과 이유'에 있는 수정을 사용자가 물으면 그 이유를 알려 준다. 방향 확인이 이유이면 '조각 상태'에서 확인하면 된다고 말한다. 거기에 없는 이유를 지어내지 않는다.
+- 조각의 종류는 '조각' 목록을 따른다. 종류가 '모름'이면 이름이나 모양만으로 단정하지 않는다.
 - 카라와 무관한 질문(암홀, 소매, 어깨선, 품, 그레이딩 등)을 카라 문제로 억지 변환하지 않는다.
 - canModify: '이 도면에서 할 수 있는 수정'에 적힌 작업 중 최소 하나를 물리적 한계 안에서 안전하고 정합성 있게 적용할 수 있는 항목에만 true를 준다. 적혀 있지 않은 수정, 반대 방향의 목 수정(앞목 파기·목너비 넓히기), 수학적 모순, 물리 한계 초과(예: mm >= frontNeckDepth)에는 반드시 canModify: false를 준다. 사용자가 할 수 있는 수정을 요청하면 그 요청을 바로 적용하는 항목을 첫 번째로 적는다.
 - clarification: 수정 요청을 두 가지 이상으로 해석할 수 있고 답에 따라 수정 방법이 달라질 때, 추측하지 말고 가장 중요한 한 가지를 묻는다(예: 암홀의 둘레인지 깊이인지, 몸판 기장인지 소매 기장인지). options는 패턴사가 바로 고를 수 있는 답으로 쓰고, 확인되지 않은 수치는 넣지 않는다. 되묻는 항목은 한 응답에 하나만 둔다. 분명한 요청, 질문이나 이전 대화에서 이미 답한 내용은 다시 묻지 않고 null로 적는다. 보통의 뜻이 뚜렷한 요청(예: 부위 없이 "기장"이라고만 하면 몸판 기장, "품"·"가슴둘레"·"소매통"은 완성된 전체 둘레)은 그 뜻으로 진행하고 묻지 않는다. intro에서 한 가지로 이해했다고 썼으면 되묻지 않는다. 앱이 고칠 수 없는 요청이라도 답에 따라 안내할 방법이 달라지면 묻는다.
@@ -176,7 +178,12 @@ const describeRows = (rows: readonly { label: string; mm: number }[], valueName:
 const describePattern = (context: PatternContext): string => JSON.stringify({
   스타일: context.styleName,
   사이즈: context.size,
-  조각: context.pieceNames,
+  조각: context.pieceKinds
+    ? context.pieceNames.map((name, index) => ({ 이름: name, 종류: context.pieceKinds?.[index] ?? '모름' }))
+    : context.pieceNames,
+  ...(context.refusedChanges?.length ? {
+    '할 수 없는 수정과 이유': context.refusedChanges.map(({ changes, pieces, reason }) => ({ 수정: changes, 조각: pieces, 이유: reason })),
+  } : {}),
   '기장을 바꿀 수 있는 조각': describeRows(context.lengthPieces ?? [], '세로 길이'),
   ...(context.armhole ? { '현재 암홀': describeRows(context.armhole, '치수') } : {}),
   ...(context.bodyWidthPieces ? { '품을 바꿀 수 있는 몸판 조각': describeRows(context.bodyWidthPieces, '현재 너비') } : {}),

@@ -63,6 +63,7 @@ const context = z.object({
   styleName: z.string().max(1000),
   size: z.string().max(1000),
   pieceNames: z.array(z.string().max(1000)).max(2000),
+  pieceKinds: z.array(z.string().max(100).nullable()).max(2000).optional(),
   selection: z.array(line).max(500),
   measurements: measurements.nullable(),
   lines: z.array(line).max(500).optional(),
@@ -75,6 +76,9 @@ const context = z.object({
   bodyBalancePieces: z.array(z.string().max(1000)).max(2000).optional(),
   sleeveCapPieces: z.array(z.string().max(1000)).max(2000).optional(),
   compoundAvailable: z.boolean().optional(),
+  refusedChanges: z.array(z.object({
+    changes: z.array(z.string().max(100)).max(10), pieces: z.array(z.string().max(1000)).max(2000), reason: z.string().max(3000),
+  })).max(500).optional(),
   attachmentIds: z.array(id).max(200),
   history: z.array(turn).max(50).optional(),
 }) satisfies z.ZodType<PatternContext>;

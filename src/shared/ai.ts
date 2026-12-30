@@ -26,6 +26,8 @@ export interface PatternContext {
   styleName: string;
   size: string;
   pieceNames: readonly string[];
+  /** The kind of each piece in the order of `pieceNames`, as Korean copy. null: not known. */
+  pieceKinds?: readonly (string | null)[];
   selection: readonly { label: string; mm: number }[];
   /** null when the neck and collar cannot be measured. Then neck-dependent adjustments cannot be calculated. */
   measurements: Measurements | null;
@@ -45,9 +47,14 @@ export interface PatternContext {
   sleeveCapPieces?: readonly string[];
   /** A combination of different adjustments has passed a trial. */
   compoundAvailable?: boolean;
+  /** Changes of the shoulder and balance that the engine refused on a trial. */
+  refusedChanges?: readonly RefusedChange[];
   attachmentIds: readonly string[];
   history?: readonly ConversationTurn[];
 }
+
+/** Pieces that cannot be changed in these ways for the same reason. The reason is the message of the engine. */
+export interface RefusedChange { changes: readonly string[]; pieces: readonly string[]; reason: string }
 
 /** How the model used each attachment. Every attachment appears exactly once. */
 /** `note` is empty when every sentence quoted a number that the attached text does not contain. */

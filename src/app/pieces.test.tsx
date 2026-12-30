@@ -157,3 +157,10 @@ test('a piece with an open outline is named when the file is opened and in the l
   expect(screen.getByText(/‘Sleeve’ 조각: 외곽선/)).toBeInTheDocument();
   expect(openDialog(/^방향 확인/).getByRole('listitem', { name: 'Sleeve' })).toHaveTextContent(/수정할 수 없음외곽선/);
 });
+
+test('the changes of the shoulder and balance that do not work are listed with the reason of the engine', async () => {
+  await openFile(templateText('GMX1416S18_AAMA.DXF'));
+  const row = openDialog(/^조각 상태/).getByRole('listitem', { name: 'GMX1416S18FR' });
+  expect(row).toHaveTextContent('할 수 없는 수정: 어깨 경사, 어깨선 위치, 앞뒤 기장 밸런스');
+  expect(row).toHaveTextContent('‘GMX1416S18FR’에서 어깨선과 암홀을 구분할 수 없습니다.');
+});

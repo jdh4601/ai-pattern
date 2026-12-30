@@ -1,7 +1,8 @@
 import { patternEngine as engine } from '../core/index';
 import { garment, jacket, JACKET_UP, unwrap } from '../core/sample';
 import type { PatternEngine, PatternSession } from '../shared/pattern';
-import { describeAbilities } from './abilities';
+import { templateText } from '../core/testing-templates';
+import { describeAbilities, describeRefusals, groupRefusals } from './abilities';
 
 const open = (source: string): PatternSession => unwrap(engine.open(source));
 
@@ -39,4 +40,32 @@ test('new fit abilities require successful trials, with both bodies in one shoul
     shoulderSlopePieces: ['Body FR'], shoulderSeamPairs: [['Body FR', 'Body BK']],
   });
   expect(preview).toHaveBeenCalledWith(session, expect.objectContaining({ kind: 'compound' }));
+});
+
+test('says why the shoulder and balance cannot be changed, in the words of the engine', () => {
+  const session = open(templateText('GMX1416S18_AAMA.DXF'));
+  const refusals = describeRefusals(engine, session);
+  const reason = '‘GMX1416S18FR’에서 어깨선과 암홀을 구분할 수 없습니다.';
+  expect(refusals.filter(({ piece }) => piece === 'GMX1416S18FR')).toEqual([
+    { piece: 'GMX1416S18FR', change: '어깨 경사', reason },
+    { piece: 'GMX1416S18FR', change: '어깨선 위치', reason },
+    { piece: 'GMX1416S18FR', change: '앞뒤 기장 밸런스', reason },
+  ]);
+});
+
+test('nothing is refused where the changes work', () => {
+  expect(describeRefusals(engine, open(templateText('GMX1016S18_AAMA.DXF')))).toEqual([]);
+});
+
+test('pieces and changes with the same reason are told once', () => {
+  const session = open(templateText('GMX1416S18_AAMA.DXF'));
+  expect(groupRefusals(describeRefusals(engine, session))).toEqual([{
+    changes: ['어깨 경사', '어깨선 위치', '앞뒤 기장 밸런스'], pieces: ['GMX1416S18FR', 'GMX1416S18BK'],
+    reason: '해당 조각에서 어깨선과 암홀을 구분할 수 없습니다.',
+  }]);
+});
+
+test('a piece whose upper end is not confirmed says that confirming it comes first', () => {
+  const refusals = describeRefusals(engine, unwrap(engine.open(jacket())));
+  expect(refusals).toContainEqual({ piece: 'Body_Front', change: '어깨 경사', reason: '‘Body_Front’ 조각의 위아래를 먼저 확인해 주세요.' });
 });

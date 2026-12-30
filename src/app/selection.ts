@@ -1,7 +1,8 @@
 import type { ConversationTurn, PatternContext } from '../shared/ai';
 import type { EdgeRef, EdgeRole, PatternEdge, PatternEngine, PatternSession } from '../shared/pattern';
 import type { MeasureRow, SentQuestion } from '../shared/ui';
-import { describeAbilities } from './abilities';
+import { describeAbilities, describeRefusals, groupRefusals } from './abilities';
+import { kindLabelOf } from './piece-labels';
 import { describeLengthPieces, describeLines, lengthOf, lineLabel } from './lines';
 
 type RowKey = 'frontNeckWidth' | 'backNeckWidth' | 'frontShoulder' | 'backShoulder' | 'collarLength' | 'neckTotal' | 'armholeTotal';
@@ -79,16 +80,19 @@ export function toPatternContext(
   history?: readonly ConversationTurn[],
 ): PatternContext {
   const lengthPieces = describeLengthPieces(session.pattern);
+  const refusedChanges = groupRefusals(describeRefusals(engine, session));
   return {
     question: question.text,
     styleName: session.pattern.styleName,
     size: session.pattern.size,
     pieceNames: session.pattern.pieces.map(({ name }) => name),
+    pieceKinds: session.pattern.pieces.map(kindLabelOf),
     selection: contextSelection(session, refs),
     ...(session.measurements.ok
       ? { measurements: session.measurements.value } : { measurements: null, lines: describeLines(session.pattern) }),
     ...(lengthPieces.length > 0 ? { lengthPieces } : {}),
     ...describeAbilities(engine, session),
+    ...(refusedChanges.length > 0 ? { refusedChanges } : {}),
     attachmentIds: question.attachments.map(({ id }) => id),
     ...(history && history.length > 0 ? { history } : {}),
   };

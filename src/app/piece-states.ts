@@ -1,5 +1,5 @@
 import type { PatternEngine, PatternPiece, PatternSession, UpDirection } from '../shared/pattern';
-import { describeAbilities } from './abilities';
+import { describeAbilities, describeRefusals } from './abilities';
 
 export interface PieceState {
   piece: PatternPiece;
@@ -7,6 +7,8 @@ export interface PieceState {
   changes: readonly string[];
   /** Why the piece cannot be changed. */
   reason: string | null;
+  /** Changes of the shoulder and balance that do not work, one entry for each message of the engine. */
+  refused: readonly { changes: readonly string[]; reason: string }[];
   needsDirection: boolean;
   /** The direction on screen comes from other pieces, and only has to be confirmed. */
   isSuggested: boolean;
@@ -29,6 +31,7 @@ export function countUnknownDirections({ pattern }: PatternSession): { main: num
 export function pieceStates(engine: Pick<PatternEngine, 'preview'>, session: PatternSession): readonly PieceState[] {
   const { armhole = [], bodyWidthPieces = [], sleeveWidthPieces = [] } = describeAbilities(engine, session);
   const hasNeck = session.measurements.ok;
+  const refusals = describeRefusals(engine, session);
   return session.pattern.pieces.map((piece) => {
     const { name, role, blocked, canChangeLength, upSource } = piece;
     const isIn = (rows: readonly { label: string }[]) => rows.some(({ label }) => label === name);
@@ -43,7 +46,10 @@ export function pieceStates(engine: Pick<PatternEngine, 'preview'>, session: Pat
     ];
     const reason = changes.length > 0 ? null : role === 'collar' || piece.kind === 'collar' ? NO_NECK : blocked?.message ?? (canChangeLength ? NO_ROOM : null);
     const needsDirection = isBlockedByDirection(piece);
-    return { piece, changes, reason, needsDirection, isSuggested: needsDirection && upSource === 'convention', canTurn: needsDirection || (hasRoom && upSource !== 'neck') };
+    const own = refusals.filter((refusal) => refusal.piece === name);
+    const refused = [...new Set(own.map((refusal) => refusal.reason))]
+      .map((message) => ({ changes: own.filter((refusal) => refusal.reason === message).map(({ change }) => change), reason: message }));
+    return { piece, changes, reason, refused, needsDirection, isSuggested: needsDirection && upSource === 'convention', canTurn: needsDirection || (hasRoom && upSource !== 'neck') };
   });
 }
 

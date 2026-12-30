@@ -176,3 +176,15 @@ describe('trial-verified fit abilities', () => {
     expect(advertised({ ...empty, bodyBalancePieces: [], compoundAvailable: false })).toContain('canModify는 모두 false');
   });
 });
+
+it('tells what cannot be changed with the reason, and the kind of each piece', () => {
+  const text = describeQuestion({
+    ...context, pieceNames: ['FRONT', 'LEG'], pieceKinds: ['앞판', null],
+    refusedChanges: [{ changes: ['어깨 경사'], pieces: ['FRONT'], reason: '해당 조각에서 어깨선과 암홀을 구분할 수 없습니다.' }],
+  });
+  expect(text).toMatch(/"이름": "FRONT",\s*"종류": "앞판"/);
+  expect(text).toMatch(/"이름": "LEG",\s*"종류": "모름"/);
+  expect(text).toContain('"할 수 없는 수정과 이유"');
+  expect(text).toContain('해당 조각에서 어깨선과 암홀을 구분할 수 없습니다.');
+  expect(ANALYSIS_SYSTEM).toContain('할 수 없는 수정과 이유');
+});

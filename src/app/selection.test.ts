@@ -1,3 +1,6 @@
+import { patternEngine as coreEngine } from '../core/index';
+import { unwrap } from '../core/sample';
+import { templateText } from '../core/testing-templates';
 import type { EdgeRole, Measurements, PatternSession } from '../shared/pattern';
 import { err, ok } from '../shared/result';
 import { describeSelection, toPatternContext } from './selection';
@@ -47,7 +50,13 @@ test('named lines fall back to their own length when the garment cannot be measu
 test('the AI context carries the question, the selection and every attachment', () => {
   const question = { text: '카라가 처져요', selectionLabels: ['앞목둘레'], attachments: [{ id: 'a' }, { id: 'b' }] } as never;
   expect(toPatternContext(engine, session, question, [{ pieceId: 'p', edgeId: 'front-neck' }])).toEqual({
-    question: '카라가 처져요', styleName: 'POLO', size: '50', pieceNames: ['FR'],
+    question: '카라가 처져요', styleName: 'POLO', size: '50', pieceNames: ['FR'], pieceKinds: [null],
     selection: [{ label: '앞목너비 (반쪽)', mm: 78 }, { label: '선택한 선: 앞목둘레', mm: 50 }], measurements, attachmentIds: ['a', 'b'],
   });
+});
+
+test('the AI is told the kind of each piece, and nothing where it is unknown', () => {
+  const session = unwrap(coreEngine.open(templateText('GLX4802S19_AAMA.DXF')));
+  const asked = { text: '소매를 줄여 주세요', selectionLabels: [], edges: [], attachments: [] };
+  expect(toPatternContext(coreEngine, session, asked, []).pieceKinds).toEqual(['바지', '바지', '바지']);
 });
