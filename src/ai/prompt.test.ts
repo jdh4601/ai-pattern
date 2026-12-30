@@ -77,7 +77,7 @@ it('tells SOLUTION_SYSTEM there is no upper cap on proposals and explains how to
   expect(SOLUTION_SYSTEM).not.toContain('세 가지를 억지로 다 채우지 않는다');
   expect(SOLUTION_SYSTEM).toContain('개수 상한은 없');
   expect(SOLUTION_SYSTEM).toContain('서로 다른 원인이나 수정 방법을 먼저');
-  expect(SOLUTION_SYSTEM).toContain('summary에 이유를 쓴다');
+  expect(SOLUTION_SYSTEM).toContain('summary에 모자란 이유');
 });
 
 test('a pattern without measurements sends its lines, which may then be quoted', () => {
@@ -146,8 +146,8 @@ describe('fit adjustments in the conversation', () => {
     for (const amount of ['4.0mm', '5.0mm', '7.0mm', '3.0mm']) expect(knownNumbersSource(ask)).toContain(amount);
   });
 
-  it('asks for genuinely different methods and keeps any manual-only methods in prose', () => {
-    expect(SOLUTION_SYSTEM).toContain('조정량만 바꾼 안으로 개수를 채우지 않는다');
+  it('asks for different kinds of methods first and keeps any manual-only methods in prose', () => {
+    expect(SOLUTION_SYSTEM).toContain('모자랄 때만 조정량을 달리한');
     expect(SOLUTION_SYSTEM).toContain('그릴 수 없는 방법은 글로 따로 안내한다');
     expect(SOLUTION_SYSTEM).toContain('실제로 제안한 수정안의 수와 이유');
   });
@@ -187,4 +187,15 @@ it('tells what cannot be changed with the reason, and the kind of each piece', (
   expect(text).toContain('"할 수 없는 수정과 이유"');
   expect(text).toContain('해당 조각에서 어깨선과 암홀을 구분할 수 없습니다.');
   expect(ANALYSIS_SYSTEM).toContain('할 수 없는 수정과 이유');
+});
+
+it('gathers a requested number of solutions into one card and does not argue against the number', () => {
+  expect(ANALYSIS_SYSTEM).toContain('개수를 말하거나 한 번에, 또는 여러 개를 비교');
+  expect(ANALYSIS_SYSTEM).toContain('카드 하나에 모은다');
+  expect(ANALYSIS_SYSTEM).toContain('개수를 사양하거나');
+  expect(SOLUTION_SYSTEM).toContain('모든 원인');
+  expect(SOLUTION_SYSTEM).toContain('단독 수정, 묶음 수정, 방향이 반대인 안');
+  expect(SOLUTION_SYSTEM).toContain('모자랄 때만 조정량을 달리한');
+  expect(SOLUTION_SYSTEM).toContain('어느 원인일 때 맞는지');
+  expect(SOLUTION_SYSTEM).toContain('CAD에서 직접');
 });
