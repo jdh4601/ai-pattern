@@ -11,6 +11,7 @@ export interface Block {
   id: string;
   name: string;
   size: string;
+  category?: string;
   paths: readonly Path[];
 }
 export interface DxfDocument {
@@ -97,7 +98,9 @@ function readBlock(header: Entity, stream: Generator<Entity>): Block {
       case 'ENDBLK': {
         const id = get(header, 2);
         if (poly || !id) throw new Error();
-        return { id, paths, size: labels.get('size') ?? '', name: displayName(labels.get('piece name') || id) };
+        const category = labels.get('category');
+        return { id, paths, size: labels.get('size') ?? '', name: displayName(labels.get('piece name') || id),
+          ...(category ? { category: displayName(category) } : {}) };
       }
     }
   }

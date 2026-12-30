@@ -5,6 +5,8 @@ export interface Point { x: number; y: number }
 export interface Rect { x: number; y: number; width: number; height: number }
 
 export type PieceRole = 'front' | 'back' | 'collar' | 'other';
+/** What the name and the category in the file say. `lower` is any part of trousers. */
+export type PieceKind = 'front' | 'back' | 'collar' | 'sleeve' | 'lower' | 'auxiliary';
 export type EdgeRole =
   | 'front-neck' | 'back-neck' | 'front-shoulder' | 'back-shoulder'
   | 'front-armhole' | 'back-armhole' | 'collar-attach' | 'other';
@@ -22,6 +24,8 @@ export interface PatternPiece {
   name: string;
   /** null: the piece could not be identified and the user must choose. */
   role: PieceRole | null;
+  /** null: the labels are missing or disagree. */
+  kind?: PieceKind | null;
   outline: readonly Point[];
   edges: readonly PatternEdge[];
   internalLines: readonly (readonly Point[])[];

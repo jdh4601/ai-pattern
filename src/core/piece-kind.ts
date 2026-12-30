@@ -1,0 +1,53 @@
+import type { PieceKind } from '../shared/pattern';
+
+interface PieceLabels { name: string; category?: string | undefined }
+
+const AUXILIARY = /pocket|cuff|placket|yoke|facing|lining|interlin|hood|flap|waist\s?band|주머니|안단|안감|커프스|(?:^|[\s_-])(?:tab|stand)(?:$|[\s_-])/i;
+const LOWER = /(?:^|[\s_-])(?:leg|pants?|trousers?|shorts?)(?:$|[\s_-])/i;
+const SLEEVE = /sleeve|소매|(?:^|[\s_-])SL\d*(?:$|[\s_-])/i;
+const NECK_RIB = /(?:^|[\s_-])rib(?:$|[\s_-])/i;
+
+const FRONT = /(?:(?:^|[\s_\d-]|\d[A-Z])FR|(?:^|[\s_-])(?:FRONT(?:[\s_-](?:BODY|BODICE))?|앞판|앞몸판))$/i;
+const BACK = /(?:(?:^|[\s_\d-]|\d[A-Z])BK|(?:^|[\s_-])(?:BACK(?:[\s_-](?:BODY|BODICE))?|뒤판|뒤몸판))$/i;
+const COLLAR = /(?:(?:^|[\s_\d-]|\d[A-Z])CO|(?:^|[\s_-])(?:COLLAR|카라|칼라|에리))$/i;
+
+function ofName(name: string): PieceKind | null {
+  const base = name.trim().replace(/(?:[\s_-]self(?:fabric)?)(?:[\s_-]\d+)?$/i, '');
+  if (AUXILIARY.test(base) || /(?:^|[\s_-])panel(?:$|[\s_-])/i.test(base)) return null;
+  if (SLEEVE.test(base)) return 'sleeve';
+  if (FRONT.test(base)) return 'front';
+  if (BACK.test(base)) return 'back';
+  return COLLAR.test(base) ? 'collar' : null;
+}
+
+function ofCategory(category: string): PieceKind | null {
+  if (AUXILIARY.test(category)) return 'auxiliary';
+  if (SLEEVE.test(category)) return 'sleeve';
+  if (LOWER.test(category)) return 'lower';
+  if (/\bCOLLAR\b/i.test(category)) return 'collar';
+  if (NECK_RIB.test(category)) return 'auxiliary';
+  if (/\bFRONT\b/i.test(category)) return 'front';
+  return /\bBACK\b/i.test(category) ? 'back' : null;
+}
+
+/** `prefix` is the start that all piece names of a file share, such as "REGULAR TEE" in "REGULAR TEEFR". */
+export function kindOf({ name, category = '' }: PieceLabels, prefix = ''): PieceKind | null {
+  const rest = prefix && name.startsWith(prefix) ? name.slice(prefix.length) : '';
+  const named = ofName(rest) ?? ofName(name);
+  const listed = ofCategory(category);
+  if (named && listed && named !== listed) return null;
+  return named ?? listed;
+}
+
+function sharedPrefix(names: readonly string[]): string {
+  const [first = '', ...others] = names;
+  const end = [...first].findIndex((letter, i) => others.some((name) => name[i] !== letter));
+  return end === -1 || others.length === 0 ? '' : first.slice(0, end);
+}
+
+/** The unnamed pieces of trousers must not be taken for a body or a sleeve because of their curves. */
+export function kindsOf(pieces: readonly PieceLabels[]): (PieceKind | null)[] {
+  const prefix = sharedPrefix(pieces.map(({ name }) => name));
+  const kinds = pieces.map((piece) => kindOf(piece, prefix));
+  return kinds.includes('lower') ? kinds.map((kind) => kind ?? 'lower') : kinds;
+}

@@ -16,9 +16,10 @@ export interface ArmholeShape {
 
 type Part = 'body' | 'panel' | 'sleeve';
 const auxiliary = /pocket|facing|placket|collar|lining|cuff|hood|flap|주머니|안단|안감|카라|커프스/i;
-export const isSleeve = (piece: PatternPiece) => /sleeve|소매/i.test(piece.name) && !auxiliary.test(piece.name);
-const isPanel = (piece: PatternPiece) => /(?:side|panel|옆판)/i.test(piece.name) && !isSleeve(piece) && !auxiliary.test(piece.name);
-export const isBody = (piece: PatternPiece) => !auxiliary.test(piece.name) && !isSleeve(piece) &&
+const isAuxiliary = ({ name, kind }: PatternPiece) => kind === 'auxiliary' || kind === 'lower' || auxiliary.test(name);
+export const isSleeve = (piece: PatternPiece) => (piece.kind === 'sleeve' || /sleeve|소매/i.test(piece.name)) && !isAuxiliary(piece);
+const isPanel = (piece: PatternPiece) => /(?:side|panel|옆판)/i.test(piece.name) && !isSleeve(piece) && !isAuxiliary(piece);
+export const isBody = (piece: PatternPiece) => !isAuxiliary(piece) && !isSleeve(piece) &&
   (piece.role === 'front' || piece.role === 'back' || /front|back|앞판|뒤판/i.test(piece.name) || isPanel(piece));
 
 export function axis(piece: PatternPiece): Point | null {
@@ -153,7 +154,7 @@ function specified(pattern: Pattern, doc: DxfDocument, refs: readonly NamedPatte
   for (const ref of refs) {
     const matches = pattern.pieces.filter(p => p.name === ref.pieceName);
     const piece = matches[0];
-    if (matches.length !== 1 || !piece || !safePiece(doc, pattern, piece) || piece.role === 'collar' || auxiliary.test(piece.name)) return null;
+    if (matches.length !== 1 || !piece || !safePiece(doc, pattern, piece) || piece.role === 'collar' || isAuxiliary(piece)) return null;
     if ((!sleeve && isSleeve(piece)) || (sleeve && isBody(piece))) return null;
     const edges = orderedEdges(piece, ref.lineNumbers);
     if (!edges) return null;
@@ -190,11 +191,11 @@ export const depthOf = (shape: ArmholeShape) => dot(sub(shape.curve[0]!, last(sh
 
 export function widthBodyShape(piece: PatternPiece, specified = false): ArmholeShape | null {
   if (isBody(piece)) return detected(piece, isPanel(piece) ? 'panel' : 'body', true);
-  if (!specified || piece.role === 'collar' || auxiliary.test(piece.name) || isSleeve(piece)) return null;
+  if (!specified || piece.role === 'collar' || isAuxiliary(piece) || isSleeve(piece)) return null;
   // Straps and bindings are straight all round, so without a telling name a panel needs a curved armhole.
   return detected(piece, 'body') ?? detected(piece, 'panel');
 }
 
 export function widthSleeveShape(piece: PatternPiece): boolean {
-  return isSleeve(piece) || (piece.role !== 'collar' && !isBody(piece) && !auxiliary.test(piece.name) && detected(piece, 'sleeve') !== null);
+  return isSleeve(piece) || (piece.role !== 'collar' && !isBody(piece) && !isAuxiliary(piece) && detected(piece, 'sleeve') !== null);
 }
