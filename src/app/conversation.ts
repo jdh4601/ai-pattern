@@ -49,8 +49,12 @@ const toSavedAnalysis = (analysis: SymptomAnalysis): Snapshot['analysis'] =>
 const toSavedAttachment = ({ thumbnail, ...info }: AttachmentInfo) =>
   ({ ...info, ...(thumbnail && thumbnail.length <= MAX_THUMBNAIL_LENGTH ? { thumbnail } : {}) });
 
-const toSavedQuestion = ({ text, selectionLabels, attachments }: SentQuestion): Snapshot['question'] =>
-  ({ text, selectionLabels: [...selectionLabels], attachments: attachments.map(toSavedAttachment) });
+const toSavedQuestion = ({ text, selectionLabels, selectionCount, attachments }: SentQuestion): Snapshot['question'] => ({
+  text,
+  selectionLabels: [...selectionLabels],
+  ...(selectionCount !== undefined ? { selectionCount } : {}),
+  attachments: attachments.map(toSavedAttachment),
+});
 
 function toSavedLog(step: LoggedStep): Snapshot['log'] {
   if (step.name === 'compose') return [];

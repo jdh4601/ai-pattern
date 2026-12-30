@@ -50,7 +50,10 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
     const { labels } = describeSelection(session, edges);
     showNotice(null);
     dispatch({ type: 'send', requestId, conversationId: crypto.randomUUID(), selectionLabels: labels });
-    const question = { text: draft.text.trim(), attachments: draft.attachments, selectionLabels: labels };
+    const question = {
+      text: draft.text.trim(), attachments: draft.attachments, selectionLabels: labels,
+      selectionCount: selection.areas.length,
+    };
     const context = toPatternContext(engine, session, question, edges, contextTurns(turns, versionHistory));
     await analyze(requestId, context);
   };

@@ -89,6 +89,7 @@ const card = z.object({
 const question = z.object({
   text: z.string(),
   selectionLabels: z.array(z.string()),
+  selectionCount: z.number().int().min(0).optional(),
   attachments: z.array(z.object({
     id: z.string(), name: z.string(), kind: z.enum(['image', 'pdf', 'text', 'dxf']), bytes: z.number(), thumbnail: z.string().optional(),
   })),

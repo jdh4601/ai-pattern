@@ -242,3 +242,38 @@ test('a plain answer without diagnoses can be saved and read', () => {
   const saved = roundTrip({ ...initialState, document, step: { name: 'symptoms', question, analysis: plain }, turns: [turn] } as AppState);
   expect(readSnapshot(saved)?.analysis).toMatchObject({ intro: analysis.intro, symptoms: [] });
 });
+
+test('selectionCount is saved and restored for both current and logged questions, while older records without it still open', () => {
+  const twoAreas = { ...question, selectionCount: 2 };
+  const loggedQuestion = { ...question, text: '이전 질문', selectionLabels: [], selectionCount: 3 };
+  const state: AppState = {
+    ...initialState,
+    document,
+    log: [{ name: 'symptoms', question: loggedQuestion, analysis }],
+    step: { name: 'symptoms', question: twoAreas, analysis },
+    turns: [turn],
+  };
+  const saved = roundTrip(state);
+  const restored = restoreConversation(engine, document, saved);
+  expect(restored.ok && restored.value).toMatchObject({
+    step: { name: 'symptoms', question: { selectionCount: 2 } },
+    log: [{ name: 'saved', question: { text: '이전 질문', selectionCount: 3 } }],
+  });
+
+  // Legacy v3 snapshot without selectionCount still restores cleanly with selectionLabels intact.
+  const legacy = JSON.parse(JSON.stringify(saved)) as { question: Record<string, unknown>; log: { question: Record<string, unknown> }[] };
+  delete legacy.question.selectionCount;
+  delete legacy.log[0]!.question.selectionCount;
+  const legacyRestored = restoreConversation(engine, document, legacy);
+  expect(legacyRestored.ok && legacyRestored.value).toMatchObject({
+    step: { name: 'symptoms', question: { selectionLabels: ['앞목둘레'] } },
+  });
+  if (legacyRestored.ok && legacyRestored.value.step.name === 'symptoms') {
+    expect(legacyRestored.value.step.question.selectionCount).toBeUndefined();
+  }
+
+  // Negative or non-integer selectionCount is rejected.
+  const damaged = JSON.parse(JSON.stringify(saved)) as { question: Record<string, unknown> };
+  damaged.question.selectionCount = -1;
+  expect(readSnapshot(damaged)).toBeNull();
+});

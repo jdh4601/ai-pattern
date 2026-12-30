@@ -6,5 +6,20 @@
 .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip img { flex: none; }
 .thumbnail { width: 18px; height: 18px; object-fit: cover; border-radius: 4px; }
-.selection { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; background: var(--change-fill); color: var(--change); font-size: 13px; font-weight: 500; }
-.text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.body { max-width: 100%; margin: 0; font-size: 13px; line-height: 24px; overflow-wrap: anywhere; }
+.selection {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 5px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--change-fill);
+  color: var(--change);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+  vertical-align: baseline;
+  user-select: none;
+}
+.text { white-space: pre-wrap; user-select: text; }

@@ -110,6 +110,7 @@ function send(state: AppState, action: Extract<AppAction, { type: 'send' }>): Ap
   if (!state.document || !draft.text.trim() || isPending(step)) return state;
   const question = {
     text: draft.text.trim(), attachments: draft.attachments, selectionLabels: action.selectionLabels,
+    selectionCount: state.selection.areas.length,
     edges: selectedEdges(state.selection), lostAttachments: [],
   };
   return {

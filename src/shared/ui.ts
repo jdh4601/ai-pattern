@@ -53,7 +53,13 @@ export interface SolutionDrawingProps { preview: SolutionPreview }
 // ---- src/panel/index.ts exports Panel, ExportDialog, ExportDoneDialog, PieceDialog, ApiKeyDialog ----
 
 export interface MeasureRow { label: string; mm: number }
-export interface SentQuestion { text: string; attachments: readonly AttachmentInfo[]; selectionLabels: readonly string[] }
+export interface SentQuestion {
+  text: string;
+  attachments: readonly AttachmentInfo[];
+  selectionLabels: readonly string[];
+  /** Number of dragged areas when sent. Absent in older saved conversations. */
+  selectionCount?: number;
+}
 export interface SolutionCard {
   preview: SolutionPreview;
   title: string;

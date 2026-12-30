@@ -45,11 +45,18 @@ describe('selecting several areas', () => {
     expect(reduce(both, { type: 'selection-removed', index: 0 }).selection.areas).toEqual([{ area, edges: [...hem, ...edges] }]);
   });
 
-  test('the question carries the lines of every area once, and a failure brings the areas back', () => {
+  test('the question carries the lines of every area once, records the area count, and a failure brings the areas back', () => {
     const pending = reduce(both, sent);
-    expect(pending.step).toMatchObject({ question: { edges: [...edges, ...hem] } });
+    expect(pending.step).toMatchObject({ question: { edges: [...edges, ...hem], selectionCount: 2 } });
     const failed = reduce(pending, { type: 'ai-failed', requestId: 'r1', error: { code: 'connection-failed', message: '' } });
     expect(failed.selection).toEqual(both.selection);
+  });
+
+  test('sending records 0 selectionCount without areas and keeps selectionCount when lines have no labels', () => {
+    const plain = run([opened, { type: 'draft-text', text: '일반 질문' }, { ...sent, selectionLabels: [] }]);
+    expect(plain.step).toMatchObject({ question: { selectionCount: 0 } });
+    const unnamed = reduce(both, { ...sent, selectionLabels: [] });
+    expect(unnamed.step).toMatchObject({ question: { selectionCount: 2, selectionLabels: [] } });
   });
 });
 
@@ -347,9 +354,21 @@ describe('the earlier conversation', () => {
 describe('answering a question of the AI', () => {
   const answered = reduce({ ...symptoms, draft: { text: '쓰던 글', attachments: [] } }, { type: 'answer', requestId: 'r4', text: '깊이를 줄입니다' });
 
-  test('sends the answer with the lines of the first question and keeps what was being typed', () => {
-    expect(answered.step).toMatchObject({ name: 'analyzing', question: { text: '깊이를 줄입니다', edges, selectionLabels: ['앞목둘레'] } });
+  test('sends the answer with the lines and area count of the first question and keeps what was being typed', () => {
+    expect(answered.step).toMatchObject({
+      name: 'analyzing',
+      question: { text: '깊이를 줄입니다', edges, selectionLabels: ['앞목둘레'], selectionCount: 1 },
+    });
     expect(answered.draft.text).toBe('쓰던 글');
+    const twoAreasSymptoms = run([
+      opened,
+      { type: 'select', selection: { areas: [{ area, edges }, { area, edges: [{ pieceId: 'front', edgeId: 'hem' }] }] } },
+      { type: 'draft-text', text: '두 군데 확인' },
+      sent,
+      { type: 'analyzed', requestId: 'r1', analysis },
+    ]);
+    const answeredTwo = reduce(twoAreasSymptoms, { type: 'answer', requestId: 'r5', text: '둘레를 줄입니다' });
+    expect(answeredTwo.step).toMatchObject({ question: { selectionCount: 2 } });
   });
 
   test('is ignored when no diagnosis is shown', () => {
