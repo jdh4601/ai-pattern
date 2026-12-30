@@ -20,7 +20,8 @@ function ofName(name: string): PieceKind | null {
   return COLLAR.test(base) ? 'collar' : null;
 }
 
-function ofCategory(category: string): PieceKind | null {
+function ofCategory(label: string): PieceKind | null {
+  const category = label.replace(/\bwith cuffs?\b/i, '');
   if (AUXILIARY.test(category)) return 'auxiliary';
   if (SLEEVE.test(category)) return 'sleeve';
   if (LOWER.test(category)) return 'lower';

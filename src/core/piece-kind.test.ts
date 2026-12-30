@@ -9,6 +9,7 @@ test.each([
   ['REGULAR TEESL BK', 'REGULAR TEESL FR', 'sleeve'],
   ['REGULAR TEESL FR', 'REGULAR TEESL BK', 'sleeve'],
   ['REGULAR TEECO', 'COLLAR RIB', 'collar'],
+  ['REGULAR TEESS1', 'SLEEVE WITH CUFF', 'sleeve'],
   ['REGULAR TEECU', 'SLEEVE CUFF', 'auxiliary'],
   ['REGULAR TEEYL', 'PLACKET LOWER', 'auxiliary'],
   ['REGULAR TEEIY', 'PLACKET U_INTERLIN', 'auxiliary'],
