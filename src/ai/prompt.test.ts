@@ -72,6 +72,14 @@ it('gives both tasks the same rules', () => {
   for (const system of [ANALYSIS_SYSTEM, SOLUTION_SYSTEM]) expect(system.startsWith(loadPatternRules())).toBe(true);
 });
 
+it('tells SOLUTION_SYSTEM there is no upper cap on proposals and explains how to handle requested counts', () => {
+  expect(SOLUTION_SYSTEM).not.toContain('0~3개');
+  expect(SOLUTION_SYSTEM).not.toContain('세 가지를 억지로 다 채우지 않는다');
+  expect(SOLUTION_SYSTEM).toContain('개수 상한은 없');
+  expect(SOLUTION_SYSTEM).toContain('서로 다른 원인이나 수정 방법을 먼저');
+  expect(SOLUTION_SYSTEM).toContain('summary에 이유를 쓴다');
+});
+
 test('a pattern without measurements sends its lines, which may then be quoted', () => {
   const line = { label: 'Body_Front 1번 선 (위쪽, 가로 곡선)', mm: 254 };
   const unmeasured = { ...context, measurements: null, lines: [line, { ...line, mm: 260 }] };

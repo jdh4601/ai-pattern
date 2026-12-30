@@ -253,3 +253,32 @@ test('a length change lists the changed pieces instead of the neck, also without
     [{ label: '옆판 기장', before: '57.3', after: '54.3' }],
   ]);
 });
+
+test.each([10, 20])('navigates and displays %d solutions cleanly in the pager and past conversation', async (total) => {
+  const many = Array.from({ length: total }, (_, i) => card(
+    { kind: 'raise-front-neck', mm: i + 1 },
+    raised,
+    { title: `해결안 제목 ${i + 1}`, guide: `안내 ${i + 1}` },
+  ));
+  const { props, update } = renderPanel({ view: solutions(many, 2) });
+  expect(screen.getByText(`3 / ${total}`)).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '해결안 제목 3' })).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: '다음 해결안' }));
+  expect(props.onSolutionIndexChange).toHaveBeenLastCalledWith(3);
+
+  update({ view: solutions(many, total - 1) });
+  expect(screen.getByText(`${total} / ${total}`)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '다음 해결안' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: '이전 해결안' }));
+  expect(props.onSolutionIndexChange).toHaveBeenLastCalledWith(total - 2);
+
+  update({
+    view: { step: 'compose', selected: [], related: [] },
+    past: [{ kind: 'solutions', summary: `${total}개 제안 요약`, cards: many }],
+  });
+  const earlier = screen.getByRole('region', { name: '이전 대화' });
+  expect(within(earlier).getByText(`1 / ${total}`)).toBeVisible();
+  expect(within(earlier).getByText(`${total} / ${total}`)).toBeVisible();
+  expect(within(earlier).getAllByRole('listitem')).toHaveLength(total);
+});

@@ -51,10 +51,19 @@ describe('evidence', () => {
 });
 
 describe('parseAdvice', () => {
-  it('accepts 0 to 3 unique proposals in any order', () => {
+  it('accepts zero, one, three, or ten unique proposals without capping the count', () => {
     expect(parseAdvice(json(adviceReply), [])).toEqual({ ok: true, value: adviceReply });
     expect(parseAdvice(json({ ...adviceReply, proposals: [] }), []).ok).toBe(true);
     expect(parseAdvice(json({ ...adviceReply, proposals: [adviceReply.proposals[2]!] }), []).ok).toBe(true);
+
+    const ten = Array.from({ length: 10 }, (_, i) => ({
+      ...adviceReply.proposals[0]!,
+      adjustment: { kind: 'raise-front-neck' as const, mm: i + 1 },
+      title: `수정안 ${i + 1}`,
+    }));
+    const parsed = parseAdvice(json({ ...adviceReply, proposals: ten }), []);
+    expect(parsed.ok && parsed.value.proposals).toHaveLength(10);
+    expect(parsed.ok && parsed.value.proposals.map(({ title }) => title)).toEqual(ten.map(({ title }) => title));
   });
 
   it.each([0.1, 7, 500])('accepts positive mm amount %s', (mm) => {
@@ -90,8 +99,18 @@ describe('a usable reply that offers too much', () => {
     expect(adjustmentsOf(withAmount(3), match, withAmount(3), match)).toEqual([{ kind: 'narrow-neck', mm: 3 }, { kind: 'match-collar' }]);
   });
 
-  it('keeps the best three solutions and the best five diagnoses', () => {
-    expect(adjustmentsOf(raise, narrow, match, withAmount(2))).toEqual([raise, narrow, match].map(({ adjustment }) => adjustment));
+  it('drops repeated proposals across more than three options while keeping every unique proposal', () => {
+    const distinct = [
+      match,
+      ...([1, 2, 3, 4, 5].map((mm) => ({ ...raise, adjustment: { kind: 'raise-front-neck' as const, mm } }))),
+      ...([1, 2, 3, 4].map((mm) => withAmount(mm))),
+    ];
+    const withDupes = [...distinct, withAmount(2), match, { ...raise, adjustment: { kind: 'raise-front-neck' as const, mm: 3 } }];
+    expect(adjustmentsOf(...withDupes)).toEqual(distinct.map(({ adjustment }) => adjustment));
+  });
+
+  it('keeps all distinct solutions without an upper limit while keeping the best five diagnoses', () => {
+    expect(adjustmentsOf(raise, narrow, match, withAmount(2))).toEqual([raise, narrow, match, withAmount(2)].map(({ adjustment }) => adjustment));
     const symptoms = Array.from({ length: 7 }, (_, i) => ({ ...analysisReply.symptoms[0]!, id: `s-${i}` }));
     const reply = parseAnalysis(json({ ...analysisReply, symptoms }), []);
     expect(reply.ok && reply.value.symptoms.map(({ id }) => id)).toEqual(['s-0', 's-1', 's-2', 's-3', 's-4']);

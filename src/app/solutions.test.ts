@@ -1,3 +1,5 @@
+import { patternEngine } from '../core';
+import { garment, unwrap } from '../core/sample';
 import type { SolutionAdvice } from '../shared/ai';
 import type { Adjustment, PatternSession, SolutionPreview } from '../shared/pattern';
 import { err, ok } from '../shared/result';
@@ -30,4 +32,24 @@ test('counts every proposal when none fits', () => {
 
 test.each([['', null], ['  \n', null], ['넓습니다.', '넓습니다.']])('turns the reason %j into %j', (reason, expected) => {
   expect(toSolutionCards(engineRefusing(), session, advise(proposal({ kind: 'match-collar' }, reason))).cards[0]?.reason).toBe(expected);
+});
+
+test('builds cards for 10 valid proposals and drops only those that fail geometry', () => {
+  const ten = Array.from({ length: 10 }, (_, i) => proposal({ kind: 'raise-front-neck', mm: i + 1 }));
+  const mixed = [...ten, proposal({ kind: 'narrow-neck', mm: 5 })];
+  const { cards, rejected } = toSolutionCards(engineRefusing('narrow-neck'), session, advise(...mixed));
+  expect(cards).toHaveLength(10);
+  expect(rejected).toBe(1);
+});
+
+test('all 10 neck/collar proposals succeed on the demo garment pattern', () => {
+  const demo = unwrap(patternEngine.open(garment()));
+  const ten: Adjustment[] = [
+    { kind: 'match-collar' },
+    ...[2, 3, 4, 5, 6].map((mm) => ({ kind: 'raise-front-neck' as const, mm })),
+    ...[2, 3, 4, 5].map((mm) => ({ kind: 'narrow-neck' as const, mm })),
+  ];
+  const { cards, rejected } = toSolutionCards(patternEngine, demo, advise(...ten.map((a) => proposal(a))));
+  expect(rejected).toBe(0);
+  expect(cards).toHaveLength(10);
 });

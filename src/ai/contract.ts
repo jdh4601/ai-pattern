@@ -13,7 +13,6 @@ const hasEachOnce = (actual: readonly string[], expected: readonly string[]): bo
 const hasUnique = (items: readonly string[]): boolean => new Set(items).size === items.length;
 
 const MAX_SYMPTOMS = 5;
-const MAX_PROPOSALS = 3;
 const MAX_OPTIONS = 4;
 
 const text = z.string().trim().min(1);
@@ -97,7 +96,7 @@ const adviceSchema = z.object({
   summary: text.describe('제안 전략 요약. 안전하게 적용할 수정안이 없으면(proposals가 빈 배열) 왜 자동 수정이 불가능한지와 대안을 설명한다.'),
   proposals: z
     .array(proposalItem)
-    .describe('현재 패턴과 질문 조건에 실제로 적합하고 정합성에 맞는 해결안 0~3개를 추천 순서대로 적는다. 같은 종류는 조정량을 비교할 때만 되풀이한다. 모순·불가능 요청이면 빈 배열을 반환한다.'),
+    .describe('현재 패턴과 질문 조건에 실제로 적합하고 정합성에 맞는 해결안을 추천 순서대로 적는다. 개수 상한은 없다. 사용자가 개수를 말하면 그 수를 목표로 하고, 말하지 않으면 꼭 필요한 안만(보통 1~3개) 적는다. 근거 없는 안으로 채우지 않으며, 요청한 수를 못 채우면 summary에 이유를 쓴다. 모순·불가능 요청이면 빈 배열을 반환한다.'),
 });
 
 /** Without the SDK's `parse`, which would throw on cut-off JSON before `stop_reason` can be read. */
@@ -145,11 +144,11 @@ export const parseAnalysis = (source: string, attachmentIds: readonly string[]):
   return reply.ok ? ok({ ...reply.value, symptoms: reply.value.symptoms.slice(0, MAX_SYMPTOMS).map(withUsableQuestion) }) : reply;
 };
 
-/** Too many or repeated proposals are cut, best first, because the user waited a long time for the others. */
+/** Repeated proposals are dropped, best first, without capping how many distinct solutions may be offered. */
 export const parseAdvice = (source: string, attachmentIds: readonly string[]): Result<SolutionAdvice, string> => {
   const reply = parseReply(adviceSchema, source, attachmentIds);
   if (!reply.ok) return reply;
   const keys = reply.value.proposals.map(({ adjustment }) => JSON.stringify(adjustment));
-  const proposals = reply.value.proposals.filter((_, i) => keys.indexOf(keys[i]!) === i).slice(0, MAX_PROPOSALS);
+  const proposals = reply.value.proposals.filter((_, i) => keys.indexOf(keys[i]!) === i);
   return ok({ ...reply.value, proposals });
 };
