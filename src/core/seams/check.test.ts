@@ -1,7 +1,7 @@
 import type { Adjustment, PatternSession, SeamCheck, SeamKind, SolutionPreview } from '../../shared/pattern';
 import { patternEngine as engine } from '../index';
 import { garment, unwrap } from '../sample';
-import { openTemplate, pieceEnding } from '../testing-templates';
+import { openConfirmed, openTemplate, pieceEnding, templateText } from '../testing-templates';
 import { measureSeams } from './check';
 import { judgeCollar } from './collar';
 
@@ -96,7 +96,7 @@ test('a collar that fits less than before is still a problem', () => {
 });
 
 test('a changed piece whose seam is not certain is reported as a question', () => {
-  const before = openTemplate('clo-pattern.dxf');
+  const before = openConfirmed(templateText('clo-pattern.dxf'));
   const result = change(before, { kind: 'change-length', mm: -10, pieceNames: ['11'] });
   expect(result.seams).toEqual([]);
   expect(result.seamQuestions!.map(({ kind }) => kind)).toContain('side');

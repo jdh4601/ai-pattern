@@ -82,7 +82,7 @@ test('외곽선이 열린 소매는 누락시키지 않고 열기 또는 수정 
 test('clo2 단위 확인, cm 저장, 재열기 때 2cm 단축은 20mm이다', () => {
   const source = templateText('clo2-pattern.dxf');
   expect(engine.open(source)).toMatchObject({ error: { code: 'unknown-units' } });
-  const cm = unwrap(engine.open(source, { units: 'cm' }));
+  const cm = unwrap(engine.open(source, { units: 'cm', pieceUp: { '11_M': 'up' } }));
   const edit = unwrap(change(cm, -20, '11'));
   const saved = unwrap(engine.exportDxf(edit.after));
   const ys = coordinates(splitBlock(saved, '11_M').text, 1).map(p => p.y);

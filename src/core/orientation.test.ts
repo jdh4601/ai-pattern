@@ -4,7 +4,7 @@ import { dot } from './geometry';
 import { patternEngine as engine } from './index';
 import { block, dxf, jacket, line, poly, unwrap, type Pair } from './sample';
 import { mixedJacket } from '../qa/m0-dxf';
-import { grainReversed, openTemplate, pieceEnding, rotated, templateText } from './testing-templates';
+import { grainReversed, openConfirmed, openTemplate, pieceEnding, rotated, templateText } from './testing-templates';
 
 const EDITABLE = [
   ['GLX4802S19_AAMA.DXF', 'SLO'], ['GMX1016S18_AAMA.DXF', 'FR'], ['GMX1416S18_AAMA.DXF', 'BK'], ['MEN_CLASSIC_TEE.DXF', 'TEEFR'],
@@ -21,7 +21,6 @@ const PROVEN: readonly (readonly [string, readonly string[]])[] = [
   ['GMX1016S18_AAMA.DXF', ['FR', 'BK', 'SS', 'SS1']],
   ['GMX1416S18_AAMA.DXF', ['FR', 'BK', 'SS', 'SS1']],
   ['MEN_CLASSIC_TEE.DXF', ['TEEFR', 'TEEBK', 'SL1', 'SL FR', 'SL BK']],
-  ['ORILEGWB_AAMA.DXF', ['LL']],
   ['SS17_M_POLO_REG_ASTM.DXF', ['FR', 'BK', 'SL1']],
 ];
 test.each(PROVEN)('%s: the shapes prove that %j point to the right, and the rest must be confirmed', (file, endings) => {
@@ -33,14 +32,14 @@ test.each(PROVEN)('%s: the shapes prove that %j point to the right, and the rest
   }
 });
 
-test.each([['clo-pattern.dxf', ['11', '7', '36', '37', '38', '39']], ['A232F4ORU001.dxf', ['SL_selffabric_3', 'SL_selffabric_1', 'FR_selffabric_1', 'BK_selffabric_1']]] as const)(
+test.each([['A232F4ORU001.dxf', ['SL_selffabric_3', 'SL_selffabric_1', 'FR_selffabric_1', 'BK_selffabric_1']]] as const)(
   '%s: the upright pieces are still up', (file, endings) => {
     const session = openTemplate(file);
     for (const ending of endings) expect(session.pattern.pieces.find(({ name }) => name.endsWith(ending))).toMatchObject({ up: { x: 0, y: 1 }, upSource: expect.stringMatching(/^(neck|shape)$/) });
   });
 
 test.each(EDITABLE)('%s: shortening %s moves the hem and keeps the upper part', (file, ending) => {
-  const before = openTemplate(file);
+  const before = openConfirmed(templateText(file));
   const piece = pieceEnding(before, ending);
   const { after } = unwrap(shorten(before, piece));
   const next = pieceEnding(after, ending);
@@ -66,7 +65,7 @@ test('only the changed piece of a sideways drawing is written', () => {
 test.each([1, 2, 3])('the hem is found again after %d quarter turns', (turns) => {
   const ups: Point[] = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
   for (const [file, ending] of EDITABLE) {
-    const session = unwrap(engine.open(rotated(templateText(file), turns)));
+    const session = openConfirmed(rotated(templateText(file), turns));
     const piece = pieceEnding(session, ending);
     expect([file, isUp(piece.up, ups[turns]!)]).toEqual([file, true]);
     expect(shorten(session, piece).ok).toBe(true);
@@ -202,4 +201,21 @@ test('a skirt whose sides alone curve inwards is never cut at the waist', () => 
     }
   }
   expect(wrong).toEqual([]);
+});
+
+test.each(['clo-pattern.dxf', 'clo2-pattern.dxf'])('the unnamed pieces of %s are suggested by their own drawing and must be confirmed', (file) => {
+  const options = file.startsWith('clo2') ? { units: 'cm' } as const : {};
+  const { pieces } = openTemplate(file, options).pattern;
+  const hints = Object.fromEntries(pieces.map(({ name, upHint }) => [name.replace(/_.*/, ''), upHint]));
+  expect(hints).toEqual({ 11: 'shape', 7: 'shape', 36: 'shape', 37: 'shape', 38: 'shape', 39: 'shape', Pattern2D: 'grainline' });
+  for (const piece of pieces) expect(piece).toMatchObject({ upSource: 'guess', blocked: { kind: 'direction' } });
+  const pieceUp = Object.fromEntries(pieces.map(({ id }) => [id, 'up' as const]));
+  const confirmed = openTemplate(file, { ...options, pieceUp }).pattern.pieces;
+  expect(confirmed.filter(({ canChangeLength, name }) => canChangeLength && !name.startsWith('Pattern2D')).map(({ name }) => name).sort()).toEqual(['11', '36', '37', '38', '39', '7']);
+  expect(confirmed.some(({ upHint }) => upHint)).toBe(false);
+});
+
+test('a grainline is no hint next to a piece whose shape shows that its grainline points down', () => {
+  const session = unwrap(engine.open(grainReversed(templateText('clo-pattern.dxf'))));
+  expect(session.pattern.pieces.map(({ upHint }) => upHint)).toEqual(session.pattern.pieces.map(() => undefined));
 });

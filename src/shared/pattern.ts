@@ -45,6 +45,11 @@ export interface PatternPiece {
    * The user must confirm both of these before the piece is changed.
    */
   upSource?: 'neck' | 'shape' | 'user' | 'convention' | 'guess';
+  /**
+   * Why `up` is probably right although `upSource` is `guess`: `shape`, the piece looks upright, but nothing says what it is.
+   * `grainline`, only its arrow says so, in a file where no direction is proven.
+   */
+  upHint?: 'shape' | 'grainline';
   /** Set when it is known which way is down, so that the hem can be moved. Otherwise `blocked` says why not. */
   canChangeLength?: true;
   /** `direction`: can be changed once the user has said which end is up. `message` is Korean copy. */

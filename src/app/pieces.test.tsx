@@ -92,7 +92,7 @@ test('directions chosen by the user reach the engine with the other options', as
 
 test('a main piece whose direction is unknown is asked for prominently', async () => {
   await openFile(templateText('ORILEGWB_AAMA.DXF'));
-  expect(screen.getByRole('button', { name: '방향 확인 1개' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '방향 확인 2개' })).toBeInTheDocument();
 });
 
 test('a piece without room for any change is not listed as changeable, and collars have no direction', async () => {

@@ -2,7 +2,7 @@ import type { Pattern, SeamKind, SeamPart } from '../../shared/pattern';
 import { length } from '../geometry';
 import { block, dxf, line, poly, unwrap, type Pair } from '../sample';
 import { patternEngine as engine } from '../index';
-import { grainReversed, openTemplate, rotated, templateText } from '../testing-templates';
+import { grainReversed, openConfirmed, openTemplate, rotated, templateText } from '../testing-templates';
 import { findSeams } from './pairs';
 
 const total = (parts: readonly SeamPart[]) => parts.reduce((sum, { points, copies }) => sum + copies * length(points), 0);
@@ -52,7 +52,7 @@ test('a file with pieces for two kinds of sleeve is asked about', () => {
 });
 
 test('pieces named only by numbers are candidates, not pairs', () => {
-  const { pattern } = openTemplate('clo-pattern.dxf');
+  const { pattern } = openConfirmed(templateText('clo-pattern.dxf'));
   const { pairs, questions } = findSeams(pattern);
   expect(pairs).toEqual([]);
   expect(questions).toContainEqual(expect.objectContaining({ kind: 'side', reason: expect.stringContaining('앞판과 뒤판') }));
@@ -96,7 +96,7 @@ test('a side panel or a side seam of another length is not guessed', () => {
 });
 
 test('the two sides of a piece without a telling name are asked about', () => {
-  const { pairs, questions } = findSeams(openTemplate('ORILEGWB_AAMA.DXF').pattern);
+  const { pairs, questions } = findSeams(openConfirmed(templateText('ORILEGWB_AAMA.DXF')).pattern);
   expect(pairs).toEqual([]);
   expect(questions).toEqual([expect.objectContaining({ kind: 'side', reason: expect.stringContaining('ORILEG WB LL') })]);
 });

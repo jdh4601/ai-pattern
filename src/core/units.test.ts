@@ -1,6 +1,6 @@
 import { patternEngine as engine } from './index';
 import { block, dxf, poly, unwrap } from './sample';
-import { openTemplate, pieceEnding, templateText } from './testing-templates';
+import { openConfirmed, openTemplate, pieceEnding, templateText } from './testing-templates';
 
 const FILE = 'clo2-pattern.dxf';
 const heightOf = (points: readonly { y: number }[]) => Math.max(...points.map(({ y }) => y)) - Math.min(...points.map(({ y }) => y));
@@ -12,7 +12,7 @@ test('a metric file whose largest piece is only a few centimetres asks for its u
 });
 
 test('centimetres give the same garment as the file in millimetres and are written back as centimetres', () => {
-  const cm = openTemplate(FILE, { units: 'cm' });
+  const cm = openConfirmed(templateText(FILE), { units: 'cm' });
   const piece = pieceEnding(cm, '11');
   expect(heightOf(piece.outline)).toBeCloseTo(heightOf(pieceEnding(openTemplate('clo-pattern.dxf'), '11').outline), 0);
   const { after } = unwrap(engine.preview(cm, { kind: 'change-length', mm: -20, pieceNames: [piece.name] }));

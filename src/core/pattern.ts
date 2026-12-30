@@ -5,6 +5,7 @@ import { contour, dot, factorFor, last, notchLayers, paths, splitEdges } from '.
 import { lengthProblem } from './hem';
 import { recognize, upDirection } from './neck';
 import { orient } from './orientation';
+import { directionsFor, withCategory } from './other-sizes';
 import { kindsOf } from './piece-kind';
 
 const roleOf = (kind: PieceKind | null): PieceRole | null => kind === 'front' || kind === 'back' || kind === 'collar' ? kind : null;
@@ -97,7 +98,7 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
   if (!size) return err({ code: 'size-required', message: '열 사이즈를 선택해 주세요.', sizes });
   const blocks = doc.blocks.filter(b => b.size === size);
   if (!blocks.length) return err({ code: 'size-not-found', message: '해당 사이즈가 없습니다.', sizes });
-  const kinds = kindsOf(blocks);
+  const kinds = kindsOf(blocks.map((block) => withCategory(block, doc)));
   const roles = pieceRoles(blocks, kinds, options);
   const pieces: PatternPiece[] = [];
   const unreadable = new Map<string, string>();
@@ -122,7 +123,7 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
   if (!pieces.length) return invalid(blocks[0]!);
   const longest = Math.max(...pieces.map(longestSide));
   if (!options.units && doc.units === 'METRIC' && longest < SMALLEST_GARMENT) return unitsInDoubt(longest);
-  const oriented = orient(pieces, options).map((piece, i): PatternPiece => {
+  const oriented = orient(pieces, directionsFor(blocks, doc, options)).map((piece, i): PatternPiece => {
     const blocked = lengthProblem(piece, sources[i]!); // one source was kept for every piece
     return blocked ? { ...piece, blocked } : { ...piece, canChangeLength: true };
   });

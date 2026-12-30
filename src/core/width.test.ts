@@ -75,7 +75,7 @@ test('sleeve girth adjusts two parts with the grainlines, notches and other size
 
 test('an explicitly selected sleeve with an unrecognised name can be measured from its cap and grainline', () => {
   const source = dxf(block('Piece_A', 'M', [...poly(1, sleeve), ...line(7, [40, 20], [40, 80])]));
-  const before = unwrap(engine.open(source));
+  const before = unwrap(engine.open(source, { pieceUp: { Piece_A_M: 'up' } }));
   const preview = unwrap(engine.preview(before, change(5, ['Piece_A'], 'sleeve')));
   expect(preview.width!.pieces[0]!.after - preview.width!.pieces[0]!.before).toBeCloseTo(5, 3);
 });

@@ -1,18 +1,22 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import type { OpenOptions, PatternPiece, PatternSession } from '../shared/pattern';
+import type { OpenOptions, PatternPiece, PatternSession, UpDirection } from '../shared/pattern';
+import { dot } from './geometry';
 import { open } from './open';
+import { DIRECTIONS } from './orientation';
 import { unwrap } from './sample';
 
 const folder = path.join(__dirname, '../../templates');
 
 export const templateText = (name: string): string => readFileSync(path.join(folder, name), 'latin1');
 export const openTemplate = (name: string, options?: OpenOptions): PatternSession => unwrap(open(templateText(name), options));
+const shownUp = ({ up }: PatternPiece): UpDirection =>
+  (Object.keys(DIRECTIONS) as UpDirection[]).find((name) => up && dot(DIRECTIONS[name], up) > 0.999) ?? 'up';
 /** Confirms every direction that the app only suggests, as the user does in one step. */
 export function openConfirmed(source: string, options: OpenOptions = {}): PatternSession {
   const { pattern } = unwrap(open(source, options));
-  const suggested = pattern.pieces.filter(({ upSource }) => upSource === 'convention').map(({ id }) => [id, 'up'] as const);
+  const suggested = pattern.pieces.filter(({ upSource, upHint }) => upSource === 'convention' || upHint).map((piece) => [piece.id, shownUp(piece)] as const);
   return unwrap(open(source, { ...options, pieceUp: { ...Object.fromEntries(suggested), ...options.pieceUp } }));
 }
 /** Finds the only piece whose name has this ending. */

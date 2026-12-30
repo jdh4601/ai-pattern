@@ -1,7 +1,7 @@
 import type { Adjustment, PatternPiece, PatternSession, Point } from '../../shared/pattern';
 import { patternEngine as engine } from '../index';
 import { unwrap } from '../sample';
-import { openTemplate, pieceEnding } from '../testing-templates';
+import { openConfirmed, openTemplate, pieceEnding, templateText } from '../testing-templates';
 import { judgeJoint } from './kink';
 import { checkSeams, measureSeams, seamWarnings } from './check';
 
@@ -60,7 +60,7 @@ test.each([[192.4, 180, 'warning'], [192.4, 190, 'ok'], [180, 192.4, 'unresolved
   'a joint from %d to %d degrees is %s', (before, after, status) => expect(judgeJoint(before, after)).toBe(status));
 
 test('a tapered sleeve distinguishes the vertical reduction from its actual sewn side lengths', () => {
-  const before = openTemplate('clo-pattern.dxf');
+  const before = openConfirmed(templateText('clo-pattern.dxf'));
   const result = unwrap(engine.preview(before, { kind: 'change-length', mm: -30, pieceNames: ['36'] }));
   const row = result.pieceLengths[0]!;
   expect(row.after - row.before).toBeCloseTo(-30, 1);

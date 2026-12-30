@@ -1,4 +1,4 @@
-import type { OpenOptions, PatternPiece, Point, UpDirection } from '../shared/pattern';
+import type { PatternPiece, PieceDirections, Point, UpDirection } from '../shared/pattern';
 import { convexHull, cross, dot, last, norm, span, sub, unit } from './geometry';
 import { knownUp } from './neck';
 import { isCollar } from './piece-kind';
@@ -92,7 +92,7 @@ function hasHemBelow(piece: PatternPiece, up: Point): boolean {
   return widest.every((level) => level <= low + WIDEST_BELOW * height);
 }
 
-type Oriented = Required<Pick<PatternPiece, 'up' | 'upSource'>>;
+type Oriented = Required<Pick<PatternPiece, 'up' | 'upSource'>> & Pick<PatternPiece, 'upHint'>;
 
 function directionOf(piece: PatternPiece, told: UpDirection | undefined): Oriented {
   const known = knownUp(piece);
@@ -100,28 +100,43 @@ function directionOf(piece: PatternPiece, told: UpDirection | undefined): Orient
   if (told) return { up: DIRECTIONS[told], upSource: 'user' };
   const arrow = arrowOf(piece);
   if (!arrow) return { up: DIRECTIONS.up, upSource: 'guess' };
-  if (hasHemBelow(piece, arrow)) return { up: arrow, upSource: 'shape' };
+  // A skirt can have the outline of a raglan body or a sleeve upside down, so an unknown piece proves nothing by its shape.
+  if (hasHemBelow(piece, arrow)) return piece.kind ? { up: arrow, upSource: 'shape' } : { up: arrow, upSource: 'guess', upHint: 'shape' };
   const isUpsideDown = hasHemBelow(piece, { x: -arrow.x, y: -arrow.y });
   return { up: arrow, upSource: arrow === DIRECTIONS.up && !isUpsideDown ? 'convention' : 'guess' };
 }
 
-const orientPiece = (piece: PatternPiece, { pieceUp }: OpenOptions): PatternPiece =>
-  ({ ...piece, ...directionOf(piece, pieceUp?.[piece.id]) });
+const isProven = ({ upSource }: PatternPiece): boolean => upSource === 'neck' || upSource === 'shape';
+
+/** The shape of a piece says that its grainline points down. */
+function isAgainstGrain(piece: PatternPiece): boolean {
+  const arrow = arrowOf(piece);
+  return arrow !== null && hasHemBelow(piece, { x: -arrow.x, y: -arrow.y });
+}
 
 /** Some piece proves that the whole drawing is upright, and none proves the opposite. */
-function isUprightDrawing(pieces: readonly PatternPiece[]): boolean {
-  const garment = pieces.filter((piece) => !isCollar(piece));
-  const proven = garment.filter(({ upSource }) => upSource === 'neck' || upSource === 'shape');
-  const isTurned = (piece: PatternPiece) => arrowOf(piece) === DIRECTIONS.up && hasHemBelow(piece, DIRECTIONS.down);
+function isUprightDrawing(garment: readonly PatternPiece[]): boolean {
+  const proven = garment.filter(isProven);
+  const isTurned = (piece: PatternPiece) => arrowOf(piece) === DIRECTIONS.up && isAgainstGrain(piece);
   return proven.length > 0 && proven.every(({ up }) => up && dot(up, DIRECTIONS.up) > 0) && !garment.some(isTurned);
+}
+
+/** Without any proof the user is shown the direction of the grainline, unless a shape contradicts one of them. */
+function withGrainHints(pieces: readonly PatternPiece[]): PatternPiece[] {
+  const garment = pieces.filter((piece) => !isCollar(piece));
+  if (garment.some(isProven) || garment.some(isAgainstGrain)) return [...pieces];
+  return pieces.map((piece) => (piece.upSource === 'guess' && !piece.upHint && arrowOf(piece) ? { ...piece, upHint: 'grainline' } : piece));
 }
 
 /**
  * The arrow of a grainline is not a rule of the file format, so it is believed only when the shape of the piece
- * agrees. Next to a piece that proves to be upright it is a suggestion for the user, who must confirm it.
+ * agrees and its name or category says what it is. Otherwise it is a suggestion for the user, who must confirm it.
+ *
+ * Known limit: 9 of 6,000 random skirts that are named "Front" are still read upside down. Their width shrinks
+ * by 33 to 54% within 63 to 126 mm below the hip, and turned over they look like a body.
  */
-export function orient(pieces: readonly PatternPiece[], options: OpenOptions): PatternPiece[] {
-  const oriented = pieces.map((piece) => orientPiece(piece, options));
-  if (isUprightDrawing(oriented)) return oriented;
-  return oriented.map((piece) => (piece.upSource === 'convention' ? { ...piece, upSource: 'guess' } : piece));
+export function orient(pieces: readonly PatternPiece[], pieceUp: PieceDirections): PatternPiece[] {
+  const oriented = pieces.map((piece) => ({ ...piece, ...directionOf(piece, pieceUp[piece.id]) }));
+  if (isUprightDrawing(oriented.filter((piece) => !isCollar(piece)))) return oriented;
+  return withGrainHints(oriented.map((piece) => (piece.upSource === 'convention' ? { ...piece, upSource: 'guess' } : piece)));
 }

@@ -47,8 +47,9 @@ test.each(templates)('%s — 기장 +20mm, 원래 축·식서·노치·다른 �
   const units: OpenOptions = scale === 10 ? { units: 'cm' } : {};
   const lengths = sizes.map(size => {
     const id = name + '_' + size;
-    const options: OpenOptions = file.startsWith('ORILEG') && size === '52'
-      ? { size, pieceUp: { [id]: 'right' } } : { size, ...units };
+    // Nothing in these files says what the piece is, so the user confirms its direction first.
+    const isUnnamed = file.startsWith('ORILEG') || file.startsWith('clo');
+    const options: OpenOptions = { size, ...units, ...(isUnnamed ? { pieceUp: { [id]: axis === 'x' ? 'right' : 'up' } } : {}) };
     const session = unwrap(engine.open(source, options));
     const edit = unwrap(engine.preview(session, { kind: 'change-length', mm: 20, pieceNames: [name] }));
     const saved = unwrap(engine.exportDxf(edit.after));
