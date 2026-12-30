@@ -20,7 +20,8 @@ test('혼합 방향 파일의 둥근 앞판은 뒤판의 방향만으로 목 쪽
 });
 
 test('사용자가 바로잡은 앞판을 저장하고 다시 30mm 줄여도 목점이 고정된다', () => {
-  const original = unwrap(engine.open(mixedJacket(), { pieceUp: { Body_Front_M: 'down' } }));
+  // Body_Panel has straight ends only, so its direction has to be confirmed as well.
+  const original = unwrap(engine.open(mixedJacket(), { pieceUp: { Body_Front_M: 'down', Body_Panel_M: 'up' } }));
   const names = ['Body_Front', 'Body_Back', 'Body_Panel'];
   const first = unwrap(engine.exportDxf(unwrap(change(original, -30, ...names)).after));
   const second = change(unwrap(engine.open(first)), -30, ...names);

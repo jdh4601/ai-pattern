@@ -47,9 +47,13 @@ for (const sideways of [true, false]) {
       const source = sideways ? grainReversed(rotated(jacket(), 3)) : mixedJacket();
       await openFile(desktop, 'old.dxf', source);
       const dialog = await status(page);
+      // Nothing is confirmed just by opening the dialog.
+      await expect(dialog.getByRole('button', { name: '적용' })).toBeDisabled();
       for (const name of sideways ? ['Body_Front', 'Body_Back', 'Body_Panel'] : ['Body_Front']) {
         await dialog.getByRole('listitem', { name }).getByRole('combobox').selectOption('flip');
       }
+      // Body_Panel has straight ends only, so its direction has to be confirmed as well.
+      if (!sideways) await dialog.getByRole('listitem', { name: 'Body_Panel' }).getByRole('combobox').selectOption('keep');
       await dialog.getByRole('button', { name: '적용' }).click();
       await expect(dialog).toHaveCount(0);
       const front = page.locator('[data-part="pattern-layer"] > [data-piece-id="Body_Front_M"]').first();
@@ -68,6 +72,19 @@ for (const sideways of [true, false]) {
       const state = await row.textContent();
       await reopened.getByRole('button', { name: '닫기' }).click();
       expect({ axes: await axes(), state }).toEqual({ axes: chosen, state: expect.stringContaining('직접 지정') });
+      // Shorten the reopened file once more: the neck must stay where it is.
+      await ask(page, '기장을 3cm 줄여 주세요');
+      await page.getByRole('button', { name: /몸판 기장 3cm 줄이기/ }).last().click();
+      await page.getByRole('button', { name: /적용/ }).last().click();
+      await expect(page.getByText('패턴 적용 완료')).toBeVisible();
+      const second = join(folder, 'new2.dxf');
+      await answerSaveDialog(app, second);
+      await clickMenu(app, 'DXF 내보내기');
+      await page.getByRole('button', { name: '내보내기', exact: true }).click();
+      await page.getByRole('button', { name: '완료', exact: true }).click();
+      const again = coordinates(splitBlock(await readFile(second, 'latin1'), 'Body_Front_M').text, 1);
+      expect(again[0]).toEqual(sideways ? { x: 740, y: 0 } : { x: 0, y: -740 });
+      expect(again[10]).toEqual(sideways ? { x: 60, y: -110 } : { x: -110, y: -60 });
     } finally {
       await app.close();
     }
