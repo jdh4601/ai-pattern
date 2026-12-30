@@ -5,7 +5,8 @@ import { block, garment, poly, unwrap } from './sample';
 import { fixture, privateTest } from './private-fixtures';
 import { parseDxf, type Block } from './dxf/document';
 import { paths } from './geometry';
-import { changes, mismatchWarning } from './solutions';
+import { mismatchWarning } from './measured-notes';
+import { changes } from './solutions';
 import { isSimple } from './validation';
 
 const raise: Adjustment = { kind: 'raise-front-neck', mm: 5 };

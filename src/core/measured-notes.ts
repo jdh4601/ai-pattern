@@ -1,0 +1,80 @@
+import { formatCollarRatio } from '../shared/collar';
+import { formatCm, formatNeckCollarDifference } from '../shared/measure';
+import type { Measurements, PatternSession } from '../shared/pattern';
+import { gapNotes } from './fit/seam-notes';
+import { length } from './geometry';
+import { checkLengthSides } from './seams/length';
+import { readSeams } from './seams/shape';
+import { followed } from './seams/walk';
+
+/**
+ * What a change has to tell with a measurement. The sentence is written after the last step, from the first and the last
+ * drawing, because the measurements between two steps of a compound are of no use to anyone.
+ */
+export type Measured =
+  | { kind: 'cap-left' | 'cap-fitted' | 'line-gap' | 'side-kink'; pieceNames: readonly string[] }
+  | { kind: 'neck' }
+  | { kind: 'collar-ratio'; ratio: number };
+
+/** Millimetres by which a collar may miss the ratio and still be said to have it. */
+const SAME_LENGTH = 0.5;
+export const CUT_LINE_NOTE = '재단선 기준으로 계산한 가봉용 안입니다. 시접을 확인하기 전에는 본재단에 쓰지 마세요.';
+
+export function mismatchWarning(before: Measurements, after: Measurements): string | null {
+  const beforeGap = Math.abs(before.neckTotal - before.collarLength);
+  const afterGap = Math.abs(after.neckTotal - after.collarLength);
+  if (afterGap <= beforeGap + 0.1 + 1e-9) return null;
+  const beforeText = `${formatNeckCollarDifference(before)}cm`;
+  const afterText = `${formatNeckCollarDifference(after)}cm`;
+  if (beforeText === afterText) return null;
+  const hasExcess = after.collarLength > after.neckTotal;
+  const hadExcess = before.collarLength > before.neckTotal;
+  const direction = `${hasExcess === hadExcess ? '더 ' : ''}${hasExcess ? '남게' : '모자라게'} 됩니다`;
+  return `수정 후 카라가 목둘레보다 ${direction} (목둘레-카라 차이: ${beforeText} → ${afterText}).`;
+}
+
+function ratioNote(ratio: number, { neckTotal, collarLength }: Measurements): string {
+  if (Math.abs(neckTotal * ratio - collarLength) <= SAME_LENGTH) return `카라 길이를 ${formatCollarRatio(ratio)}로 맞췄습니다. 재단선 기준이므로 시접과 노치를 확인해 주세요.`;
+  return `카라 길이를 ${formatCollarRatio(ratio)}로 정했지만 다른 수정 때문에 마지막 비율은 ${(100 * collarLength / neckTotal).toFixed(1)}%입니다. 카라 길이를 마지막 순서로 다시 맞춰 주세요.`;
+}
+
+function neckNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
+  if (!first.measurements.ok || !final.measurements.ok) return [];
+  const before = first.measurements.value, after = final.measurements.value;
+  const ratios = measured.flatMap((item) => (item.kind === 'collar-ratio' ? [item.ratio] : []));
+  if (ratios.length) return ratios.map((ratio) => ratioNote(ratio, after));
+  return measured.some(({ kind }) => kind === 'neck') ? [mismatchWarning(before, after) ?? []].flat() : [];
+}
+
+/** The armhole of every piece whose cap was left alone. `isPartly`: another step did change the cap, so a "before" would mislead. */
+function capNote(first: PatternSession, final: PatternSession, names: readonly string[], isPartly: boolean): string {
+  const changes = first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
+    const line = readSeams(piece)?.armholes[0];
+    if (!line) return [];
+    const part = { pieceId: piece.id, pieceName: piece.name, edgeIds: line.edgeIds, points: line.points, copies: 1 };
+    const next = followed(first.pattern, final.pattern, { id: '', kind: 'armhole-cap', a: [part], b: [] })?.a[0];
+    return next ? [{ name: piece.name, before: formatCm(length(line.points)), after: formatCm(length(next.points)) }] : [];
+  });
+  if (isPartly) return `소매산은 일부 수정에서만 함께 고쳤습니다. 마지막 암홀 길이(${changes.map(({ name, after }) => `‘${name}’ ${after}cm`).join(', ')})에 소매산과 노치를 맞춰 주세요.`;
+  const changed = changes.filter(({ before, after }) => before !== after);
+  if (!changed.length) return '소매산은 함께 고치지 못했습니다. 암홀 길이는 거의 그대로이지만 모양이 바뀌었습니다. 소매산과 노치를 맞춰 확인해 주세요.';
+  return `소매산은 함께 고치지 못했습니다. 바뀐 암홀 길이(${changed.map(({ name, before, after }) => `‘${name}’ ${before}cm → ${after}cm`).join(', ')})에 소매산과 노치를 맞춰 주세요.`;
+}
+
+const CAP_FITTED = '바뀐 암홀 길이만큼 소매산 높이를 고치고, 몸판 노치에 맞춰 소매산 노치를 옮겼습니다. 가봉에서 소매 방향을 확인하고, 소매 안감이 있으면 같이 맞춰 주세요.';
+
+/** Every sentence with a measurement, each once. */
+export function measuredNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
+  const named = (kind: Measured['kind']) => [...new Set(measured.flatMap((item) => (item.kind === kind && 'pieceNames' in item ? item.pieceNames : [])))];
+  const left = named('cap-left'), fitted = named('cap-fitted'), gaps = named('line-gap'), sides = named('side-kink');
+  const pieces = first.pattern.pieces;
+  return [
+    ...(left.length ? [capNote(first, final, left, fitted.length > 0)] : fitted.length ? [CAP_FITTED] : []),
+    ...gapNotes(pieces.filter(({ name }) => gaps.includes(name)), final.pattern),
+    ...neckNotes(first, final, measured),
+    ...pieces.filter(({ name }) => sides.includes(name)).flatMap((piece) => {
+      const next = final.pattern.pieces.find(({ id }) => id === piece.id);
+      return next ? checkLengthSides(piece, next).warning ?? [] : [];
+    }),
+  ];
+}

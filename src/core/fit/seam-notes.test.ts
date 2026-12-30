@@ -35,7 +35,7 @@ test.each([POLO, GMX])('%s: a cap notch that meets a notch of the back stays, an
   const [old, now] = [before, result.after].map((session) => pieceEnding(session, file === POLO ? 'SL1' : 'SS').notches);
   expect(now).toHaveLength(old!.length);
   old!.forEach((p, i) => expect(distance(p, now![i]!)).toBeLessThan(0.01));
-  expect(text).toContain('소매산의 노치는 몸판 암홀의 노치와 맞으므로 옮기지 않았습니다');
+  expect(text).toContain('어깨선 위치를 바꾼 것 때문에 소매산 노치를 더 옮기지는 않았습니다');
   expect(text).toMatch(/카라의 노치는 옮기지 않았습니다.*10mm 앞으로/);
 });
 

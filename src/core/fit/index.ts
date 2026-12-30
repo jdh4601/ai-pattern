@@ -3,12 +3,11 @@ import type { Measurements, PatternError, PatternPiece, PatternSession, SeamChec
 import { err, ok, type Result } from '../../shared/result';
 import { safePiece } from '../armhole-shape';
 import { parseDxf, serializeDxf, type DxfDocument } from '../dxf/document';
-import { length } from '../geometry';
+import { CUT_LINE_NOTE, type Measured } from '../measured-notes';
 import { measureGarment } from '../neck';
 import { readPattern } from '../pattern';
 import { checkSeams, provenSeams } from '../seams/check';
 import { readSeams, type SeamShape } from '../seams/shape';
-import { followed } from '../seams/walk';
 import { brokenPieces, changedPieceError, outlineError } from '../validation';
 import { fitCaps, moveCapNotches } from './cap';
 import { balanceMove } from './balance';
@@ -89,15 +88,6 @@ function withSleeves(before: PatternSession, body: Drawing, caps: readonly SeamP
   return marked.ok ? marked.value : null;
 }
 
-function armholeNote(before: PatternSession, after: PatternSession, shapes: readonly SeamShape[]): string {
-  const changes = shapes.map(({ piece, armholes }) => {
-    const line = armholes[0]!, part = { pieceId: piece.id, pieceName: piece.name, edgeIds: line.edgeIds, points: line.points, copies: 1 };
-    const next = followed(before.pattern, after.pattern, { id: '', kind: 'armhole-cap', a: [part], b: [] });
-    return `‘${piece.name}’ ${formatCm(length(line.points))}cm → ${formatCm(length(next?.a[0]?.points ?? line.points))}cm`;
-  });
-  return `소매산은 함께 고치지 못했습니다. 바뀐 암홀 길이(${changes.join(', ')})에 소매산과 노치를 맞춰 주세요.`;
-}
-
 function redraw(doc: DxfDocument, before: PatternSession, shapes: readonly SeamShape[], { kind, mm }: FitAdjustment): Result<DxfDocument, PatternError> {
   if (kind === 'shift-shoulder-seam') {
     const pairs = provenSeams(before).filter((pair) => pair.kind === 'shoulder');
@@ -116,16 +106,16 @@ function redraw(doc: DxfDocument, before: PatternSession, shapes: readonly SeamS
   return ok(current);
 }
 
-function notesFor({ kind, mm }: FitAdjustment, before: PatternSession, after: PatternSession, shapes: readonly SeamShape[], isWhole: boolean): string[] {
+function notesFor({ kind, mm }: FitAdjustment, before: PatternSession, isWhole: boolean): string[] {
   const large = Math.abs(mm) > FIRST_MM ? [`한 번에 ${FIRST_MM}mm를 넘는 수정입니다. 본재단 전에 가봉으로 확인해 주세요.`] : [];
   if (kind === 'shift-shoulder-seam') {
-    return [...shiftNotes(before, after, shapes, mm, isWhole), ...large];
+    return [...shiftNotes(before, mm, isWhole), ...large];
   }
   const placket = kind === 'change-body-balance' ? ['앞트임이나 목에 이어진 내부선은 길이를 유지한 채 함께 옮겼습니다. 단추 위치와 안단, 심지, 안감을 확인해 주세요.'] : [];
-  return [...placket, isWhole ? '바뀐 암홀 길이만큼 소매산 높이와 어깨 노치도 함께 고쳤습니다. 소매산의 노치가 옮겨졌으니 가봉에서 소매 방향을 확인하고, 소매 안감이 있으면 같이 맞춰 주세요.' : armholeNote(before, after, shapes), ...large];
+  return [...placket, ...large];
 }
 
-export function adjustFit(before: PatternSession, adjustment: FitAdjustment): Result<{ after: PatternSession; warnings: readonly string[] }, PatternError> {
+export function adjustFit(before: PatternSession, adjustment: FitAdjustment): Result<{ after: PatternSession; warnings: readonly string[]; measured: readonly Measured[] }, PatternError> {
   const { mm, pieceNames } = adjustment;
   if (!Number.isFinite(mm) || mm === 0) return badRequest('조정량을 확인해 주세요.');
   if (Math.abs(mm) > MAX_MM) return badRequest(`한 번에 ${MAX_MM}mm까지만 바꿀 수 있습니다. 가봉한 뒤 다시 조정해 주세요.`);
@@ -146,5 +136,6 @@ export function adjustFit(before: PatternSession, adjustment: FitAdjustment): Re
   if (!keepsRest(before, after, adjustment.kind)) return refuse('목둘레나 카라 길이가 함께 바뀌어 수정하지 않았습니다. 조정량을 줄여 주세요.');
   const seam = seamProblem(checkSeams(before, after).seams, adjustment.kind);
   if (seam) return refuse(seam);
-  return ok({ after, warnings: ['수정한 선의 시접과 노치 위치를 확인해 주세요.', ...notesFor(adjustment, before, after, shapes.value, whole !== null)] });
+  const measured = adjustment.kind === 'shift-shoulder-seam' ? 'line-gap' : whole ? 'cap-fitted' : 'cap-left';
+  return ok({ after, warnings: [CUT_LINE_NOTE, ...notesFor(adjustment, before, whole !== null)], measured: [{ kind: measured, pieceNames }] });
 }

@@ -2,9 +2,10 @@ import type { Adjustment, PatternError, PatternSession, PieceLengthComparison, S
 import { err, ok, type Result } from '../shared/result';
 import { pieceLength } from './hem';
 import { refusalOf } from './refusals';
+import type { Draft } from './solutions';
 
 type Compound = Extract<Adjustment, { kind: 'compound' }>;
-type Change = (session: PatternSession, step: SingleAdjustment) => Result<SolutionPreview, PatternError>;
+type Change = (session: PatternSession, step: SingleAdjustment) => Result<Draft, PatternError>;
 
 const NAMES: Readonly<Record<SingleAdjustment['kind'], string>> = {
   'raise-front-neck': '앞목 올리기', 'narrow-neck': '목너비 줄이기', 'match-collar': '카라 길이', 'change-length': '기장',
@@ -43,10 +44,10 @@ function lengthsOf(before: PatternSession, after: PatternSession, previews: read
 }
 
 /** Applies every step to the drawing of the step before it, or none at all. */
-export function applyCompound(before: PatternSession, adjustment: Compound, change: Change): Result<Omit<SolutionPreview, 'changedEdges'>, PatternError> {
+export function applyCompound(before: PatternSession, adjustment: Compound, change: Change): Result<Omit<Draft, 'changedEdges'>, PatternError> {
   const { steps } = adjustment, problem = problemOf(steps);
   if (problem) return err({ code: 'invalid-adjustment', message: problem });
-  const previews: SolutionPreview[] = [];
+  const previews: Draft[] = [];
   for (const [i, step] of steps.entries()) {
     const session = previews.at(-1)?.after ?? before, result = change(session, step);
     if (!result.ok) {
@@ -66,5 +67,6 @@ export function applyCompound(before: PatternSession, adjustment: Compound, chan
     ...(armhole === previews[0] && armhole?.armhole && !steps.slice(1).some(({ kind }) => kind.includes('shoulder') || kind === 'change-body-balance' || kind === 'change-sleeve-cap')
       ? { armhole: armhole.armhole } : {}),
     warnings: [...new Set(previews.flatMap(({ warnings }) => warnings))],
+    measured: previews.flatMap(({ measured = [] }) => measured),
   });
 }

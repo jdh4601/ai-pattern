@@ -1,5 +1,4 @@
 import { COLLAR_MIN_CHANGE, COLLAR_RATIO, formatCollarRatio } from '../shared/collar';
-import { formatNeckCollarDifference } from '../shared/measure';
 import type {
   Adjustment, EdgeRef, Measurements, Pattern, PatternError, PatternPiece, PatternSession, SolutionPreview,
 } from '../shared/pattern';
@@ -12,6 +11,7 @@ import { applyCompound } from './compound';
 import { adjustFit, isFit, seamProblem } from './fit';
 import { settleCorners } from './fit/seam-notes';
 import { changeLength, lengthPieces, pieceLength } from './hem';
+import { CUT_LINE_NOTE, measuredNotes, type Measured } from './measured-notes';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
 import { refusalOf } from './refusals';
@@ -60,19 +60,6 @@ function preserved(a: NeckChange, before: Measurements, after: Measurements, g: 
     near(before.neckTotal - before.collarLength, after.neckTotal - after.collarLength);
 }
 
-export function mismatchWarning(before: Measurements, after: Measurements): string | null {
-  const beforeGap = Math.abs(before.neckTotal - before.collarLength);
-  const afterGap = Math.abs(after.neckTotal - after.collarLength);
-  if (afterGap <= beforeGap + 0.1 + 1e-9) return null;
-  const beforeText = `${formatNeckCollarDifference(before)}cm`;
-  const afterText = `${formatNeckCollarDifference(after)}cm`;
-  if (beforeText === afterText) return null;
-  const hasExcess = after.collarLength > after.neckTotal;
-  const hadExcess = before.collarLength > before.neckTotal;
-  const direction = `${hasExcess === hadExcess ? '더 ' : ''}${hasExcess ? '남게' : '모자라게'} 됩니다`;
-  return `수정 후 카라가 목둘레보다 ${direction} (목둘레-카라 차이: ${beforeText} → ${afterText}).`;
-}
-
 export function changes(before: Pattern, after: Pattern): EdgeRef[] {
   const afterById = new Map(after.pieces.map((piece) => [piece.id, piece]));
   return before.pieces.flatMap((piece) => {
@@ -100,12 +87,13 @@ function notchesMoved(before: Pattern, after: Pattern): boolean {
 }
 
 const SEAM_NOTE = '수정한 선의 시접을 확인해 주세요.';
+/** Reminders that the note of a compound replaces. */
+const SEAM_NOTES: readonly string[] = [SEAM_NOTE, '수정한 선의 시접과 노치 위치를 확인해 주세요.'];
 const NOTCH_NOTE = '함께 이동한 노치의 위치를 확인해 주세요.';
 
 function ratioNotes(ratio: number): string[] {
   const [low, high] = COLLAR_RATIO.usual;
-  return [`카라 길이를 ${formatCollarRatio(ratio)}로 맞췄습니다. 재단선 기준이므로 시접과 노치를 확인해 주세요.`,
-    ...(ratio < low || ratio > high ? ['카라와 목둘레의 비율이 일반적인 범위를 벗어납니다. 밴드나 특수 사양인지 확인해 주세요.'] : [])];
+  return ratio < low || ratio > high ? ['카라와 목둘레의 비율이 일반적인 범위를 벗어납니다. 밴드나 특수 사양인지 확인해 주세요.'] : [];
 }
 
 /** A ratio is always the wish of the user. Older records without one are applied as they were. */
@@ -115,17 +103,12 @@ function ratioProblem(ratio: number, m: Measurements): string | null {
   return `카라 길이가 이미 ${formatCollarRatio(ratio)}와 거의 같습니다.`;
 }
 
-function notes(
-  a: NeckChange, before: Pattern, after: Pattern,
-  measurementsBefore: Measurements, measurementsAfter: Measurements,
-) {
+function notes(a: NeckChange, before: Pattern, after: Pattern) {
   const warnings = [SEAM_NOTE];
   if (a.kind === 'raise-front-neck') {
     warnings.push('앞트임이 있는 디자인이라면 트임 길이와 위치를 확인해 주세요.');
   }
   if (a.kind === 'match-collar' && a.ratio !== undefined) return [...warnings, ...ratioNotes(a.ratio), ...(notchesMoved(before, after) ? [NOTCH_NOTE] : [])];
-  const mismatch = mismatchWarning(measurementsBefore, measurementsAfter);
-  if (mismatch) warnings.push(mismatch);
   if (notchesMoved(before, after)) {
     warnings.push(NOTCH_NOTE);
   }
@@ -136,7 +119,10 @@ function notes(
 const movedEnd = ({ name, upSource }: PatternPiece): string[] => (upSource === 'user'
   ? [`‘${name}’ 조각은 화면에서 아래쪽 끝을 옮겼습니다. 이쪽이 밑단이 맞는지 확인해 주세요.`] : []);
 
-function previewLength(before: PatternSession, adjustment: Extract<Adjustment, { kind: 'change-length' }>): Result<SolutionPreview, PatternError> {
+/** A preview whose sentences with measurements are still to be written. */
+export type Draft = SolutionPreview & { measured?: readonly Measured[] };
+
+function previewLength(before: PatternSession, adjustment: Extract<Adjustment, { kind: 'change-length' }>): Result<Draft, PatternError> {
   const pieces = lengthPieces(before.pattern, adjustment);
   if (!pieces.ok) return pieces;
   const doc = parseDxf(before.source);
@@ -172,12 +158,12 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
     measurementsBefore: before.measurements.ok ? before.measurements.value : null,
     measurementsAfter: measurements.ok ? measurements.value : null,
     changedEdges: changes(before.pattern, pattern.value),
-    warnings: [SEAM_NOTE, '맞물리는 옆판, 안단, 안감의 기장도 같은 양만큼 바뀌었는지 확인해 주세요.', ...pieces.value.flatMap(movedEnd),
-      ...checked.flatMap(({ sides }) => sides.warning ?? [])],
+    warnings: [SEAM_NOTE, '맞물리는 옆판, 안단, 안감의 기장도 같은 양만큼 바뀌었는지 확인해 주세요.', ...pieces.value.flatMap(movedEnd)],
+    measured: [{ kind: 'side-kink', pieceNames: pieces.value.map(({ name }) => name) }],
   });
 }
 
-function change(before: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError> {
+function change(before: PatternSession, adjustment: Adjustment): Result<Draft, PatternError> {
   if (adjustment?.kind === 'change-width') {
     const result = adjustWidth(before, adjustment);
     if (!result.ok) return result;
@@ -207,8 +193,8 @@ function change(before: PatternSession, adjustment: Adjustment): Result<Solution
   if (adjustment && isFit(adjustment)) {
     const result = adjustFit(before, adjustment);
     if (!result.ok) return result;
-    const { after, warnings } = result.value;
-    return ok({ adjustment, before, after, warnings, pieceLengths: [],
+    const { after, warnings, measured } = result.value;
+    return ok({ adjustment, before, after, warnings, measured, pieceLengths: [],
       measurementsBefore: before.measurements.ok ? before.measurements.value : null,
       measurementsAfter: after.measurements.ok ? after.measurements.value : null,
       changedEdges: changes(before.pattern, after.pattern) });
@@ -247,7 +233,8 @@ function change(before: PatternSession, adjustment: Adjustment): Result<Solution
   return ok({
     adjustment, before, after, measurementsBefore, measurementsAfter: measurements.value, pieceLengths: [],
     changedEdges: changes(before.pattern, after.pattern),
-    warnings: notes(adjustment, before.pattern, after.pattern, measurementsBefore, measurements.value),
+    warnings: notes(adjustment, before.pattern, after.pattern),
+    measured: [adjustment.kind === 'match-collar' && adjustment.ratio !== undefined ? { kind: 'collar-ratio', ratio: adjustment.ratio } : { kind: 'neck' }],
   });
 }
 
@@ -258,7 +245,12 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
     const message = refusalOf(before.pattern, adjustment);
     return message ? err({ ...result.error, message }) : result;
   }
-  const report = checkSeams(before, result.value.after, adjustment.kind === 'match-collar' ? adjustment.ratio : undefined);
-  const { seams, notes: corners } = adjustment.kind === 'shift-shoulder-seam' ? settleCorners(report.seams) : { seams: report.seams, notes: [] };
-  return ok({ ...result.value, ...report, seams, warnings: [...result.value.warnings, ...corners, ...seamWarnings({ ...report, seams })] });
+  const { measured = [], ...draft } = result.value;
+  const steps = adjustment.kind === 'compound' ? adjustment.steps : [adjustment];
+  const report = checkSeams(before, draft.after, steps.find((step) => step.kind === 'match-collar')?.ratio);
+  const { seams, notes: corners } = steps.some(({ kind }) => kind === 'shift-shoulder-seam') ? settleCorners(report.seams) : { seams: report.seams, notes: [] };
+  const warnings = [...draft.warnings, ...measuredNotes(before, draft.after, measured), ...corners, ...seamWarnings({ ...report, seams })];
+  // Every step of a compound has its own words for the same reminder.
+  const isDraft = adjustment.kind === 'compound';
+  return ok({ ...draft, ...report, seams, warnings: isDraft ? [CUT_LINE_NOTE, ...warnings.filter((text) => text !== CUT_LINE_NOTE && !SEAM_NOTES.includes(text))] : warnings });
 }
