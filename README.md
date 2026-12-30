@@ -19,6 +19,7 @@ The demo shortens a sample jacket by 3 cm, makes the armhole 1 cm shallower, and
 - **Compare before applying.** Changed lines are shown in orange, and measurements as `76.7 → 73.7`.
 - **Go back to any version.** Applied changes are listed in the history, which opens on the left when you click **수정 이력** (history) in the toolbar. They are still there when you open the file again.
 - **Use workshop terms.** It knows the Korean sewing-room vocabulary, such as 사이바 (side panel), 미까시 (facing) and 이세 (ease).
+- **See context usage.** Next to the send button, the app shows how much of the model's context window the last reply used when reported (or only the token count when the total size is not reported). Hover or focus it for details.
 
 ### What the AI can change by itself
 

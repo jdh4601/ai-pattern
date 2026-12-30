@@ -65,7 +65,8 @@
 .input:focus-visible { outline: none; }
 
 .footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.footerStart { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.footerStart { flex: 1; display: flex; align-items: center; gap: 9px; min-width: 0; }
+.footerEnd { flex: none; display: flex; align-items: center; gap: 8px; }
 .hint { overflow: hidden; color: var(--secondary); font-size: 11.5px; line-height: 1.4; word-break: keep-all; }
 .send { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 14px; background: var(--control); }
 .sendActive { background: var(--label); }

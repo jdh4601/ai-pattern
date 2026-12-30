@@ -1,4 +1,4 @@
-import type { AiError, AttachmentEvidence, AttachmentInfo, ConversationTurn, SymptomAnalysis, SymptomId } from '../shared/ai';
+import type { AiError, AttachmentEvidence, AttachmentInfo, ContextUsage, ConversationTurn, SymptomAnalysis, SymptomId } from '../shared/ai';
 import type { EdgeRef, PatternSession } from '../shared/pattern';
 import { NO_SELECTION, selectedEdges } from '../shared/selection';
 import type { PatternSelection, ReadCard, SentQuestion, SolutionCard } from '../shared/ui';
@@ -61,6 +61,8 @@ export interface AppState {
   selection: PatternSelection;
   draft: { text: string; attachments: readonly AttachmentInfo[] };
   error: AiError | null;
+  /** Token usage reported for the last completed reply in this conversation. */
+  contextUsage: ContextUsage | null;
   /** The diagnosis whose solutions could not be made. */
   failedSymptomId: SymptomId | null;
   versionHistory: VersionHistory | null;
@@ -78,7 +80,7 @@ export type AppAction =
   | { type: 'answer'; requestId: string; text: string }
   | { type: 'analyzed'; requestId: string; analysis: SymptomAnalysis }
   | { type: 'propose'; requestId: string; symptomId: SymptomId }
-  | { type: 'proposed'; requestId: string; summary: string; cards: readonly SolutionCard[]; evidence: readonly AttachmentEvidence[] }
+  | { type: 'proposed'; requestId: string; summary: string; cards: readonly SolutionCard[]; evidence: readonly AttachmentEvidence[]; usage?: ContextUsage }
   | { type: 'drafted'; requestId: string; text: string }
   | { type: 'ai-failed'; requestId: string; error: AiError }
   | { type: 'solution-index'; index: number }
@@ -98,6 +100,7 @@ const NEW_CONVERSATION = {
   selection: NO_SELECTION,
   draft: { text: '', attachments: [] },
   error: null,
+  contextUsage: null,
   failedSymptomId: null,
 } as const satisfies Partial<AppState>;
 
@@ -169,6 +172,7 @@ function settle(state: AppState, action: Extract<AppAction, { type: 'analyzed' |
     return {
       ...state,
       title: action.analysis.conversationTitle,
+      contextUsage: action.analysis.usage ?? null,
       turns: [...state.turns, turn].slice(-6),
       log: step.previous.name === 'compose' ? state.log : [...state.log, step.previous],
       step: { name: 'symptoms', question: step.question, analysis: action.analysis },
@@ -177,6 +181,7 @@ function settle(state: AppState, action: Extract<AppAction, { type: 'analyzed' |
   if (step.previous.name !== 'symptoms') return state;
   return {
     ...state,
+    contextUsage: action.usage ?? null,
     step: { ...step.previous, name: 'solutions', summary: action.summary, cards: action.cards, index: 0, evidence: action.evidence },
   };
 }

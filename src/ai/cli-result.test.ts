@@ -47,7 +47,7 @@ describe('explainFailure and errorForEnd', () => {
 
   it('treats completed && failed as a failure and returns invalid-response on unknown failed error', () => {
     const reply = toReply(
-      { text: '{"ok":true}', hasFinalAnswer: true, completed: true, failed: true, errorMessage: 'mystery error' },
+      { text: '{"ok":true}', hasFinalAnswer: true, completed: true, failed: true, errorMessage: 'mystery error', usage: null },
       '',
       CLI_ERRORS.exited,
     );

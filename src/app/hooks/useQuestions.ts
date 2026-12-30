@@ -100,7 +100,7 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
       dispatch({ type: 'ai-failed', requestId, error: noSolution(refusal) });
       return;
     }
-    dispatch({ type: 'proposed', requestId, summary, cards, evidence });
+    dispatch({ type: 'proposed', requestId, summary, cards, evidence, usage: result.value.usage });
     if (rejected > 0) showNotice(`도형이 성립하지 않는 해결안 ${rejected}개를 제외했습니다.`);
   };
 

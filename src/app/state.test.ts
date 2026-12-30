@@ -456,3 +456,40 @@ describe('an answer that is being written', () => {
     expect(JSON.stringify(cancelled)).not.toContain('첫 문장.');
   });
 });
+
+describe('context usage', () => {
+  const usage1 = { model: 'gpt-6.2-sol', usedTokens: 12_920, contextWindow: 258_400 };
+  const usage2 = { model: 'claude-opus-5-6', usedTokens: 4_500, contextWindow: null };
+
+  test('tracks the last completed reply usage and clears on new or reopened conversation', () => {
+    expect(initialState.contextUsage).toBeNull();
+    const pending = reduce(composed, sent);
+    const afterAnalyze = reduce(pending, { type: 'analyzed', requestId: 'r1', analysis: { ...analysis, usage: usage1 } });
+    expect(afterAnalyze.contextUsage).toEqual(usage1);
+
+    const proposing = reduce(afterAnalyze, { type: 'propose', requestId: 'r2', symptomId: 'neck-tension' });
+    const afterPropose = reduce(proposing, { type: 'proposed', requestId: 'r2', summary: '요약', cards, evidence: [], usage: usage2 });
+    expect(afterPropose.contextUsage).toEqual(usage2);
+
+    // Failed request preserves previous usage.
+    const nextPending = run([{ type: 'draft-text', text: '추가 질문' }, { ...sent, requestId: 'r3' }], afterPropose);
+    const failed = reduce(nextPending, { type: 'ai-failed', requestId: 'r3', error: { code: 'connection-failed', message: '' } });
+    expect(failed.contextUsage).toEqual(usage2);
+
+    // Starting a new conversation, restoring another, or opening another file clears previous usage.
+    expect(reduce(afterPropose, { type: 'new-conversation' }).contextUsage).toBeNull();
+    expect(reduce(afterPropose, { type: 'restored', conversationId: 'c2', title: '다른 대화', step: { name: 'compose' }, turns: [], log: [] }).contextUsage).toBeNull();
+    expect(reduce(afterPropose, { ...opened, documentId: 'd2' }).contextUsage).toBeNull();
+  });
+
+  test('clears previous usage when a newer reply reports none', () => {
+    const withUsage = run([sent, { type: 'analyzed', requestId: 'r1', analysis: { ...analysis, usage: usage1 } }], composed);
+    expect(withUsage.contextUsage).toEqual(usage1);
+    const next = run([
+      { type: 'draft-text', text: '두 번째 질문' },
+      { ...sent, requestId: 'r2' },
+      { type: 'analyzed', requestId: 'r2', analysis },
+    ], withUsage);
+    expect(next.contextUsage).toBeNull();
+  });
+});

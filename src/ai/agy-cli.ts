@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { z } from 'zod';
 
-import type { AiError } from '../shared/ai';
+import type { AiError, ContextUsage } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
 import type { CliOptions } from './cli';
@@ -16,6 +16,7 @@ import type { CliErrors } from './cli-result';
 import { aiError } from './errors';
 import { extractPdf } from './pdf';
 import type { ModelRequest, SendRequest } from './request';
+import { readAgyUsage } from './usage';
 
 export const AGY_FALLBACK_MODEL = 'gemini-4-neon-high';
 
@@ -89,7 +90,7 @@ const resultEvent = z.object({
     structured_output: z.unknown().optional(),
     response: z.string().nullish(),
     error: z.unknown().optional(),
-  }),
+  }).passthrough(),
 });
 const deltaEvent = z.object({
   event: z.literal('step_update'),
@@ -141,7 +142,8 @@ interface AgyRun { executable: string; options: AgyCliOptions; payload: Prepared
 
 /** The CLI holds back the text until the end when it enforces a format, so `schemaPath` is null while streaming. */
 const runAgy = async (
-  { executable, options, payload, settingsPath, signal }: AgyRun, prompt: string, schemaPath: string | null, onText?: (text: string) => void,
+  { executable, options, payload, settingsPath, signal }: AgyRun, prompt: string, schemaPath: string | null,
+  onText?: (text: string) => void, onUsage?: (usage: ContextUsage) => void,
 ): Promise<Result<string, AiError>> => {
   const { workingDirectory, env, readPdf: _readPdf, model = AGY_FALLBACK_MODEL, ...limits } = options;
   const imageDirectory = payload.images.length > 0 ? payload.imageDirectory : null;
@@ -164,7 +166,14 @@ const runAgy = async (
   });
   const failure = errorForEnd(end, AGY_ERRORS);
   if (failure) return err(failure);
-  if (result !== null) return toReply(result, stderr);
+  if (result !== null) {
+    const reply = toReply(result, stderr);
+    if (reply.ok) {
+      const usage = readAgyUsage(result, model);
+      if (usage) onUsage?.(usage);
+    }
+    return reply;
+  }
   return err(explainFailure(null, stderr, AGY_ERRORS) ?? (end === 'timed-out' ? AGY_ERRORS.timedOut : AGY_ERRORS.exited));
 };
 
@@ -180,13 +189,19 @@ const ask = async (
 
   const run: AgyRun = { executable, options, payload: payload.value, settingsPath, signal };
   if (request.onText) {
-    const streamed = await runAgy(run, `${prompt}${formatInstruction(request.format.schema)}`, null, request.onText);
+    let streamedUsage: ContextUsage | undefined;
+    const streamed = await runAgy(
+      run, `${prompt}${formatInstruction(request.format.schema)}`, null, request.onText, (usage) => { streamedUsage = usage; },
+    );
     if (!streamed.ok && streamed.error !== AGY_ERRORS.noStructure) return streamed;
     const text = streamed.ok ? jsonIn(streamed.value) : '';
-    if (streamed.ok && (request.accepts?.(text) ?? true)) return ok(text);
+    if (streamed.ok && (request.accepts?.(text) ?? true)) {
+      if (streamedUsage) request.onUsage?.(streamedUsage);
+      return ok(text);
+    }
     request.onText('');
   }
-  return runAgy(run, prompt, schemaPath);
+  return runAgy(run, prompt, schemaPath, undefined, request.onUsage);
 };
 
 /** Uses the Antigravity CLI (Gemini 4 Neon) that is installed and logged in on this Mac. */

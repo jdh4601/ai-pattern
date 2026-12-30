@@ -2,10 +2,10 @@ import type { IpcMain, IpcMainInvokeEvent } from 'electron';
 
 import { aiError } from '../src/ai/errors';
 import type { FileError } from '../src/shared/desktop';
-import { err } from '../src/shared/result';
+import { err, ok } from '../src/shared/result';
 import type { Result } from '../src/shared/result';
 import { FALLBACK_NAME } from './dxf-files';
-import { ARGUMENTS } from './ipc-schemas';
+import { ARGUMENTS, sanitizeAiReply } from './ipc-schemas';
 import type { DesktopHandlers } from './ipc-schemas';
 import { logFailure } from './log';
 
@@ -42,12 +42,20 @@ const ON_FAILURE: { readonly [N in Name]: () => Reply<N> } = {
   appendVersion: () => { throw new Error('수정 이력을 저장하지 못했습니다.'); },
 };
 
+const sanitizeReply = <N extends Name>(name: N, reply: Reply<N>): Reply<N> => {
+  if ((name === 'analyze' || name === 'propose') && reply && typeof reply === 'object' && 'ok' in reply && reply.ok
+    && reply.value !== null && typeof reply.value === 'object') {
+    return ok(sanitizeAiReply(reply.value)) as Reply<N>;
+  }
+  return reply;
+};
+
 const call = async <N extends Name>(name: N, handlers: DesktopHandlers, args: unknown[]): Promise<Reply<N>> => {
   try {
     const parsed = ARGUMENTS[name].parse(args);
     // The compiler cannot relate the handler to its own arguments through a generic key.
     const handler = handlers[name] as (...values: unknown[]) => Promise<Reply<N>>;
-    return await handler(...parsed);
+    return sanitizeReply(name, await handler(...parsed));
   } catch (error) {
     logFailure(name, error);
     return ON_FAILURE[name]();

@@ -37,9 +37,11 @@ const userContentOf = (body: Anthropic.MessageStreamParams | undefined): Anthrop
 };
 
 describe('request', () => {
+  const apiUsage = { model: 'claude-opus-5-6', usedTokens: 2, contextWindow: 1_000_000 };
+
   it('asks claude-opus-5-6 for structured output and returns the checked analysis', async () => {
     const { advisor, bodies } = setUp(replyJson(analysisReply));
-    expect(await advisor.analyze(context)).toEqual({ ok: true, value: analysisReply });
+    expect(await advisor.analyze(context)).toEqual({ ok: true, value: { ...analysisReply, usage: apiUsage } });
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).toMatchObject({ model: 'claude-opus-5-6', output_config: { format: { type: 'json_schema' } } });
   });
@@ -63,7 +65,7 @@ describe('request', () => {
 
   it('sends the chosen symptom and the earlier analysis when asking for solutions', async () => {
     const { advisor, bodies } = setUp(replyJson(adviceReply));
-    expect(await advisor.propose(solutionRequest)).toEqual({ ok: true, value: adviceReply });
+    expect(await advisor.propose(solutionRequest)).toEqual({ ok: true, value: { ...adviceReply, usage: apiUsage } });
     const sent = JSON.stringify(userContentOf(bodies[0]));
     expect(sent).toContain('neck-collar-tension');
     expect(sent).toContain(analysisReply.symptoms[0]?.summary);
@@ -337,7 +339,13 @@ it('tells what cannot be pressed in the answer, and keeps the paragraphs and ste
   const reply = { ...analysisReply, intro, symptoms: [first!, { ...second!, canModify: false }] };
   const { advisor } = setUp(replyJson(reply));
   expect(await advisor.analyze(context)).toEqual({
-    ok: true, value: { ...reply, intro: `${intro}\n\n${second!.summary} ${second!.checkPoint}`, symptoms: [first] },
+    ok: true,
+    value: {
+      ...reply,
+      intro: `${intro}\n\n${second!.summary} ${second!.checkPoint}`,
+      symptoms: [first],
+      usage: { model: 'claude-opus-5-6', usedTokens: 2, contextWindow: 1_000_000 },
+    },
   });
 });
 

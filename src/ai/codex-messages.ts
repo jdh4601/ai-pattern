@@ -3,12 +3,14 @@ import { z } from 'zod';
 import { EMPTY_OUTCOME, withAgentMessage } from './cli-result';
 import type { CliOutcome } from './cli-result';
 import { EFFORT, MODEL } from './codex-options';
+import { readCodexServerUsage } from './usage';
 
 export interface CodexQuestion { prompt: string; images: readonly string[]; schema: object }
 
 /** Where a conversation with `codex app-server` stands. */
 export interface ServerSession {
   threadId: string;
+  model: string;
   hasAsked: boolean;
   /** Something is not as expected, so this way of asking must not be used. */
   isUnusable: boolean;
@@ -19,7 +21,7 @@ export interface ServerSession {
   text: string;
 }
 export const NEW_SESSION: ServerSession = {
-  threadId: '', hasAsked: false, isUnusable: false, outcome: EMPTY_OUTCOME, commentaryIds: [], itemId: '', text: '',
+  threadId: '', model: MODEL, hasAsked: false, isUnusable: false, outcome: EMPTY_OUTCOME, commentaryIds: [], itemId: '', text: '',
 };
 export interface Step { session: ServerSession; send: readonly object[] }
 
@@ -37,6 +39,7 @@ const START_THREAD = {
 const response = z.object({ id: z.number(), result: z.unknown() }).refine((value) => value.result !== undefined);
 const lockedThread = z.object({
   thread: z.object({ id: z.string().min(1) }),
+  model: z.string().min(1).optional(),
   modelProvider: z.literal('openai'), approvalPolicy: z.literal('never'), sandbox: z.object({ type: z.literal('readOnly') }),
 });
 const noTools = z.object({
@@ -68,7 +71,8 @@ const onResponse = (session: ServerSession, id: number, result: unknown, questio
     const thread = lockedThread.safeParse(result);
     if (!thread.success) return unusable(session);
     const threadId = thread.data.thread.id;
-    return { session: { ...session, threadId }, send: [{ id: ID.servers, method: 'mcpServerStatus/list', params: {} }] };
+    const model = thread.data.model ?? session.model;
+    return { session: { ...session, threadId, model }, send: [{ id: ID.servers, method: 'mcpServerStatus/list', params: {} }] };
   }
   if (id === ID.servers) {
     if (!noTools.safeParse(result).success) return unusable(session);
@@ -106,6 +110,10 @@ const onNotification = (session: ServerSession, method: string, params: unknown)
     case 'item/started': return onItem(session, false, params);
     case 'item/completed': return onItem(session, true, params);
     case 'item/agentMessage/delta': return onDelta(session, params);
+    case 'thread/tokenUsage/updated': {
+      const usage = readCodexServerUsage(params, session.model);
+      return stay(usage ? { ...session, outcome: { ...session.outcome, usage } } : session);
+    }
     case 'turn/completed': return onTurnEnd(session, params);
     case 'error': {
       const parsed = errorParams.safeParse(params);

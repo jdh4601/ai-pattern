@@ -93,6 +93,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               draft={{ ...draft, selectionCount: selection.areas.length }}
               focusRequest={workspace.focusRequest}
               error={state.error}
+              contextUsage={state.contextUsage}
               history={workspace.history}
               renderDrawing={(preview) => <SolutionDrawing preview={preview} />}
               onDraftTextChange={workspace.setDraftText}

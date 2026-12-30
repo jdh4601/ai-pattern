@@ -2,7 +2,7 @@ import { expect, test as base, type Locator, type Page } from '@playwright/test'
 
 import { startApp, type RunningApp } from './support/app';
 import { dragArea, openPattern, question } from './support/drawing';
-import { chipBoxes, draftText } from './support/text-layout';
+import { draftText } from './support/text-layout';
 
 const test = base.extend<{ desktop: RunningApp }>({
   desktop: async ({}, use) => {
@@ -103,15 +103,13 @@ test('sent bubble keeps 2 selection chips inline with text and stays the same in
 test('sent bubble keeps wrapped chips, inline first line, and explicit line breaks', async ({ desktop }) => {
   const { page } = desktop;
   await openPattern(desktop);
+  // Select 6 areas so the chips wrap onto a second line even in the sent bubble (which has no remove buttons),
+  // while leaving room on line 2 for the first line of text right beside the last chip.
   const targets = ['front-shoulder', 'back-shoulder', 'front-neck', 'back-neck',
-    'front-armhole', 'back-armhole', 'collar-attach'] as const;
-  let count = 0;
+    'front-armhole', 'back-armhole'] as const;
   for (const [i, edge] of targets.entries()) {
     await dragArea(page, edge, i > 0);
-    count = i + 1;
-    await expect(page.getByRole('button', { name: /^선택 영역(?: \d+)? 삭제$/ })).toHaveCount(count);
-    const chips = await chipBoxes(page);
-    if (chips.at(-1)!.top >= chips[0]!.bottom - 1) break;
+    await expect(page.getByRole('button', { name: /^선택 영역(?: \d+)? 삭제$/ })).toHaveCount(i + 1);
   }
   await page.keyboard.insertText('첫 줄');
   await page.keyboard.press('Shift+Enter');
@@ -121,7 +119,7 @@ test('sent bubble keeps wrapped chips, inline first line, and explicit line brea
 
   const bubble = page.getByRole('article', { name: '내 질문' });
   const layout = await measureBubble(bubble);
-  const expected = Array.from({ length: count }, (_, i) => `선택 영역 ${i + 1}`);
+  const expected = Array.from({ length: targets.length }, (_, i) => `선택 영역 ${i + 1}`);
   expectInlineWithLastChip(layout, expected);
   expect(layout.text).toBe('첫 줄\n둘째 줄');
   expect(layout.rows).toHaveLength(2);

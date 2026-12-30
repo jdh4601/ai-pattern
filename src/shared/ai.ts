@@ -49,6 +49,16 @@ export interface AttachmentEvidence { attachmentId: string; note: string }
 /** `options` holds two to four answers that the user can pick. */
 export interface Clarification { question: string; options: readonly string[] }
 
+/** Token usage reported by the model for the last completed reply. */
+export interface ContextUsage {
+  /** Model identifier reported by the service or requested by the app. */
+  model: string;
+  /** Tokens used in the last reply. Always a positive integer. */
+  usedTokens: number;
+  /** Context window reported by the service, or null when not reported. */
+  contextWindow: number | null;
+}
+
 export interface DiagnosedSymptom {
   id: string;
   title: string;
@@ -67,6 +77,8 @@ export interface SymptomAnalysis {
   /** Dynamic diagnoses tailored to the question and DXF measurements, most relevant first. */
   symptoms: readonly DiagnosedSymptom[];
   evidence: readonly AttachmentEvidence[];
+  /** Token usage reported by the model for this reply, if available. */
+  usage?: ContextUsage;
 }
 
 export interface SolutionRequest extends PatternContext { symptomId: SymptomId; analysis: SymptomAnalysis }
@@ -86,6 +98,8 @@ export interface SolutionAdvice {
   /** Zero to three applicable adjustments, best first. */
   proposals: readonly SolutionProposal[];
   evidence: readonly AttachmentEvidence[];
+  /** Token usage reported by the model for this reply, if available. */
+  usage?: ContextUsage;
 }
 
 export type AiErrorCode =

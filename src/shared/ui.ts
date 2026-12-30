@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 
-import type { AiError, AttachmentEvidence, AttachmentInfo, SymptomAnalysis, SymptomId } from './ai';
+import type { AiError, AttachmentEvidence, AttachmentInfo, ContextUsage, SymptomAnalysis, SymptomId } from './ai';
 import type { ConversationSummary } from './desktop';
 import type { ArmholeComparison, EdgeRef, EdgeRole, PatternEngine, PatternSession, PieceRole, Rect, SnapMode, SolutionPreview } from './pattern';
 
@@ -107,6 +107,8 @@ export interface PanelProps {
   focusRequest: number;
   /** Shown above the input. The draft is kept so that the question can be sent again. */
   error: AiError | null;
+  /** Token usage reported for the last completed reply in this conversation. */
+  contextUsage?: ContextUsage | null;
   history: readonly ConversationSummary[];
   /** The panel cannot import src/canvas, so the app passes SolutionDrawing in. */
   renderDrawing(preview: SolutionPreview): ReactNode;

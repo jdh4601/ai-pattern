@@ -200,3 +200,31 @@ it('version persistence rejects bad kinds and ids, and strips drawing data from 
   await invoke('appendVersion', ID, scope, { ...version, source: 'ignored', adjustment: { ...version.adjustment, points: [1, 2] } });
   expect(handlers.appendVersion).toHaveBeenCalledWith(ID, scope, version);
 });
+
+it('validates context usage returned to the renderer and strips invalid usage without breaking the reply', async () => {
+  const { invoke, handlers } = setUp();
+  handlers.analyze.mockResolvedValueOnce(ok({
+    ...analysisReply,
+    usage: { model: 'gpt-6.2-sol', usedTokens: 12_920, contextWindow: 258_400, secret: 'drop-me' } as never,
+  }));
+  expect(await invoke('analyze', 'r1', context)).toEqual(ok({
+    ...analysisReply,
+    usage: { model: 'gpt-6.2-sol', usedTokens: 12_920, contextWindow: 258_400 },
+  }));
+
+  handlers.analyze.mockResolvedValueOnce(ok({
+    ...analysisReply,
+    usage: { model: 'gpt-6.2-sol', usedTokens: -1, contextWindow: 0 } as never,
+  }));
+  expect(await invoke('analyze', 'r2', context)).toEqual(ok(analysisReply));
+
+  handlers.propose.mockResolvedValueOnce(ok({
+    summary: '요약',
+    proposals: [],
+    evidence: [],
+    usage: { model: '', usedTokens: Number.NaN, contextWindow: null } as never,
+  }));
+  expect(await invoke('propose', 'r3', solutionRequest)).toEqual(ok({
+    summary: '요약', proposals: [], evidence: [],
+  }));
+});

@@ -43,7 +43,7 @@ const toSaved = (adjustment: Adjustment) => {
 const toSavedSymptom = ({ clarification, ...symptom }: DiagnosedSymptom) =>
   ({ ...symptom, ...(clarification ? { clarification: { ...clarification, options: [...clarification.options] } } : {}) });
 
-const toSavedAnalysis = (analysis: SymptomAnalysis): Snapshot['analysis'] =>
+const toSavedAnalysis = ({ usage: _usage, ...analysis }: SymptomAnalysis): Snapshot['analysis'] =>
   ({ ...analysis, symptoms: analysis.symptoms.map(toSavedSymptom), evidence: [...analysis.evidence] });
 
 const toSavedAttachment = ({ thumbnail, ...info }: AttachmentInfo) =>

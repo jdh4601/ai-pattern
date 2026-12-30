@@ -1,6 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 
-import type { AiError, AttachmentEvidence, DiagnosedSymptom, OnDraft, PatternAdvisor, PatternContext, SymptomAnalysis } from '../shared/ai';
+import type { AiError, AttachmentEvidence, ContextUsage, DiagnosedSymptom, OnDraft, PatternAdvisor, PatternContext, SymptomAnalysis } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
 import { sendWithAgyCli } from './agy-cli';
@@ -74,7 +74,7 @@ const createDraftReader = (task: Task<unknown>, texts: ReadonlyMap<string, strin
 
 const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
   send: SendRequest, readAttachment: ReadAttachment, task: Task<T>, signal: AbortSignal | undefined, onDraft: OnDraft | undefined,
-): Promise<Result<T, AiError>> => {
+): Promise<Result<T & { usage?: ContextUsage }, AiError>> => {
   if (signal?.aborted) return err(aiError('cancelled'));
   const attachments = await readAttachments(task.attachmentIds, readAttachment);
   if (signal?.aborted) return err(aiError('cancelled'));
@@ -82,12 +82,14 @@ const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
 
   const { system, format } = task;
   const texts = new Map(attachments.value.texts);
+  let usage: ContextUsage | undefined;
   const reply = await send({
     system,
     format,
     content: [...attachments.value.blocks, { type: 'text', text: task.prompt }],
     onExtractedText: (id, text) => { texts.set(id, text); },
     onText: onDraft && createDraftReader(task, texts, onDraft),
+    onUsage: (next) => { usage = next; },
     accepts: (text) => task.parse(text, task.attachmentIds).ok,
   }, signal);
   if (signal?.aborted) return err(aiError('cancelled'));
@@ -99,7 +101,7 @@ const run = async <T extends { evidence: readonly AttachmentEvidence[] }>(
   }
   const { evidence } = parsed.value;
   const checked = task.check(parsed.value, knownNumbersFor(task, texts, evidence));
-  return ok({ ...checked, evidence: checkEvidence(evidence, texts) });
+  return ok({ ...checked, evidence: checkEvidence(evidence, texts), ...(usage ? { usage } : {}) });
 };
 
 /** Some patterns cannot be adjusted at all, whatever the reply says. */

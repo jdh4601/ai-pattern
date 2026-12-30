@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { AiError } from '../shared/ai';
+import type { AiError, ContextUsage } from '../shared/ai';
 import { err } from '../shared/result';
 import type { Result } from '../shared/result';
 import { runProcess, withSearchPath } from './cli-process';
@@ -24,6 +24,8 @@ export interface ServerRequest {
   signal: AbortSignal | undefined;
   /** Receives the whole reply so far. */
   onText(text: string): void;
+  /** Receives reported token usage when the reply succeeds. */
+  onUsage?(usage: ContextUsage): void;
 }
 
 const toLine = (message: object): string => `${JSON.stringify(message)}\n`;
@@ -74,7 +76,9 @@ const converse = async (request: ServerRequest, signal: AbortSignal, onAsked: ()
     },
   });
   if (end === 'cancelled' || session.isUnusable || !session.hasAsked) return null;
-  return toReply(session.outcome, stderr, end === 'timed-out' ? CLI_ERRORS.timedOut : CLI_ERRORS.exited);
+  const reply = toReply(session.outcome, stderr, end === 'timed-out' ? CLI_ERRORS.timedOut : CLI_ERRORS.exited);
+  if (reply.ok && session.outcome.usage) request.onUsage?.(session.outcome.usage);
+  return reply;
 };
 
 /**

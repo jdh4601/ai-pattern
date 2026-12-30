@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { z } from 'zod';
 
-import type { PatternContext, SolutionRequest, SymptomAnalysis } from '../src/shared/ai';
+import type { ContextUsage, PatternContext, SolutionRequest, SymptomAnalysis } from '../src/shared/ai';
 import type { DesktopApi } from '../src/shared/desktop';
 import type { Adjustment, Measurements } from '../src/shared/pattern';
 import { conversationId, conversationRecord } from './conversations';
@@ -62,6 +62,20 @@ const context = z.object({
   history: z.array(turn).max(50).optional(),
 }) satisfies z.ZodType<PatternContext>;
 
+export const contextUsage = z.object({
+  model: z.string().min(1).max(200),
+  usedTokens: z.number().int().positive(),
+  contextWindow: z.number().int().positive().nullable(),
+}) satisfies z.ZodType<ContextUsage>;
+
+/** Strips invalid or extra fields from usage before it crosses IPC to the renderer. */
+export const sanitizeAiReply = <T extends object>(value: T): T => {
+  if (!('usage' in value) || value.usage === undefined) return value;
+  const { usage, ...rest } = value as T & { usage?: unknown };
+  const parsed = contextUsage.safeParse(usage);
+  return (parsed.success ? { ...rest, usage: parsed.data } : rest) as T;
+};
+
 const analysis = z.object({
   conversationTitle: z.string().max(1000),
   heading: z.string().max(2000),
@@ -75,6 +89,7 @@ const analysis = z.object({
     clarification: z.object({ question: z.string().max(4000), options: z.array(z.string().max(4000)).max(10) }).optional(),
   })).max(20),
   evidence: z.array(z.object({ attachmentId: z.string().max(200), note: z.string().max(20_000) })).max(200),
+  usage: contextUsage.optional(),
 }) satisfies z.ZodType<SymptomAnalysis>;
 
 const solutionRequest = context.extend({ symptomId: z.string().min(1).max(200), analysis }) satisfies z.ZodType<SolutionRequest>;

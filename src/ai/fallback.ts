@@ -1,4 +1,4 @@
-import type { AiErrorCode } from '../shared/ai';
+import type { AiErrorCode, ContextUsage } from '../shared/ai';
 import { err } from '../shared/result';
 import { aiError } from './errors';
 import type { SendRequest } from './request';
@@ -14,8 +14,12 @@ const FALLBACK_UNAVAILABLE: ReadonlySet<AiErrorCode> = new Set(['rate-limited', 
  */
 export const sendWithFallback = (primary: SendRequest, fallback: SendRequest): SendRequest =>
   async (request, signal) => {
-    const first = await primary(request, signal);
-    if (first.ok) return first;
+    let primaryUsage: ContextUsage | undefined;
+    const first = await primary({ ...request, onUsage: (usage) => { primaryUsage = usage; } }, signal);
+    if (first.ok) {
+      if (primaryUsage) request.onUsage?.(primaryUsage);
+      return first;
+    }
     if (signal?.aborted) return err(aiError('cancelled'));
     if (!FALLBACK_ON.has(first.error.code)) return first;
     request.onText?.('');

@@ -21,10 +21,12 @@ const advisorFor = (cli: FakeCli, options: Partial<CliOptions> = {}, readAttachm
 const analyzeWith = async (body: string, options: Partial<CliOptions> = {}) =>
   advisorFor(await createFakeCli(body), options).analyze(context);
 
+const execUsage = { model: 'gpt-6.2-sol', usedTokens: 150, contextWindow: null };
+
 describe('request', () => {
   it('runs codex exec with gpt-6.2-sol, disabled tools, strict schema, and cleans up temp files', async () => {
     const cli = await createFakeCli(emitting(...successEvents(analysisReply)));
-    expect(await advisorFor(cli).analyze(context)).toEqual({ ok: true, value: analysisReply });
+    expect(await advisorFor(cli).analyze(context)).toEqual({ ok: true, value: { ...analysisReply, usage: execUsage } });
 
     const { argv, cwd, stdin, schemaPath, schema } = await cli.lastCall();
     expect(argv.slice(0, 12)).toEqual([
@@ -51,7 +53,7 @@ describe('request', () => {
 
   it('adds explicit string types to const/enum nodes in the advice schema', async () => {
     const cli = await createFakeCli(emitting(...successEvents(adviceReply)));
-    expect(await advisorFor(cli).propose(solutionRequest)).toEqual({ ok: true, value: adviceReply });
+    expect(await advisorFor(cli).propose(solutionRequest)).toEqual({ ok: true, value: { ...adviceReply, usage: execUsage } });
 
     const { schema } = await cli.lastCall();
     const text = JSON.stringify(schema);
@@ -154,7 +156,7 @@ describe('request', () => {
       agentMessage(JSON.stringify(analysisReply), 'final_answer'),
       turnCompleted(),
     ));
-    expect(result).toEqual({ ok: true, value: analysisReply });
+    expect(result).toEqual({ ok: true, value: { ...analysisReply, usage: execUsage } });
   });
 
   it('does not start the CLI when an attachment cannot be read', async () => {
@@ -177,7 +179,7 @@ describe('process', () => {
         at += 7;
       };
       next();`);
-    expect(result).toEqual({ ok: true, value: analysisReply });
+    expect(result).toEqual({ ok: true, value: { ...analysisReply, usage: execUsage } });
   });
 
   it('ends the process when the request is cancelled', async () => {

@@ -44,12 +44,24 @@ const answer = async ({ input, outputSchema }) => {
     if (text.includes('천천히')) await wait(60);
   }
   emit({ method: 'item/completed', params: { item: { ...item, text: reply } } });
+  emit({
+    method: 'thread/tokenUsage/updated',
+    params: {
+      threadId: 't',
+      turnId: 'turn-1',
+      tokenUsage: {
+        total: { totalTokens: 12_920, inputTokens: 11_000, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 1_920, reasoningOutputTokens: 0 },
+        last: { totalTokens: 12_920, inputTokens: 11_000, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 1_920, reasoningOutputTokens: 0 },
+        modelContextWindow: 258_400,
+      },
+    },
+  });
   emit({ method: 'turn/completed', params: { turn: { status: 'completed', error: null } } });
 };
 
 const RESULTS = {
   initialize: {},
-  'thread/start': { thread: { id: 't' }, approvalPolicy: 'never', modelProvider: 'openai', sandbox: { type: 'readOnly' } },
+  'thread/start': { thread: { id: 't' }, model: 'gpt-6.2-sol', approvalPolicy: 'never', modelProvider: 'openai', sandbox: { type: 'readOnly' } },
   'mcpServerStatus/list': { data: [] },
   'turn/start': {},
 };
