@@ -8,7 +8,8 @@ import { parseDxf, serializeDxf, type DxfDocument } from './dxf/document';
 import { distance, last, length } from './geometry';
 import { adjustArmhole } from './armhole';
 import { adjustWidth } from './width';
-import { adjustFit, isFit } from './fit';
+import { applyCompound } from './compound';
+import { adjustFit, isFit, seamProblem } from './fit';
 import { changeLength, lengthPieces, pieceLength } from './hem';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
@@ -193,6 +194,14 @@ function change(before: PatternSession, adjustment: Adjustment): Result<Solution
       measurementsBefore: before.measurements.ok ? before.measurements.value : null,
       measurementsAfter: after.measurements.ok ? after.measurements.value : null,
       changedEdges: changes(before.pattern, after.pattern) });
+  }
+  if (adjustment?.kind === 'compound') {
+    const result = applyCompound(before, adjustment, change);
+    if (!result.ok) return result;
+    const problem = seamProblem(checkSeams(before, result.value.after).seams,
+      adjustment.steps.find(({ kind }) => kind === 'shift-shoulder-seam') && 'shift-shoulder-seam');
+    if (problem) return err({ code: 'invalid-geometry', message: `묶은 수정을 모두 적용하면 ${problem}` });
+    return ok({ ...result.value, changedEdges: changes(before.pattern, result.value.after.pattern) });
   }
   if (adjustment && isFit(adjustment)) {
     const result = adjustFit(before, adjustment);

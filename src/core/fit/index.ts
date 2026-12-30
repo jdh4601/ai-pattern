@@ -55,10 +55,10 @@ function keepsRest(before: PatternSession, after: PatternSession, kind: FitAdjus
   return (Object.keys(old) as (keyof Measurements)[]).every((key) => FREE[kind].has(key) || Math.abs(old[key] - next[key]) <= DRAWN);
 }
 
-function seamProblem(seams: readonly SeamCheck[], kind: FitAdjustment['kind']): string | null {
+/** Moving the seam line leaves the sewn shape alone, so an angle there is not new. The seam check still mentions it. */
+export function seamProblem(seams: readonly SeamCheck[], kind?: FitAdjustment['kind']): string | null {
   const shoulder = seams.find(({ pair, newGap }) => pair.kind === 'shoulder' && Math.abs(newGap) > 2.05);
   if (shoulder) return `앞뒤 어깨선 길이의 차이가 새로 ${formatCm(Math.abs(shoulder.newGap))}cm 생깁니다. 조정량을 줄이거나 앞판과 뒤판을 함께 수정해 주세요.`;
-  // Moving the seam line leaves the sewn shape alone, so an angle there is not new. The seam check still mentions it.
   if (kind === 'shift-shoulder-seam') return null;
   const joint = seams.filter(({ pair }) => pair.kind === 'shoulder').flatMap(({ joints }) => joints).find(({ status }) => status === 'unresolved');
   return joint ? `봉제했을 때 ${joint.at}에 ${Math.abs(joint.change).toFixed(1)}° 꺾임이 새로 생깁니다. 조정량을 줄여 주세요.` : null;
