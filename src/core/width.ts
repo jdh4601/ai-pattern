@@ -5,7 +5,7 @@ import { applyWarp, matchesWarp } from './armhole-warp';
 import { parseDxf, serializeDxf, type DxfDocument } from './dxf/document';
 import { measureGarment } from './neck';
 import { readPattern } from './pattern';
-import { near, outlineError } from './validation';
+import { brokenPieces, near, outlineError } from './validation';
 import { bodyWidth, seamHeight, sleeveWidth, widthAt, type WidthWarp } from './width-shape';
 import { dot } from './geometry';
 
@@ -98,7 +98,8 @@ export function adjustWidth(before: PatternSession, adjustment: WidthAdjustment)
   }
   const pattern = readPattern(doc, before.options);
   if (!pattern.ok) return pattern;
-  if (outlineError(doc, pattern.value)) return cannotMove;
+  const broken = brokenPieces(parsed.value, before.pattern).filter(id => !selected.some(({ piece }) => piece.id === id));
+  if (outlineError(doc, pattern.value, broken)) return cannotMove;
   const pieces = warps.flatMap((warp, i) => {
     const next = pattern.value.pieces.find(p => p.id === warp.piece.id);
     const width = next && matchesWarp(warp, next) ? widthAt(next.outline, warp.up, warp.level) : null;
@@ -109,7 +110,7 @@ export function adjustWidth(before: PatternSession, adjustment: WidthAdjustment)
   const total = (key: 'before' | 'after') => pieces.reduce((sum, p) => sum + p[key] * p.copies, 0);
   const width = { pieces, girth: basis === 'girth' ? { before: total('before'), after: total('after') } : null };
   if (width.girth && !near(width.girth.after - width.girth.before, mm)) return cannotMove;
-  const after = { source: serializeDxf(doc), options: before.options, measurements: measureGarment(pattern.value, doc),
+  const after = { source: serializeDxf(doc), options: before.options, brokenPieces: broken, measurements: measureGarment(pattern.value, doc),
     pattern: { ...pattern.value, placements: before.pattern.placements } };
   if (!compare(before, after, width)) return cannotMove;
   return ok({ after, width, warnings: ['수정한 선의 시접과 노치 위치를 확인해 주세요.', '품 또는 소매통이 바뀌었으므로 암홀과 소매산, 맞물리는 조각의 봉제선을 확인해 주세요.'] });

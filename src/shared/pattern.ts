@@ -146,6 +146,8 @@ export interface PatternSession {
   pattern: Pattern;
   /** Fails when pieces or edges are unidentified; the pattern can still be viewed. */
   measurements: Result<Measurements, PatternError>;
+  /** Set by a change: ids of pieces that were already broken in the opened file and are saved untouched. */
+  brokenPieces?: readonly string[];
 }
 
 export interface SolutionPreview {

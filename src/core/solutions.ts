@@ -11,7 +11,7 @@ import { changeLength, lengthPieces, pieceLength } from './hem';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
 import { resizeCollar, shiftNeck } from './transform';
-import { agrees, isSimple, near, outlineError } from './validation';
+import { agrees, brokenPieces, changedPieceError, isSimple, near, outlineError } from './validation';
 
 const invalid = err({ code: 'invalid-geometry',
   message: '수정 후 외곽선이 뒤집히거나 끊어지거나 유지해야 할 치수가 바뀝니다.' } as const);
@@ -115,13 +115,14 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   if (!pieces.ok) return pieces;
   const doc = parseDxf(before.source);
   if (!doc.ok) return doc;
-  const beforeError = outlineError(doc.value, before.pattern);
+  const beforeError = changedPieceError(doc.value, before.pattern, pieces.value);
   if (beforeError) return err({ code: 'invalid-geometry', message: beforeError });
+  const broken = brokenPieces(doc.value, before.pattern);
   const changed = changeLength(doc.value, before.pattern, pieces.value, adjustment.mm);
   if (!changed.ok) return changed;
   const pattern = readPattern(changed.value, before.options);
   if (!pattern.ok) return pattern;
-  const afterError = outlineError(changed.value, pattern.value);
+  const afterError = outlineError(changed.value, pattern.value, broken);
   if (afterError) return err({ code: 'invalid-geometry', message: afterError });
   const measurements = measureGarment(pattern.value, changed.value);
   const pieceLengths = pieces.value.flatMap((piece) => {
@@ -135,7 +136,7 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   return ok({
     adjustment, before, pieceLengths,
     after: {
-      source: serializeDxf(changed.value), options: before.options, measurements,
+      source: serializeDxf(changed.value), options: before.options, measurements, brokenPieces: broken,
       pattern: { ...pattern.value, placements: before.pattern.placements },
     },
     measurementsBefore: before.measurements.ok ? before.measurements.value : null,

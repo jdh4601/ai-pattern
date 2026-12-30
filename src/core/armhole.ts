@@ -7,7 +7,7 @@ import { amountFor, applyWarp, capHeight, depthLimit, makeWarp, matchesWarp, typ
 import { length } from './geometry';
 import { readPattern } from './pattern';
 import { measureGarment } from './neck';
-import { near, outlineError } from './validation';
+import { brokenPieces, near, outlineError } from './validation';
 
 const invalid = (message: string) => err({ code: 'invalid-geometry', message } as const);
 const badSelection = err({ code: 'invalid-adjustment', message: '앞판, 뒤판, 옆판의 암홀을 확인할 수 없습니다. 조각 이름과 암홀 선 번호를 확인해 주세요.' } as const);
@@ -19,7 +19,7 @@ interface Changed {
   warps: readonly Warp[];
 }
 
-function changedPieces(doc: DxfDocument, before: PatternSession, shapes: readonly ArmholeShape[], amount: number, cap = false): Changed | null {
+function changedPieces(doc: DxfDocument, before: PatternSession, shapes: readonly ArmholeShape[], amount: number, broken: readonly string[], cap = false): Changed | null {
   let current = doc;
   const warps: Warp[] = [];
   for (const shape of shapes) {
@@ -31,7 +31,7 @@ function changedPieces(doc: DxfDocument, before: PatternSession, shapes: readonl
     current = next;
   }
   const pattern = readPattern(current, before.options);
-  if (!pattern.ok || outlineError(current, pattern.value)) return null;
+  if (!pattern.ok || outlineError(current, pattern.value, broken)) return null;
   if (!warps.every(warp => {
     const piece = pattern.value.pieces.find(p => p.id === warp.shape.piece.id);
     return piece && matchesWarp(warp, piece);
@@ -66,14 +66,14 @@ function comparisons(changed: Changed, depthChange: number): ArmholeComparison |
     warp.shape.edges.map(e => ({ pieceId: warp.shape.piece.id, edgeId: e.id }))) };
 }
 
-function fitSleeves(body: Changed, before: PatternSession, a: ArmholeAdjustment, delta: number) {
+function fitSleeves(body: Changed, before: PatternSession, a: ArmholeAdjustment, delta: number, broken: readonly string[]) {
   const shapes = sleeveCaps(before.pattern, body.doc, a);
   if (!shapes || shapes.some(s => body.warps.some(w => w.shape.piece.id === s.piece.id))) return null;
   if (Math.abs(delta) < 0.001) return null;
   const limit = Math.min(...shapes.map(capHeight)) * (delta < 0 ? 0.85 : 2);
   const amount = amountFor(shapes, delta, limit, true);
   if (amount === null) return null;
-  const changed = changedPieces(body.doc, before, shapes, amount, true);
+  const changed = changedPieces(body.doc, before, shapes, amount, broken, true);
   if (!changed) return null;
   const sleeveCap = { before: shapes.reduce((s, p) => s + length(p.curve), 0),
     after: changed.warps.reduce((s, p) => s + length(actualCurves(changed, p).curve), 0) };
@@ -101,15 +101,16 @@ export function adjustArmhole(before: PatternSession, adjustment: ArmholeAdjustm
   const limit = depthLimit(shapes, mm);
   const depth = basis === 'depth' ? mm : amountFor(shapes, mm, limit);
   if (depth === null || Math.abs(depth) > limit) return cannotMove;
-  const body = changedPieces(doc.value, before, shapes, depth);
+  const broken = brokenPieces(doc.value, before.pattern).filter(id => !shapes.some(({ piece }) => piece.id === id));
+  const body = changedPieces(doc.value, before, shapes, depth, broken);
   if (!body) return cannotMove;
   const armhole = comparisons(body, depth);
   if (!armhole) return cannotMove;
   const delta = armhole.girth.after - armhole.girth.before;
   if (Math.sign(delta) !== Math.sign(mm) || (basis === 'girth' && !near(delta, mm))) return cannotMove;
-  const sleeve = fitSleeves(body, before, adjustment, delta);
+  const sleeve = fitSleeves(body, before, adjustment, delta, broken);
   const final = sleeve?.changed ?? body;
-  const after = { source: serializeDxf(final.doc), options: before.options,
+  const after = { source: serializeDxf(final.doc), options: before.options, brokenPieces: broken,
     pattern: { ...final.pattern, placements: before.pattern.placements }, measurements: measureGarment(final.pattern, final.doc) };
   if (!hasPreservedMeasurements(before, after, armhole.girth)) return cannotMove;
   const warnings = ['수정한 선의 시접과 노치 위치를 확인해 주세요.'];
