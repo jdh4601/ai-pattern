@@ -73,9 +73,33 @@ test('mounts drawing paths only when a card is near the viewport', () => {
   }
 });
 
-test('shows where an enlarged part lies on the whole piece', () => {
-  const { container } = render(<CompareView cards={cards(2)} index={0} onSelect={jest.fn()} onClose={jest.fn()} />);
-  expect(container.querySelector('[data-locator-piece="front"] rect[data-part="locator-window"]')).not.toBeNull();
-  // The collar window already shows the whole piece.
-  expect(container.querySelector('[data-locator-piece="collar"]')).toBeNull();
+/** The preview as if the drawing screen had placed the front piece with these axes. */
+const placedFront = (axes: { a: number; b: number; c: number; d: number }): SolutionCard[] => cards(1).map(card => {
+  const { before } = card.preview;
+  const placements = before.pattern.placements.map(placement => (placement.pieceId === 'front'
+    ? { ...placement, matrix: { ...placement.matrix, ...axes } } : placement));
+  return { ...card, preview: { ...card.preview, before: { ...before, pattern: { ...before.pattern, placements } } } };
+});
+
+test.each([
+  ['upright', { a: 1, b: 0, c: 0, d: 1 }],
+  ['turned over, as in a DXF with y up', { a: 1, b: 0, c: 0, d: -1 }],
+  ['drawn sideways', { a: 0, b: -1, c: 1, d: 0 }],
+  ['confirmed upside down by the user', { a: -1, b: 0, c: 0, d: -1 }],
+])('draws a piece the way the drawing screen places it: %s', (_, axes) => {
+  const { container } = render(<CompareView cards={placedFront(axes)} index={0} onSelect={jest.fn()} onClose={jest.fn()} />);
+  const svg = container.querySelector('svg[data-piece-id="front"]')!;
+  const { a, b, c, d } = axes;
+  const groups = [...svg.querySelectorAll(':scope > g')];
+  expect(groups.map(group => group.getAttribute('transform'))).toEqual([`matrix(${a} ${b} ${c} ${d} 0 0)`, `matrix(${a} ${b} ${c} ${d} 0 0)`]);
+  // The window looks at the placed changes, not at the raw coordinates.
+  const [x, y, width, height] = svg.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number, number];
+  for (const path of svg.querySelectorAll('[data-part="preview-after-edge"]')) {
+    const [, px, py] = /M\s*(-?[\d.]+)[ ,]+(-?[\d.]+)/.exec(path.getAttribute('d')!)!.map(Number);
+    const placed = { x: a * px! + c * py!, y: b * px! + d * py! };
+    expect(placed.x).toBeGreaterThanOrEqual(x);
+    expect(placed.x).toBeLessThanOrEqual(x + width);
+    expect(placed.y).toBeGreaterThanOrEqual(y);
+    expect(placed.y).toBeLessThanOrEqual(y + height);
+  }
 });

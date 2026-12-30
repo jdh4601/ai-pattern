@@ -15,15 +15,12 @@
 .title { font-size: 14px; overflow-wrap: anywhere; }
 .drawings { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; }
 .piece { flex: none; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--secondary); }
-.caption { width: 100%; display: flex; justify-content: center; align-items: center; gap: 6px; }
-.piece span { min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.piece span { width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .full { width: 100%; }
 .half { width: calc(50% - 3px); }
 .third { width: calc(33.333% - 4px); }
 .drawing { display: block; width: 100%; background: var(--canvas); border: 1px solid var(--separator); border-radius: 5px; overflow: hidden; }
 .original { fill: none; stroke: var(--label); stroke-width: 1; stroke-linejoin: round; stroke-linecap: round; }
-.locator { flex: none; width: 44px; height: 56px; fill: none; stroke: var(--secondary); stroke-width: 1; overflow: visible; }
-.locatorWindow { stroke: var(--change); stroke-width: 1.5; }
 .noDrawing { height: 120px; display: grid; place-items: center; color: var(--secondary); }
 .details { flex: 1; display: flex; flex-direction: column; gap: 6px; }
 .measures { display: flex; flex-direction: column; gap: 3px; }

@@ -4,7 +4,7 @@ import type { SolutionCard } from '../shared/ui';
 import { PieceDiffLayer } from './CanvasPreviewOverlay';
 import { compareDrawings, compareGroupRows, compareGroups, type ComparedRow, type ComparePiece, type PieceSize } from './compare-layout';
 import { grainlinePaths, pointsToPath } from './geometry';
-import { IDENTITY_MATRIX } from './viewport';
+import { IDENTITY_MATRIX, placementMatrixString, type Matrix } from './viewport';
 import styles from './CompareView.module.css';
 
 interface Props {
@@ -14,23 +14,7 @@ interface Props {
   onClose(): void;
 }
 
-interface Frame { window: Rect; outline: Rect | undefined; size: PieceSize }
-
-/** The whole piece beside its name, with the enlarged area marked. Left out when the drawing already shows most of it. */
-function Locator({ piece, window, outline }: { piece: ComparePiece; window: Rect; outline: Rect }) {
-  if (window.width >= outline.width * 0.8 && window.height >= outline.height * 0.8) return null;
-  // The window may reach past the piece, so both have to fit.
-  const x = Math.min(outline.x, window.x), y = Math.min(outline.y, window.y);
-  const width = Math.max(outline.x + outline.width, window.x + window.width) - x;
-  const height = Math.max(outline.y + outline.height, window.y + window.height) - y;
-  return (
-    <svg aria-hidden="true" data-part="locator" data-locator-piece={piece.after.id} className={styles.locator}
-      viewBox={`${x} ${y} ${width} ${height}`}>
-      <path d={pointsToPath((piece.before ?? piece.after).outline, true)} vectorEffect="non-scaling-stroke" />
-      <rect data-part="locator-window" className={styles.locatorWindow} {...window} vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-}
+interface Frame { window: Rect; facing: Matrix; size: PieceSize }
 
 function CompareDrawing({ piece, frame }: { piece: ComparePiece; frame: Frame }) {
   const before = piece.before;
@@ -39,17 +23,14 @@ function CompareDrawing({ piece, frame }: { piece: ComparePiece; frame: Frame })
     <div className={`${styles.piece} ${styles[frame.size]}`}>
       <svg aria-hidden="true" viewBox={`${x} ${y} ${width} ${height}`} style={{ aspectRatio: width / height }}
         className={styles.drawing} data-piece-id={piece.after.id}>
-        {before && <g className={styles.original}>
+        {before && <g className={styles.original} transform={placementMatrixString(frame.facing)}>
           <path d={pointsToPath(before.outline, true)} vectorEffect="non-scaling-stroke" />
           {before.internalLines.map((line, i) => <path key={i} d={pointsToPath(line, false)} vectorEffect="non-scaling-stroke" />)}
           {before.grainline && <path d={grainlinePaths(...before.grainline)} vectorEffect="non-scaling-stroke" />}
         </g>}
-        <PieceDiffLayer diff={piece.diff} matrix={IDENTITY_MATRIX} />
+        <PieceDiffLayer diff={piece.diff} matrix={frame.facing} />
       </svg>
-      <div className={styles.caption}>
-        {frame.outline && <Locator piece={piece} window={frame.window} outline={frame.outline} />}
-        <span>{piece.after.name}</span>
-      </div>
+      <span>{piece.after.name}</span>
     </div>
   );
 }
@@ -107,8 +88,9 @@ function moveFocus(buttons: readonly HTMLButtonElement[], current: HTMLButtonEle
 export function CompareView({ cards, index, onSelect, onClose }: Props) {
   const root = useRef<HTMLElement>(null);
   const { drawings, frames } = useMemo(() => {
-    const { drawings, sizes, windows, outlines } = compareDrawings(cards);
-    const frames = new Map([...windows].map(([id, window]) => [id, { window, outline: outlines.get(id), size: sizes.get(id)! }]));
+    const { drawings, sizes, windows, facings } = compareDrawings(cards);
+    const frames = new Map([...windows].map(([id, window]) =>
+      [id, { window, facing: facings.get(id) ?? IDENTITY_MATRIX, size: sizes.get(id)! }]));
     return { drawings, frames };
   }, [cards]);
   const groups = useMemo(() => compareGroups(cards).map(group =>

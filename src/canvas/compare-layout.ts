@@ -2,6 +2,7 @@ import { formatCm, formatNeckCollarDifference } from '../shared/measure';
 import type { LengthComparison, Measurements, PatternPiece, Point, Rect, SeamKind, SolutionPreview } from '../shared/pattern';
 import type { SolutionCard } from '../shared/ui';
 import { computePieceDiff, diffPolyline, type PieceDiff } from './preview-diff';
+import { IDENTITY_MATRIX, applyPlacement, piecePlacementMap, type Matrix } from './viewport';
 
 interface Entry { card: SolutionCard; index: number }
 interface Group { title: string; entries: readonly Entry[] }
@@ -184,22 +185,35 @@ function sizesOf(drawings: readonly (readonly ComparePiece[])[]): ReadonlyMap<st
   return new Map([...counts].map(([id, count]) => [id, count === 1 || id === most ? 'full' : count === 2 ? 'half' : 'third']));
 }
 
-/** A piece's window is the union of its changed areas across every solution, in its original local coordinates. */
+/**
+ * How the drawing screen turns and flips each piece, without moving it on the sheet. Every card takes
+ * it from the pattern before the change, so a piece faces the same way in all of them.
+ */
+function facingsOf(cards: readonly SolutionCard[]): ReadonlyMap<string, Matrix> {
+  const facings = new Map<string, Matrix>();
+  for (const { preview } of cards) {
+    for (const [id, matrix] of [...piecePlacementMap(preview.before.pattern), ...piecePlacementMap(preview.after.pattern)]) {
+      if (!facings.has(id)) facings.set(id, { ...matrix, e: 0, f: 0 });
+    }
+  }
+  return facings;
+}
+
+/** A piece's window is the union of its changed areas across every solution, as the drawing screen shows them. */
 export function compareDrawings(cards: readonly SolutionCard[]) {
   const drawings = cards.map(card => piecesOf(card.preview));
   const sizes = sizesOf(drawings);
+  const facings = facingsOf(cards);
   const pointsByPiece = new Map<string, Point[]>();
-  const outlines = new Map<string, Rect>();
   for (const drawing of drawings) {
     for (const piece of drawing) {
       const id = piece.diff.pieceId;
       const points = pointsByPiece.get(id) ?? [];
-      for (const point of changedPoints(piece)) points.push(point);
+      const facing = facings.get(id) ?? IDENTITY_MATRIX;
+      for (const point of changedPoints(piece)) points.push(applyPlacement(point, facing));
       pointsByPiece.set(id, points);
-      const outline = boundsOf((piece.before ?? piece.after).outline);
-      if (outline) outlines.set(id, outline);
     }
   }
   const windows = new Map([...pointsByPiece].map(([id, points]) => [id, windowOf(points, sizes.get(id)!)]));
-  return { drawings, sizes, windows, outlines };
+  return { drawings, sizes, windows, facings };
 }
