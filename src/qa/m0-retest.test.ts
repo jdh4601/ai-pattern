@@ -115,3 +115,14 @@ test('확인한 방향은 저장한 파일을 거듭 다시 열어도 남고, �
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+// A mermaid skirt is usually widest at the hips, so neither end reaches furthest out.
+test.each([[340, 'Front'], [380, 'Front'], [260, '11'], [300, '11']] as const)('허리 %dmm, 엉덩이가 가장 넓은 머메이드 %s — 허리를 자르지 않는다', (waist, name) => {
+  const shape: Pair[] = [[200 - waist / 2, 700], [200 + waist / 2, 700], [400, 500], [360, 220], [390, 45], [314, 15], [200, 0],
+    [86, 15], [10, 45], [40, 220], [0, 500]];
+  const session = unwrap(engine.open(dxf(block(name, 'M', [...poly(1, shape), ...line(7, [200, 500], [200, 300])]))));
+  const edit = engine.preview(session, { kind: 'change-length', pieceNames: [name], mm: -30 });
+  if (!edit.ok) return;
+  const points = coordinates(splitBlock(unwrap(engine.exportDxf(edit.value.after)), name + '_M').text, 1);
+  expect(points[0]!.y).toBe(700);
+});
