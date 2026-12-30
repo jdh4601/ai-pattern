@@ -14,10 +14,12 @@ import { balanceMove } from './balance';
 import { applyField, movePiece } from './field';
 import { shiftNotes } from './seam-notes';
 import { shiftSeam } from './seam-shift';
+import { adjustSleeveCap } from './sleeve-cap';
 import { slopeField } from './slope';
 
-export type FitAdjustment = Extract<SingleAdjustment, { kind: 'change-shoulder-slope' | 'shift-shoulder-seam' | 'change-body-balance' }>;
-const KINDS: ReadonlySet<string> = new Set<FitAdjustment['kind']>(['change-shoulder-slope', 'shift-shoulder-seam', 'change-body-balance']);
+export type FitAdjustment = Extract<SingleAdjustment, { kind: 'change-shoulder-slope' | 'shift-shoulder-seam' | 'change-body-balance' | 'change-sleeve-cap' }>;
+type BodyFitAdjustment = Exclude<FitAdjustment, { kind: 'change-sleeve-cap' }>;
+const KINDS: ReadonlySet<string> = new Set<FitAdjustment['kind']>(['change-shoulder-slope', 'shift-shoulder-seam', 'change-body-balance', 'change-sleeve-cap']);
 export const isFit = (adjustment: { kind: string }): adjustment is FitAdjustment => KINDS.has(adjustment.kind);
 
 /** The most for one fitting, set by the pattern maker in rounds/fit-rules-maker.md. */
@@ -41,7 +43,7 @@ function shapesOf({ pattern }: PatternSession, doc: DxfDocument, names: readonly
 }
 
 /** Measurements that a change may alter. */
-const FREE: Readonly<Record<FitAdjustment['kind'], ReadonlySet<keyof Measurements>>> = {
+const FREE: Readonly<Record<BodyFitAdjustment['kind'], ReadonlySet<keyof Measurements>>> = {
   'change-shoulder-slope': new Set(['armholeTotal', 'frontShoulder', 'backShoulder']),
   'shift-shoulder-seam': new Set(['frontNeckHalf', 'backNeckHalf', 'frontNeckDepth', 'frontNeckWidth', 'backNeckWidth', 'frontShoulder', 'backShoulder']),
   'change-body-balance': new Set(['armholeTotal']),
@@ -49,7 +51,7 @@ const FREE: Readonly<Record<FitAdjustment['kind'], ReadonlySet<keyof Measurement
 /** Redrawing a curve through the same number of points changes its length a little. */
 const DRAWN = 0.5;
 
-function keepsRest(before: PatternSession, after: PatternSession, kind: FitAdjustment['kind']): boolean {
+function keepsRest(before: PatternSession, after: PatternSession, kind: BodyFitAdjustment['kind']): boolean {
   if (!before.measurements.ok || !after.measurements.ok) return before.measurements.ok === after.measurements.ok;
   const old = before.measurements.value, next = after.measurements.value;
   return (Object.keys(old) as (keyof Measurements)[]).every((key) => FREE[kind].has(key) || Math.abs(old[key] - next[key]) <= DRAWN);
@@ -88,7 +90,7 @@ function withSleeves(before: PatternSession, body: Drawing, caps: readonly SeamP
   return marked.ok ? marked.value : null;
 }
 
-function redraw(doc: DxfDocument, before: PatternSession, shapes: readonly SeamShape[], { kind, mm }: FitAdjustment): Result<DxfDocument, PatternError> {
+function redraw(doc: DxfDocument, before: PatternSession, shapes: readonly SeamShape[], { kind, mm }: BodyFitAdjustment): Result<DxfDocument, PatternError> {
   if (kind === 'shift-shoulder-seam') {
     const pairs = provenSeams(before).filter((pair) => pair.kind === 'shoulder');
     if (shapes.length !== 2 || !pairs.length || pairs.some(({ a, b }) => ![a, b].every(([part]) => shapes.some(({ piece }) => piece.id === part!.pieceId)))) {
@@ -106,7 +108,7 @@ function redraw(doc: DxfDocument, before: PatternSession, shapes: readonly SeamS
   return ok(current);
 }
 
-function notesFor({ kind, mm }: FitAdjustment, before: PatternSession, isWhole: boolean): string[] {
+function notesFor({ kind, mm }: BodyFitAdjustment, before: PatternSession, isWhole: boolean): string[] {
   const large = Math.abs(mm) > FIRST_MM ? [`한 번에 ${FIRST_MM}mm를 넘는 수정입니다. 본재단 전에 가봉으로 확인해 주세요.`] : [];
   if (kind === 'shift-shoulder-seam') {
     return [...shiftNotes(before, mm, isWhole), ...large];
@@ -116,6 +118,7 @@ function notesFor({ kind, mm }: FitAdjustment, before: PatternSession, isWhole: 
 }
 
 export function adjustFit(before: PatternSession, adjustment: FitAdjustment): Result<{ after: PatternSession; warnings: readonly string[]; measured: readonly Measured[] }, PatternError> {
+  if (adjustment.kind === 'change-sleeve-cap') return adjustSleeveCap(before, adjustment);
   const { mm, pieceNames } = adjustment;
   if (!Number.isFinite(mm) || mm === 0) return badRequest('조정량을 확인해 주세요.');
   if (Math.abs(mm) > MAX_MM) return badRequest(`한 번에 ${MAX_MM}mm까지만 바꿀 수 있습니다. 가봉한 뒤 다시 조정해 주세요.`);

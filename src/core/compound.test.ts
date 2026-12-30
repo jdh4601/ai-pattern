@@ -59,6 +59,25 @@ test('a deeper armhole is not combined with a higher sleeve cap', () => {
     { kind: 'change-sleeve-cap', mm: 5, pieceNames: [pieceEnding(before, 'SL1').name] }))).toMatchObject({ ok: false, error: { message: expect.stringMatching(/소매산을 함께 높이면/) } });
 });
 
+test('combining an armhole change with a sleeve cap change of the same purpose is refused, and shallow + lower warns', () => {
+  const before = openTemplate('SS17_M_POLO_REG_ASTM.DXF');
+  const sleeve = pieceEnding(before, 'SL1').name;
+  // Deeper armhole + lower cap both widen the sleeve for ease of movement.
+  expect(engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: 3 },
+    { kind: 'change-sleeve-cap', mm: -3, pieceNames: [sleeve] }))).toMatchObject({
+    ok: false, error: { code: 'invalid-adjustment', message: expect.stringMatching(/암홀 수정.*소매산.*중복/) },
+  });
+  // Shallower armhole + higher cap both narrow the sleeve.
+  expect(engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: -3 },
+    { kind: 'change-sleeve-cap', mm: 3, pieceNames: [sleeve] }))).toMatchObject({
+    ok: false, error: { code: 'invalid-adjustment', message: expect.stringMatching(/암홀 수정.*소매산.*중복/) },
+  });
+  // Shallower armhole + lower cap (fit-rules-maker.md F6) is allowed with an explicit warning.
+  const shallowLower = unwrap(engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: -3 },
+    { kind: 'change-sleeve-cap', mm: -3, pieceNames: [sleeve] })));
+  expect(shallowLower.warnings.join(' ')).toMatch(/암홀 수정과 소매산 높이 수정을 함께 묶었습니다/);
+});
+
 const CUT_LINE = '재단선 기준으로 계산한 가봉용 안입니다. 시접을 확인하기 전에는 본재단에 쓰지 마세요.';
 const TEE = 'MEN_CLASSIC_TEE.DXF', POLO = 'SS17_M_POLO_REG_ASTM.DXF';
 const named = (file: string) => {

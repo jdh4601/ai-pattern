@@ -59,10 +59,21 @@ test('nothing is refused where the changes work', () => {
 
 test('pieces and changes with the same reason are told once', () => {
   const session = open(templateText('GMX1416S18_AAMA.DXF'));
-  expect(groupRefusals(describeRefusals(engine, session))).toEqual([{
-    changes: ['어깨 경사', '어깨선 위치', '앞뒤 기장 밸런스'], pieces: ['GMX1416S18FR', 'GMX1416S18BK'],
-    reason: '해당 조각에서 어깨선과 암홀을 구분할 수 없습니다.',
-  }]);
+  expect(groupRefusals(describeRefusals(engine, session))).toEqual([
+    {
+      changes: ['어깨 경사', '어깨선 위치', '앞뒤 기장 밸런스'], pieces: ['GMX1416S18FR', 'GMX1416S18BK'],
+      reason: '해당 조각에서 어깨선과 암홀을 구분할 수 없습니다.',
+    },
+    {
+      changes: ['소매산 높이'], pieces: ['GMX1416S18SS', 'GMX1416S18SS1'],
+      reason: '해당 조각은 래글런 소매라 독립된 소매산이 없어 소매산 높이를 바꿀 수 없습니다.',
+    },
+  ]);
+});
+
+test('set-in sleeves that support sleeve cap height are advertised in abilities', () => {
+  expect(describeAbilities(engine, open(templateText('SS17_M_POLO_REG_ASTM.DXF'))).sleeveCapPieces).toEqual(['SS17_M POLO REG SL1']);
+  expect(describeAbilities(engine, open(templateText('GMX1016S18_AAMA.DXF'))).sleeveCapPieces).toEqual(['GMX1016S18SS', 'GMX1016S18SS1']);
 });
 
 test('a piece whose upper end is not confirmed says that confirming it comes first', () => {

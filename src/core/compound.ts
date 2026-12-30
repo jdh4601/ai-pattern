@@ -25,14 +25,20 @@ function isRepeated(a: SingleAdjustment, b: SingleAdjustment): boolean {
   return !names.length || piecesOf(a).some((name) => names.includes(name));
 }
 
-/** Combinations that the pattern maker rules out in rounds/fit-rules-maker.md. */
+/** Combinations that the pattern maker rules out in rounds/fit-rules-maker.md and M1F-maker-1.md. */
 function problemOf(steps: readonly SingleAdjustment[]): string | null {
   if (!Array.isArray(steps) || steps.length < 2 || steps.length > 4) return '한 번에 묶을 수 있는 수정은 2~4개입니다.';
   if (steps.some((step, i) => steps.slice(i + 1).some((other) => isRepeated(step, other)))) return '같은 부위의 같은 수정을 두 번 묶을 수 없습니다. 조정량을 하나로 합쳐 주세요.';
-  const isDeeper = steps.some((step) => step.kind === 'change-armhole' && step.mm > 0);
-  const isHigher = steps.some((step) => step.kind === 'change-sleeve-cap' && step.mm > 0);
-  return isDeeper && isHigher ? '암홀을 키우면서 소매산을 함께 높이면 팔을 들기 더 어려워져 묶을 수 없습니다.' : null;
+  const armhole = steps.find((step) => step.kind === 'change-armhole');
+  const cap = steps.find((step) => step.kind === 'change-sleeve-cap');
+  if (armhole && cap) {
+    if (armhole.mm > 0 && cap.mm > 0) return '암홀을 키우면서 소매산을 함께 높이면 팔을 들기 더 어려워져 묶을 수 없습니다.';
+    if (armhole.mm * cap.mm < 0) return '암홀 수정에서 소매산을 이미 함께 맞추므로, 같은 목적으로 소매산 높이를 중복해 묶을 수 없습니다. 하나를 먼저 가봉한 뒤 따로 조정해 주세요.';
+  }
+  return null;
 }
+
+const ARMHOLE_CAP_NOTE = '암홀 수정과 소매산 높이 수정을 함께 묶었습니다. 암홀 수정에서 소매산이 이미 조정되었는지와 최종 소매통·이세를 가봉에서 함께 확인해 주세요.';
 
 /** Lengths of every piece named by a length change, from the first drawing to the last. */
 function lengthsOf(before: PatternSession, after: PatternSession, previews: readonly SolutionPreview[]): PieceLengthComparison[] {
@@ -66,7 +72,10 @@ export function applyCompound(before: PatternSession, adjustment: Compound, chan
     ...(width.length === 1 ? { width: width[0]!.width } : {}),
     ...(armhole === previews[0] && armhole?.armhole && !steps.slice(1).some(({ kind }) => kind.includes('shoulder') || kind === 'change-body-balance' || kind === 'change-sleeve-cap')
       ? { armhole: armhole.armhole } : {}),
-    warnings: [...new Set(previews.flatMap(({ warnings }) => warnings))],
+    warnings: [...new Set([
+      ...previews.flatMap(({ warnings }) => warnings),
+      ...(steps.some(({ kind }) => kind === 'change-armhole') && steps.some(({ kind }) => kind === 'change-sleeve-cap') ? [ARMHOLE_CAP_NOTE] : []),
+    ])],
     measured: previews.flatMap(({ measured = [] }) => measured),
   });
 }

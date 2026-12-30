@@ -65,11 +65,11 @@ function refusalOfTrial(engine: Engine, session: PatternSession, kind: FitAdjust
   return reason;
 }
 
-/** Why the shoulder and the balance cannot be changed on a front or back. A seam shift works when any pair does. */
+/** Why the shoulder, balance and sleeve cap cannot be changed on a front, back or sleeve. A seam shift works when any pair does. */
 export function describeRefusals(engine: Engine, session: PatternSession): readonly Refusal[] {
   const { fronts, backs } = bodyPieces(session);
   const pairs = fronts.flatMap((front) => backs.map((back) => [front.name, back.name]));
-  return [...fronts, ...backs].flatMap(({ name }) => {
+  const bodies = [...fronts, ...backs].flatMap(({ name }) => {
     // The engine reads the pieces in the order given, so this piece goes first to get its own message.
     const seams = pairs.filter((pair) => pair.includes(name))
       .map((pair) => refusalOfTrial(engine, session, 'shift-shoulder-seam', [name, ...pair.filter((other) => other !== name)]));
@@ -80,6 +80,11 @@ export function describeRefusals(engine: Engine, session: PatternSession): reado
     ];
     return trials.flatMap(([change, reason]) => (reason ? [{ piece: name, change, reason }] : []));
   });
+  const sleeves = session.pattern.pieces.filter(({ kind }) => kind === 'sleeve').flatMap(({ name }) => {
+    const reason = refusalOfTrial(engine, session, 'change-sleeve-cap', [name]);
+    return reason ? [{ piece: name, change: '소매산 높이', reason }] : [];
+  });
+  return [...bodies, ...sleeves];
 }
 
 /** Tells each reason once, with the pieces and changes it holds for. */

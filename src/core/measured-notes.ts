@@ -2,7 +2,9 @@ import { formatCollarRatio } from '../shared/collar';
 import { formatCm, formatNeckCollarDifference } from '../shared/measure';
 import type { Measurements, PatternSession } from '../shared/pattern';
 import { gapNotes } from './fit/seam-notes';
-import { distance, last, length } from './geometry';
+import { capFrameOf } from './fit/sleeve-cap';
+import { distance, dot, last, length } from './geometry';
+import { provenSeams } from './seams/check';
 import { checkLengthSides } from './seams/length';
 import { readSeams } from './seams/shape';
 import { followed } from './seams/walk';
@@ -12,7 +14,7 @@ import { followed } from './seams/walk';
  * drawing, because the measurements between two steps of a compound are of no use to anyone.
  */
 export type Measured =
-  | { kind: 'cap-left' | 'cap-fitted' | 'cap-widened' | 'line-gap' | 'side-kink'; pieceNames: readonly string[] }
+  | { kind: 'cap-left' | 'cap-fitted' | 'cap-widened' | 'sleeve-cap' | 'line-gap' | 'side-kink'; pieceNames: readonly string[] }
   | { kind: 'neck' }
   | { kind: 'collar-ratio'; ratio: number };
 
@@ -74,14 +76,44 @@ function widthNote(first: PatternSession, final: PatternSession, names: readonly
   return `소매산 높이와 소매부리는 그대로 두고 소매통${widths.length ? `(${widths.join(', ')})` : ''}을 바꿔 소매산을 새 암홀 길이에 맞췄습니다. 팔둘레의 여유와 소매 안감을 확인해 주세요.`;
 }
 
+const signedCm = (mm: number) => (Math.abs(mm) < 0.05 ? '0.0cm' : `${mm > 0 ? '+' : '-'}${formatCm(Math.abs(mm))}cm`);
+
+function sleeveCapNotes(first: PatternSession, final: PatternSession, names: readonly string[]): string[] {
+  const armCaps = provenSeams(first).filter(({ kind }) => kind === 'armhole-cap');
+  return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
+    const next = final.pattern.pieces.find(({ id }) => id === piece.id);
+    const oldCap = readSeams(piece)?.cap?.points, newCap = next && readSeams(next)?.cap?.points;
+    const oldFrame = oldCap && capFrameOf(piece, oldCap), newFrame = next && newCap && capFrameOf(next, newCap);
+    if (!next || !oldCap || !newCap || !oldFrame || !newFrame) return [];
+    const span = (p: typeof piece) => {
+      const levels = p.outline.map((pt) => dot(pt, oldFrame.up));
+      return Math.max(...levels) - Math.min(...levels);
+    };
+    const pair = armCaps.find(({ b }) => b[0]!.pieceId === piece.id);
+    const afterPair = pair && followed(first.pattern, final.pattern, pair);
+    const armBefore = pair ? pair.a.reduce((sum, { points }) => sum + length(points), 0) : null;
+    const armAfter = afterPair ? afterPair.a.reduce((sum, { points }) => sum + length(points), 0) : null;
+    const capBefore = length(oldCap), capAfter = length(newCap);
+    const armKept = armBefore !== null && armAfter !== null && Math.abs(armAfter - armBefore) < 0.1;
+    const easeText = armBefore !== null && armAfter !== null
+      ? `기존 이세(${signedCm(capBefore - armBefore)} → ${signedCm(capAfter - armAfter)})`
+      : '소매산 둘레';
+    const fixedText = armKept ? '몸판 암홀과 소매부리·식서는 고정하고' : '소매부리·식서는 고정하고';
+    return [`‘${piece.name}’ 소매산 높이 ${formatCm(oldFrame.height)}cm → ${formatCm(newFrame.height)}cm: ${fixedText}, 소매산 길이(${formatCm(capBefore)}cm → ${formatCm(capAfter)}cm)와 ${easeText}를 유지하도록 소매통을 ${formatCm(oldFrame.span)}cm → ${formatCm(newFrame.span)}cm로 조정했습니다. 소매 기장(정점~부리)은 ${formatCm(span(piece))}cm → ${formatCm(span(next))}cm로 바뀌며, 몸판 노치에 맞춰 소매산 노치를 함께 옮겼습니다. 상완 여유와 소매 안감을 확인해 주세요.`];
+  });
+}
+
 /** Every sentence with a measurement, each once. */
 export function measuredNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
   const named = (kind: Measured['kind']) => [...new Set(measured.flatMap((item) => (item.kind === kind && 'pieceNames' in item ? item.pieceNames : [])))];
   const left = named('cap-left'), fitted = named('cap-fitted'), gaps = named('line-gap'), sides = named('side-kink');
-  const widened = named('cap-widened'), pieces = first.pattern.pieces;
+  const sleeveCap = named('sleeve-cap');
+  const widened = named('cap-widened').filter((name) => !sleeveCap.includes(name));
+  const pieces = first.pattern.pieces;
   return [
-    ...(left.length ? [capNote(first, final, left, fitted.length + widened.length > 0)] : fitted.length ? [CAP_FITTED] : []),
+    ...(left.length ? [capNote(first, final, left, fitted.length + widened.length + sleeveCap.length > 0)] : fitted.length ? [CAP_FITTED] : []),
     ...(widened.length ? [widthNote(first, final, widened)] : []),
+    ...sleeveCapNotes(first, final, sleeveCap),
     ...gapNotes(pieces.filter(({ name }) => gaps.includes(name)), final.pattern),
     ...neckNotes(first, final, measured),
     ...pieces.filter(({ name }) => sides.includes(name)).flatMap((piece) => {

@@ -29,7 +29,7 @@ export function countUnknownDirections({ pattern }: PatternSession): { main: num
 }
 
 export function pieceStates(engine: Pick<PatternEngine, 'preview'>, session: PatternSession): readonly PieceState[] {
-  const { armhole = [], bodyWidthPieces = [], sleeveWidthPieces = [] } = describeAbilities(engine, session);
+  const { armhole = [], bodyWidthPieces = [], sleeveWidthPieces = [], sleeveCapPieces = [] } = describeAbilities(engine, session);
   const hasNeck = session.measurements.ok;
   const refusals = describeRefusals(engine, session);
   return session.pattern.pieces.map((piece) => {
@@ -43,6 +43,7 @@ export function pieceStates(engine: Pick<PatternEngine, 'preview'>, session: Pat
       ...(armhole.some(({ label }) => label.startsWith(`${name} `)) ? ['암홀'] : []),
       ...(isIn(bodyWidthPieces) ? ['품'] : []),
       ...(isIn(sleeveWidthPieces) ? ['소매통'] : []),
+      ...(sleeveCapPieces.includes(name) ? ['소매산 높이'] : []),
     ];
     const reason = changes.length > 0 ? null : role === 'collar' || piece.kind === 'collar' ? NO_NECK : blocked?.message ?? (canChangeLength ? NO_ROOM : null);
     const needsDirection = isBlockedByDirection(piece);
