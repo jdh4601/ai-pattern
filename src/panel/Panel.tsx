@@ -48,6 +48,8 @@ function Conversation(props: PanelProps) {
           attachments={view.question.attachments}
           renderDrawing={props.renderDrawing}
           onIndexChange={props.onSolutionIndexChange}
+          isComparing={props.isComparingSolutions}
+          onCompare={props.onCompareSolutions}
         />
       )}
     </div>
@@ -83,7 +85,7 @@ export function Panel(props: PanelProps) {
         </div>
       </div>
       {props.view.step === 'solutions' && (
-        <SolutionActions canApply={props.view.cards.length > 0} onBack={props.onBack} onApply={props.onApply} />
+        <SolutionActions canApply={props.view.cards.length > 0} isComparing={props.isComparingSolutions} onBack={props.onBack} onApply={props.onApply} />
       )}
       <div className={styles.inputArea}>
         {props.error && <ErrorNotice error={props.error} onRetry={retry} onOpenSettings={props.onOpenSettings} />}

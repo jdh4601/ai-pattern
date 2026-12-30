@@ -9,7 +9,7 @@ interface CanvasPreviewOverlayProps {
   readonly preview: SolutionPreview;
 }
 
-function PieceDiffLayer({ diff, matrix }: { readonly diff: PieceDiff; readonly matrix: Matrix }) {
+export function PieceDiffLayer({ diff, matrix }: { readonly diff: PieceDiff; readonly matrix: Matrix }) {
   return (
     <g data-piece-id={diff.pieceId} transform={placementMatrixString(matrix)}>
       {diff.diffFill && (

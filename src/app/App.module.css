@@ -1,6 +1,7 @@
 .window { position: relative; height: 100%; display: flex; }
 .work { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--canvas); }
 .stage { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; }
+.drawing { position: absolute; inset: 0; }
 .canvas { position: relative; flex: 1; min-height: 0; min-width: 0; }
 /* The toolbar needs this much room for all of its tools. */
 .panel { flex: none; min-height: 0; max-width: calc(100vw - 744px); }

@@ -44,8 +44,10 @@ const unclearAnalysis = {
 };
 
 const TEN = '수정안 10개';
-const tenProposalsAdvice = (evidence) => ({
-  summary: '카라 맞춤, 앞목 보정, 목너비 축소를 단계별 조정량으로 나누어 10가지 안을 제안합니다.',
+const TWENTY = '수정안 20개';
+const proposalAmounts = (count) => Array.from({ length: count }, (_, i) => 2 + i * 0.5);
+const manyProposalsAdvice = (evidence, count) => ({
+  summary: `카라 맞춤, 앞목 보정, 목너비 축소를 단계별 조정량으로 나누어 ${count}가지 안을 제안합니다.`,
   proposals: [
     {
       adjustment: { kind: 'match-collar' },
@@ -55,7 +57,7 @@ const tenProposalsAdvice = (evidence) => ({
       appliedSummary: '카라 길이를 목둘레에 맞췄습니다.',
       reason: '몸판 변경 없이 가장 직접적으로 길이를 맞추는 안입니다.',
     },
-    ...[2, 3, 4, 5, 6].map((mm) => ({
+    ...(count === 20 ? proposalAmounts(10) : [2, 3, 4, 5, 6]).map((mm) => ({
       adjustment: { kind: 'raise-front-neck', mm },
       title: `앞목 중심 ${mm}mm 올리고 카라 연동`,
       guide: `앞목을 ${mm}mm 올려 처짐을 완화합니다`,
@@ -63,7 +65,7 @@ const tenProposalsAdvice = (evidence) => ({
       appliedSummary: `앞목 깊이를 ${mm}mm 올리고 카라 길이를 연동해 보정했습니다.`,
       reason: `앞목을 ${mm}mm 높이는 단계별 비교안입니다.`,
     })),
-    ...[2, 3, 4, 5].map((mm) => ({
+    ...(count === 20 ? proposalAmounts(9) : [2, 3, 4, 5]).map((mm) => ({
       adjustment: { kind: 'narrow-neck', mm },
       title: `옆목너비 ${mm}mm 줄여 목둘레 축소`,
       guide: `카라는 유지하고 옆목너비를 ${mm}mm 줄입니다`,
@@ -82,7 +84,8 @@ export const replyTo = (prompt, schema) => {
   if (prompt.includes(ARMHOLE) && !prompt.includes('→ 깊이')) return unclearAnalysis;
   if (prompt.includes(WIDEN)) return schema.includes('raise-front-neck') ? widenAdvice : widenAnalysis;
   if (prompt.includes(SHORTEN)) return schema.includes('raise-front-neck') ? shortenAdvice : shortenAnalysis;
-  if (prompt.includes(TEN) && schema.includes('raise-front-neck')) return tenProposalsAdvice(evidence);
+  if (prompt.includes(TWENTY) && schema.includes('raise-front-neck')) return manyProposalsAdvice(evidence, 20);
+  if (prompt.includes(TEN) && schema.includes('raise-front-neck')) return manyProposalsAdvice(evidence, 10);
   return schema.includes('raise-front-neck')
     ? {
         summary: '현재 목둘레가 카라보다 길어 당김을 줄이거나 카라 길이를 맞추는 세 가지 안을 제안합니다.',

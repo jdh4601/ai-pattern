@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 
+import { CompareView } from '../canvas/CompareView';
 import { PatternCanvas, SolutionDrawing, StatusBar, Toolbar } from '../canvas';
 import { patternEngine } from '../core';
 import { VersionHistoryPanel } from '../history/VersionHistoryPanel';
@@ -10,7 +11,7 @@ import { Panel } from '../panel';
 import type { DesktopApi } from '../shared/desktop';
 import type { PatternSession, SnapMode } from '../shared/pattern';
 import { err } from '../shared/result';
-import type { Tool } from '../shared/ui';
+import type { SolutionCard, Tool } from '../shared/ui';
 import { Dialogs } from './Dialogs';
 import { countUnknownDirections } from './piece-states';
 import { useWorkspace } from './useWorkspace';
@@ -34,6 +35,10 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   const historyButton = useRef<HTMLButtonElement>(null);
   const { state, notice, isPanelOpen } = workspace;
   const { document, step, draft, selection } = state;
+  const [compareFor, setCompareFor] = useState<readonly SolutionCard[] | null>(null);
+  const cards = step.name === 'solutions' ? step.cards : null;
+  if (compareFor && compareFor !== cards) setCompareFor(null);
+  const comparing = compareFor !== null && compareFor === cards && cards.length > 1;
   const shownCard = step.name === 'solutions' ? step.cards[step.index] : undefined;
   const session = document?.session ?? EMPTY_SESSION;
   const unknown = countUnknownDirections(session);
@@ -61,21 +66,28 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                 workspace.loadingVersionId ? '수정 이력을 다시 만드는 중입니다.' : null}
               onCollapse={() => { workspace.toggleVersionHistory(); historyButton.current?.focus(); }} onSelect={(id) => void workspace.goVersion(id)} />
             <div className={styles.canvas}>
-              <PatternCanvas
-                key={document?.id ?? 'empty'}
-                session={session}
-                engine={patternEngine}
-                tool={tool}
-                snapMode={snapMode}
-                selection={selection}
-                preview={shownCard?.preview ?? null}
-                fitRequest={workspace.fitRequest}
-                onSelect={workspace.selectOnDrawing}
-                onSnapModeChange={setSnapMode}
-              />
+              <div className={styles.drawing} inert={comparing} aria-hidden={comparing || undefined}>
+                <PatternCanvas
+                  key={document?.id ?? 'empty'}
+                  session={session}
+                  engine={patternEngine}
+                  tool={tool}
+                  snapMode={snapMode}
+                  selection={selection}
+                  preview={shownCard?.preview ?? null}
+                  fitRequest={workspace.fitRequest}
+                  onSelect={workspace.selectOnDrawing}
+                  onSnapModeChange={setSnapMode}
+                />
+              </div>
+              {comparing && step.name === 'solutions' && <CompareView cards={step.cards} index={step.index}
+                onClose={() => setCompareFor(null)} onSelect={(index) => {
+                  setCompareFor(null);
+                  workspace.showSolution(index);
+                }} />}
             </div>
           </div>
-          <StatusBar tool={tool} message={statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode}>
+          <StatusBar tool={tool} message={comparing ? '해결안을 골라 비교 화면에서 돌아갈 수 있습니다' : statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode}>
             {document && (
               <button type="button" className={`${styles.pieces} ${unknown.main > 0 ? styles.needsAnswer : ''}`}
                 disabled={isPending(step)} onClick={workspace.showPieceStatus}>
@@ -107,6 +119,8 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               onChooseSymptom={(id) => void workspace.chooseSymptom(id)}
               onAnswerSymptom={(id, answer) => void workspace.answerSymptom(id, answer)}
               onSolutionIndexChange={workspace.showSolution}
+              isComparingSolutions={comparing}
+              onCompareSolutions={() => setCompareFor(comparing ? null : cards)}
               onApply={workspace.apply}
               onBack={workspace.back}
               onNewConversation={workspace.newConversation}

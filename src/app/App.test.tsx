@@ -175,3 +175,37 @@ test('treats a file named ASTM without an ASTM/D header as plain DXF format in E
   await triggerMenu('export');
   expect(await screen.findByRole('dialog', { name: '새 버전을 DXF로 내보내기' })).toHaveTextContent('원본과 같은 DXF');
 });
+
+test('compare selects a proposal without applying and can reopen after undo', async () => {
+  const { desktop, triggerMenu } = createDesktop();
+  desktop.analyze.mockResolvedValueOnce(ok({
+    conversationTitle: '비교 진단', heading: '진단', intro: '요약',
+    symptoms: [{ id: 's1', title: '당김', summary: '당김', checkPoint: '확인', canModify: true }], evidence: [],
+  }));
+  desktop.propose.mockResolvedValueOnce(ok({ summary: '요약', evidence: [], proposals: [2, 3, 4].map(mm => ({
+    adjustment: { kind: 'raise-front-neck' as const, mm }, title: `앞목 ${mm}mm 올리기`, guide: '안내',
+    description: ['설명'], appliedSummary: '완료', reason: '',
+  })) }));
+  render(<App desktop={desktop} />);
+  await triggerMenu('open');
+  fireEvent.change(screen.getByRole('textbox', { name: '질문' }), { target: { value: '질문' } });
+  fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+  fireEvent.click(await screen.findByRole('button', { name: /당김/ }));
+  const compare = await screen.findByRole('button', { name: '모두 비교' });
+  fireEvent.click(compare);
+  const dialog = screen.getByRole('dialog', { name: '해결안 비교' });
+  expect(within(dialog).getAllByRole('button', { name: /^해결안 \d+/ })).toHaveLength(3);
+  fireEvent.click(within(dialog).getByRole('button', { name: '해결안 3 앞목 4mm 올리기' }));
+  expect(dialog).not.toBeInTheDocument();
+  expect(screen.getByText('3 / 3')).toBeInTheDocument();
+  expect(desktop.appendVersion).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '모두 비교' }));
+  fireEvent.keyDown(screen.getByRole('button', { name: '해결안 3 앞목 4mm 올리기' }), { key: 'Escape' });
+  expect(screen.queryByRole('dialog', { name: '해결안 비교' })).not.toBeInTheDocument();
+  expect(screen.getByText('3 / 3')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '적용하기' }));
+  expect(screen.queryByRole('button', { name: '모두 비교' })).not.toBeInTheDocument();
+  await triggerMenu('undo');
+  expect(screen.getByRole('button', { name: '모두 비교' })).toBeInTheDocument();
+  expect(screen.getByText('3 / 3')).toBeInTheDocument();
+});

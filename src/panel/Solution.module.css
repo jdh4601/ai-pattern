@@ -8,6 +8,10 @@
 .pager button { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 7px; background: var(--control); font-size: 19px; font-weight: 500; }
 .pager button:disabled { opacity: 0.35; }
 .pager span { color: var(--secondary); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.compare { display: block; margin: 6px 0 0 auto; padding: 4px 10px; border: 1px solid var(--border); border-radius: 7px; font-size: 12px; }
+.compare:hover, .compare[aria-expanded="true"] { background: var(--control); }
+.compare:focus-visible { outline: 2px solid var(--label); outline-offset: 2px; }
+.apply:disabled { opacity: 0.45; }
 .drawing { height: 168px; margin-top: 8px; overflow: hidden; border: 1px solid var(--separator); border-radius: 10px; background: var(--canvas); }
 .title { margin: 8px 0 0; font-size: 19px; font-weight: 600; }
 .description { margin-top: 6px; }

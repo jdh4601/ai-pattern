@@ -125,6 +125,8 @@ export interface PanelProps {
   /** Sends the picked answer to the question of an unclear diagnosis. */
   onAnswerSymptom(id: SymptomId, answer: string): void;
   onSolutionIndexChange(index: number): void;
+  isComparingSolutions: boolean;
+  onCompareSolutions(): void;
   onApply(): void;
   /** Solutions go back to symptoms. The applied step has no buttons: undo and export are in the macOS menu. */
   onBack(): void;
