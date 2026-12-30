@@ -36,6 +36,7 @@ export interface ToolbarProps {
   /** Receives the focus when the history is closed from its own button. */
   versionHistoryButtonRef?: Ref<HTMLButtonElement>;
   onToggleVersionHistory(): void;
+  onOpenTemplates(): void;
 }
 /** `message` replaces the tool hint, for example while a solution is shown. */
 export interface StatusBarProps { tool: Tool; message: string | null; snapMode: SnapMode; onSnapModeChange(mode: SnapMode): void }

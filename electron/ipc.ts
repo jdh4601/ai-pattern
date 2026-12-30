@@ -21,6 +21,8 @@ const nothing = (): undefined => undefined;
 /** What the window gets when a call fails in a way the handler did not foresee. */
 const ON_FAILURE: { readonly [N in Name]: () => Reply<N> } = {
   openDxf: fileFailure('unreadable', '파일을 열지 못했습니다. 다시 시도해 주세요.'),
+  listTemplates: fileFailure('unreadable', '원형을 불러오지 못했습니다. 다시 시도해 주세요.'),
+  openTemplateFolder: fileFailure('unreadable', '원형 폴더를 열지 못했습니다. 다시 시도해 주세요.'),
   suggestExportName: () => FALLBACK_NAME,
   saveDxf: fileFailure('write-failed', '파일을 저장하지 못했습니다. 다시 시도해 주세요.'),
   pickAttachments: fileFailure('unreadable', '파일을 첨부하지 못했습니다. 다시 시도해 주세요.'),

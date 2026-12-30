@@ -23,6 +23,10 @@ export type MenuCommand = 'open' | 'export' | 'undo' | 'redo' | 'new-conversatio
 /** Exposed by the preload script as `window.desktop`. The API key never reaches the renderer. */
 export interface DesktopApi {
   openDxf(): Promise<Result<OpenedDxf, FileError>>;
+  /** The patterns that the user keeps in the template folder, to start from without choosing a file. */
+  listTemplates(): Promise<Result<readonly OpenedDxf[], FileError>>;
+  /** Shows the template folder in Finder, where files can be added and removed. */
+  openTemplateFolder(): Promise<Result<void, FileError>>;
   suggestExportName(documentId: string): Promise<string>;
   saveDxf(documentId: string, suggestedName: string, text: string): Promise<Result<SavedDxf, FileError>>;
   pickAttachments(source: 'files' | 'folder'): Promise<Result<readonly AttachmentInfo[], FileError>>;

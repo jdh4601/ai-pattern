@@ -10,6 +10,7 @@ import { useFiles } from './hooks/useFiles';
 import { stopRequest, useQuestions } from './hooks/useQuestions';
 import { useScreen } from './hooks/useScreen';
 import { useSettings } from './hooks/useSettings';
+import { useTemplates } from './hooks/useTemplates';
 import { useVersionHistory } from './hooks/useVersionHistory';
 
 /** A modal dialog owns the screen, except that another file or the settings may replace it. */
@@ -19,10 +20,11 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   const screen = useScreen();
   const { state, dialog, notice, dispatch, showDialog, showNotice, latestDialog } = screen;
   const [isPanelOpen, setIsPanelOpen] = useState(true);
-  const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(true);
+  const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
   const [fitRequest, setFitRequest] = useState(0);
   const files = useFiles(desktop, engine, screen, (requestId) => stopRequest(desktop, requestId));
+  const templates = useTemplates(desktop, engine, screen, files.openFile);
   const questions = useQuestions(desktop, engine, screen);
   const attachments = useAttachments(desktop, screen);
   const { startExport, confirmExport } = useExport(desktop, engine, screen);
@@ -63,7 +65,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   return {
     state, dialog, notice, isPanelOpen, isVersionHistoryOpen, fitRequest, togglePanel, toggleVersionHistory, confirmExport,
     ...versions,
-    ...files, ...questions, ...attachments, ...settings, ...conversations,
+    ...files, ...templates, ...questions, ...attachments, ...settings, ...conversations,
     setDraftText: (text: string) => dispatch({ type: 'draft-text', text }),
     select, selectOnDrawing, removeSelection: (index: number) => dispatch({ type: 'selection-removed', index }), focusRequest,
     showSolution: (index: number) => dispatch({ type: 'solution-index', index }),

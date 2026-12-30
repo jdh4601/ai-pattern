@@ -52,6 +52,8 @@ test('the history button in the toolbar toggles the panel without a floating but
   await openPattern(desktop);
   const history = page.getByRole('region', { name: '수정 이력' });
   const toggle = toolbar(page).getByRole('button', { name: '수정 이력', exact: true });
+  await expect(history).toBeHidden();
+  await toggle.click();
   await expect(history).toBeVisible();
   await toggle.click();
   await expect(history).toBeHidden();
@@ -72,6 +74,7 @@ test('the history button in the toolbar toggles the panel without a floating but
 async function expectToolbarSpacing(page: Page, collapsed: boolean) {
   const bar = toolbar(page);
   await expect(bar.getByRole('button', { name: '수정 이력' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: '원형' })).toBeVisible();
   const reopen = page.getByRole('button', { name: '대화 열기' });
   await expect(reopen).toBeVisible({ visible: collapsed });
   const tools = bar.getByRole('button');

@@ -19,6 +19,8 @@ const pathsOf = (files: unknown, pathOf: (file: File) => string): readonly strin
 /** Everything the window can do outside its own page. Each function has its own fixed channel. */
 export const createDesktopApi = (ipc: Ipc, isTyping: () => boolean, pathOf: (file: File) => string): DesktopApi => ({
   openDxf: () => ipc.invoke('openDxf'),
+  listTemplates: () => ipc.invoke('listTemplates'),
+  openTemplateFolder: () => ipc.invoke('openTemplateFolder'),
   suggestExportName: (documentId) => ipc.invoke('suggestExportName', documentId),
   saveDxf: (documentId, suggestedName, text) => ipc.invoke('saveDxf', documentId, suggestedName, text),
   pickAttachments: (source) => ipc.invoke('pickAttachments', source),

@@ -59,7 +59,7 @@ export function toPastBlocks({ log, step }: AppState): readonly PastBlock[] {
 
 /** null leaves the hint of the current tool in place. */
 export function statusMessage({ document, step }: AppState): string | null {
-  if (!document) return '파일 > DXF 가져오기(⌘O)로 패턴을 열 수 있습니다';
+  if (!document) return '위쪽의 원형 버튼이나 파일 > DXF 가져오기(⌘O)로 시작할 수 있습니다';
   switch (step.name) {
     case 'symptoms':
       if (step.analysis.symptoms.length === 0) return null;

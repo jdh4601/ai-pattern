@@ -19,6 +19,8 @@ const version = { id: ID, parentId: 'original', createdAt: record.updatedAt, tit
 const setUp = (isTrusted = true) => {
   const handlers = {
     openDxf: jest.fn(async () => ok({ documentId: ID, fileName: 'a.dxf', text: '' })),
+    listTemplates: jest.fn(async () => ok([])),
+    openTemplateFolder: jest.fn(async () => ok(undefined)),
     suggestExportName: jest.fn(async () => 'a_v2.dxf'),
     saveDxf: jest.fn(async () => ok({ fileName: 'a_v2.dxf', originalFileName: 'a.dxf' })),
     pickAttachments: jest.fn(async () => ok([])),
@@ -43,7 +45,7 @@ const setUp = (isTrusted = true) => {
 };
 
 const VALID: Readonly<Record<keyof DesktopHandlers, readonly unknown[]>> = {
-  openDxf: [], suggestExportName: [ID], saveDxf: [ID, 'a.dxf', 'text'], pickAttachments: ['files'], attachDropped: [['/files/a.png']], removeAttachment: [ID],
+  openDxf: [], listTemplates: [], openTemplateFolder: [], suggestExportName: [ID], saveDxf: [ID, 'a.dxf', 'text'], pickAttachments: ['files'], attachDropped: [['/files/a.png']], removeAttachment: [ID],
   analyze: ['r1', context], propose: ['r1', solutionRequest], cancelAi: ['r1'], hasApiKey: [], setApiKey: ['key'],
   clearApiKey: [], listConversations: [], loadConversation: [ID], saveConversation: [record],
   loadVersionHistory: [ID, scope], appendVersion: [ID, scope, version],
@@ -64,6 +66,8 @@ it.each(names)('%s refuses callers other than the app window', async (name) => {
 
 it.each<[keyof DesktopHandlers, readonly unknown[]]>([
   ['openDxf', ['/etc/passwd']],
+  ['listTemplates', ['/etc']],
+  ['openTemplateFolder', ['/etc']],
   ['saveDxf', [ID, 'a.dxf']],
   ['saveDxf', [ID, 'a'.repeat(1001), 'text']],
   ['saveDxf', [ID, 'a.dxf', 'x'.repeat(60_000_001)]],

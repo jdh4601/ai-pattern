@@ -82,5 +82,5 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
     checkMeasurements(engine, screen, opened.value);
   };
 
-  return { open, chooseOpenOptions, assignRoles };
+  return { open, openFile, chooseOpenOptions, assignRoles };
 }

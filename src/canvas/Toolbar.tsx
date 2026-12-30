@@ -1,5 +1,6 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import historyIcon from '../shared/icons/history.svg';
+import templateIcon from '../shared/icons/template.svg';
 import toolCurveIcon from '../shared/icons/tool-curve.svg';
 import toolCutIcon from '../shared/icons/tool-cut.svg';
 import toolLengthIcon from '../shared/icons/tool-length.svg';
@@ -93,7 +94,7 @@ function stopCanvasSpace(event: KeyboardEvent) {
 }
 
 export function Toolbar({
-  styleName, size, tool, onToolChange, isVersionHistoryOpen, versionHistoryButtonRef, onToggleVersionHistory,
+  styleName, size, tool, onToolChange, isVersionHistoryOpen, versionHistoryButtonRef, onToggleVersionHistory, onOpenTemplates,
 }: ToolbarProps) {
   const noticeId = useId();
   const [hoveredUnsupported, setHoveredUnsupported] = useState<string | null>(null);
@@ -131,6 +132,13 @@ export function Toolbar({
           ))}
         </div>
         <span data-part="toolbar-divider" className={styles.divider} aria-hidden="true" />
+        <button type="button" className={styles.button} aria-haspopup="dialog" title="원형으로 시작"
+          onKeyDown={stopCanvasSpace} onKeyUp={stopCanvasSpace} onClick={onOpenTemplates}>
+          <span className={styles.iconSlot} aria-hidden="true">
+            <img src={templateIcon} alt="" className={styles.icon} />
+          </span>
+          <span className={styles.label}>원형</span>
+        </button>
         <button
           ref={versionHistoryButtonRef}
           type="button"

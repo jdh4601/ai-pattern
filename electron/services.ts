@@ -2,13 +2,14 @@ import { mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-import { app, nativeImage, safeStorage } from 'electron';
+import { app, nativeImage, safeStorage, shell } from 'electron';
 
 import { createAdvisor, createCliAdvisor } from '../src/ai/advisor';
 import { createApiClient } from '../src/ai/api';
 import type { ReadAttachment } from '../src/ai/attachments';
 import { findAgy, findCodex, searchDirectories } from '../src/ai/cli-path';
 import type { PatternAdvisor } from '../src/shared/ai';
+import { ok } from '../src/shared/result';
 import { chooseAdvisor, createAiService } from './ai-service';
 import type { AiService, AiServiceOptions } from './ai-service';
 import { createApiKeyStore } from './api-key';
@@ -52,7 +53,8 @@ export interface Services { handlers: DesktopHandlers; ai: AiService }
 
 export const createServices = (dialogs: Dialogs, onDraft?: AiServiceOptions['onDraft']): Services => {
   const userData = app.getPath('userData');
-  const files = createDxfFiles(dialogs);
+  const templates = path.join(userData, 'templates');
+  const files = createDxfFiles(dialogs, { templates, exports: app.getPath('documents') });
   const attachments = createAttachmentStore({ dialogs, createThumbnail });
   const apiKey = createApiKeyStore({ directory: userData, encryption: keychain });
   const conversations = createConversationStore(path.join(userData, 'conversations'));
@@ -70,6 +72,12 @@ export const createServices = (dialogs: Dialogs, onDraft?: AiServiceOptions['onD
     ai,
     handlers: {
       ...files,
+      openTemplateFolder: async () => {
+        await mkdir(templates, { recursive: true });
+        const problem = await shell.openPath(templates);
+        if (problem) throw new Error(problem);
+        return ok(undefined);
+      },
       pickAttachments: attachments.pick,
       attachDropped: attachments.drop,
       removeAttachment: async (id) => attachments.remove(id),
