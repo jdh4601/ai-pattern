@@ -18,8 +18,13 @@ export const amountsOf = (adjustment: Adjustment): string => {
     case 'narrow-neck': return `${adjustment.mm}mm ${adjustment.mm * 2}mm`;
     case 'match-collar': return '';
     case 'change-length':
+    case 'change-shoulder-slope':
+    case 'shift-shoulder-seam':
+    case 'change-body-balance':
+    case 'change-sleeve-cap':
     case 'change-armhole': return `${Math.abs(adjustment.mm)}mm`;
     case 'change-width': return widthAmounts(adjustment);
+    case 'compound': return adjustment.steps.map(amountsOf).join(' ');
   }
 };
 

@@ -209,10 +209,24 @@ test('a saved length change comes back with its pieces and its direction', () =>
 test.each<Adjustment>([
   { kind: 'change-armhole', basis: 'girth', mm: -20 },
   { kind: 'change-width', part: 'body', basis: 'girth', mm: 40, pieces: [{ pieceName: 'Body_Front', copies: 2 }] },
+  { kind: 'change-shoulder-slope', mm: -5, pieceNames: ['Body_Front'] },
+  { kind: 'shift-shoulder-seam', mm: 5, pieceNames: ['Body_Front', 'Body_Back'] },
+  { kind: 'change-body-balance', mm: 5, pieceNames: ['Body_Back'] },
+  { kind: 'change-sleeve-cap', mm: -5, pieceNames: ['Sleeve'] },
+  { kind: 'compound', steps: [{ kind: 'change-body-balance', mm: 5, pieceNames: ['Body_Back'] }, { kind: 'match-collar' }] },
 ])('a saved $kind comes back as it was', (change) => {
   const shown = { ...solutions, cards: [{ ...solutions.cards[0]!, preview: { ...preview, adjustment: change } }] };
   const saved = roundTrip({ ...initialState, document, step: shown, turns: [turn] } as AppState);
   expect(readSnapshot(saved)).toMatchObject({ proposals: [{ adjustment: change }], chosen: change });
+});
+
+test('compound solutions reopen at the selected set of ordered changes', () => {
+  const card = (mm: number) => ({ ...solutions.cards[0]!, preview: { ...preview, adjustment: {
+    kind: 'compound', steps: [{ kind: 'change-length', mm, pieceNames: ['Body_Back'] }, { kind: 'match-collar' }],
+  } as const } });
+  const saved = roundTrip({ ...initialState, document, step: { ...solutions, cards: [card(10), card(20)], index: 1 } });
+  const restored = restoreConversation(calculated, document, saved);
+  expect(restored.ok && restored.value.step).toMatchObject({ name: 'solutions', index: 1 });
 });
 
 test('the same amount of depth and of girth are told apart when a conversation is reopened', () => {

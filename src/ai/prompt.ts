@@ -96,6 +96,11 @@ const describeAdjustment = (adjustment: Adjustment): string => {
     case 'change-armhole': return `암홀 조정(change-armhole) ${adjustment.basis === 'depth' ? '깊이' : '둘레'} ${signedAmount(adjustment.mm)}`;
     case 'change-width': return `${adjustment.part === 'body' ? '몸판 품' : '소매통'} 조정(change-width) ${
       adjustment.basis === 'girth' ? '전체 둘레' : '조각마다'} ${signedAmount(adjustment.mm)} (${adjustment.pieces.map(({ pieceName }) => pieceName).join(', ')})`;
+    case 'change-shoulder-slope': return `어깨 경사 조정 ${signedAmount(adjustment.mm)} (${adjustment.pieceNames.join(', ')})`;
+    case 'shift-shoulder-seam': return `어깨선 ${formatMm(Math.abs(adjustment.mm))} ${adjustment.mm > 0 ? '앞으로' : '뒤로'} (${adjustment.pieceNames.join(', ')})`;
+    case 'change-body-balance': return `앞뒤 기장 밸런스 조정 ${signedAmount(adjustment.mm)} (${adjustment.pieceNames.join(', ')})`;
+    case 'change-sleeve-cap': return `소매산 높이 조정 ${signedAmount(adjustment.mm)} (${adjustment.pieceNames.join(', ')})`;
+    case 'compound': return adjustment.steps.map(describeAdjustment).join(' → ');
     default: return `${ADJUSTMENT_LABELS[adjustment.kind]}(${adjustment.kind}) ${formatMm(adjustment.mm)}`;
   }
 };

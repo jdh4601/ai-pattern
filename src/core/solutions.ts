@@ -18,7 +18,7 @@ import { agrees, brokenPieces, changedPieceError, isSimple, near, outlineError }
 const invalid = err({ code: 'invalid-geometry',
   message: '수정 후 외곽선이 뒤집히거나 끊어지거나 유지해야 할 치수가 바뀝니다.' } as const);
 
-type NeckChange = Exclude<Adjustment, { kind: 'change-length' }>;
+type NeckChange = Extract<Adjustment, { kind: 'raise-front-neck' | 'narrow-neck' | 'match-collar' }>;
 
 function adjusted(doc: DxfDocument, session: PatternSession, g: Garment,
   a: NeckChange, m: Measurements): Result<DxfDocument, PatternError> {

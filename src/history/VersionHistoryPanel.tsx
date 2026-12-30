@@ -49,6 +49,11 @@ export function adjustmentSummary(adjustment: Adjustment): string {
     case 'change-length': return `${lengthPart(adjustment.pieceNames)}기장 ${signed(adjustment.mm)}`;
     case 'change-armhole': return `암홀 ${adjustment.basis === 'girth' ? '둘레' : '깊이'} ${signed(adjustment.mm)}`;
     case 'change-width': return `${adjustment.part === 'sleeve' ? '소매통' : '품'} ${adjustment.basis === 'girth' ? '전체 둘레' : '조각마다'} ${signed(adjustment.mm)}`;
+    case 'change-shoulder-slope': return `어깨 경사 ${signed(adjustment.mm)}`;
+    case 'shift-shoulder-seam': return `어깨선 ${signed(adjustment.mm)}`;
+    case 'change-body-balance': return `앞뒤 기장 밸런스 ${signed(adjustment.mm)}`;
+    case 'change-sleeve-cap': return `소매산 높이 ${signed(adjustment.mm)}`;
+    case 'compound': return adjustment.steps.map(adjustmentSummary).join(' → ');
   }
 }
 

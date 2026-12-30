@@ -83,14 +83,28 @@ export interface Measurements {
   armholeTotal: number;
 }
 
-export type Adjustment =
+export type SingleAdjustment =
   | { kind: 'raise-front-neck'; mm: number }
   | { kind: 'narrow-neck'; mm: number }
   | { kind: 'match-collar' }
   /** Positive makes the named pieces longer and negative shorter. Works without neck measurements. */
   | { kind: 'change-length'; mm: number; pieceNames: readonly string[] }
   | ArmholeAdjustment
-  | WidthAdjustment;
+  | WidthAdjustment
+  /** Positive lifts the shoulder tip; negative lowers it. */
+  | { kind: 'change-shoulder-slope'; mm: number; pieceNames: readonly string[] }
+  /** Positive shifts the seam toward the front, negative toward the back. Names both bodies. */
+  | { kind: 'shift-shoulder-seam'; mm: number; pieceNames: readonly string[] }
+  /** Positive adds length above the bust; negative removes it. */
+  | { kind: 'change-body-balance'; mm: number; pieceNames: readonly string[] }
+  /** Positive raises the cap; negative lowers it. */
+  | { kind: 'change-sleeve-cap'; mm: number; pieceNames: readonly string[] };
+
+export type Adjustment = SingleAdjustment | {
+  kind: 'compound';
+  /** Two to four individual changes, applied in order as one adjustment. */
+  steps: readonly SingleAdjustment[];
+};
 
 /** One or more consecutive outline lines, numbered from 1 as shown to the AI. */
 export interface NamedPatternLines { pieceName: string; lineNumbers: readonly number[] }

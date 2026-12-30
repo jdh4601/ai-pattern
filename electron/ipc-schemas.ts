@@ -23,7 +23,9 @@ const measurements = z.object({
   frontNeckWidth: mm, backNeckWidth: mm, frontShoulder: mm, backShoulder: mm, armholeTotal: mm,
 }) satisfies z.ZodType<Measurements>;
 
-const adjustment = z.discriminatedUnion('kind', [
+const fitAmount = mm.refine((value) => value !== 0);
+const fitPieces = z.array(z.string().max(1000)).min(1).max(100);
+const individualAdjustment = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('raise-front-neck'), mm: positiveMm }),
   z.object({ kind: z.literal('narrow-neck'), mm: positiveMm }),
   z.object({ kind: z.literal('match-collar') }),
@@ -33,6 +35,14 @@ const adjustment = z.discriminatedUnion('kind', [
     kind: z.literal('change-width'), part: z.enum(['body', 'sleeve']), basis: z.enum(['piece', 'girth']), mm: mm.refine((value) => value !== 0),
     pieces: z.array(z.object({ pieceName: z.string().max(1000), copies: z.number().int().min(1).max(100) })).min(1).max(100),
   }),
+  z.object({ kind: z.literal('change-shoulder-slope'), mm: fitAmount, pieceNames: fitPieces }),
+  z.object({ kind: z.literal('shift-shoulder-seam'), mm: fitAmount, pieceNames: fitPieces.length(2) }),
+  z.object({ kind: z.literal('change-body-balance'), mm: fitAmount, pieceNames: fitPieces }),
+  z.object({ kind: z.literal('change-sleeve-cap'), mm: fitAmount, pieceNames: fitPieces }),
+]);
+const adjustment = z.union([
+  individualAdjustment,
+  z.object({ kind: z.literal('compound'), steps: z.array(individualAdjustment).min(2).max(4) }),
 ]) satisfies z.ZodType<Adjustment>;
 
 export const versionRecord = makeVersionRecordSchema(adjustment);

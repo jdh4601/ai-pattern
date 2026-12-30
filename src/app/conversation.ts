@@ -2,7 +2,7 @@ import type { AttachmentInfo, ConversationTurn, DiagnosedSymptom, SymptomAnalysi
 import type { Adjustment, PatternEngine } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import type { SentQuestion } from '../shared/ui';
-import { readSnapshot, toSavedCard, type Snapshot } from './snapshot';
+import { readSnapshot, toSavedAdjustment, toSavedCard, type Snapshot } from './snapshot';
 import { toSolutionCards } from './solutions';
 import type { AppState, LoggedStep, SavedStep, SettledStep } from './state';
 
@@ -27,18 +27,9 @@ const targetOf = (adjustment: object): string =>
 /** Without an amount, the kind alone decides. */
 const isChosen = (adjustment: Adjustment, chosen: Snapshot['chosen']): boolean =>
   chosen !== null && adjustment.kind === chosen.kind
-  && (amountOf(chosen) === undefined || (amountOf(chosen) === amountOf(adjustment) && basisOf(chosen) === basisOf(adjustment)
-    && targetOf(chosen) === targetOf(adjustment)));
-
-/** The saved form has its own, mutable lists. */
-const toSaved = (adjustment: Adjustment) => {
-  switch (adjustment.kind) {
-    case 'change-length': return { ...adjustment, pieceNames: [...adjustment.pieceNames] };
-    case 'change-armhole': return { kind: adjustment.kind, basis: adjustment.basis, mm: adjustment.mm };
-    case 'change-width': return { ...adjustment, pieces: [...adjustment.pieces] };
-    default: return adjustment;
-  }
-};
+  && (chosen.kind === 'compound' ? JSON.stringify(toSavedAdjustment(adjustment)) === JSON.stringify(chosen)
+    : amountOf(chosen) === undefined || (amountOf(chosen) === amountOf(adjustment) && basisOf(chosen) === basisOf(adjustment)
+      && targetOf(chosen) === targetOf(adjustment)));
 
 const toSavedSymptom = ({ clarification, ...symptom }: DiagnosedSymptom) =>
   ({ ...symptom, ...(clarification ? { clarification: { ...clarification, options: [...clarification.options] } } : {}) });
@@ -94,10 +85,10 @@ export function toSnapshot(state: AppState): Snapshot | null {
     turns: state.turns.map((turn) => ({ question: turn.question, heading: turn.heading, intro: turn.intro })),
     summary: solutions?.summary ?? '',
     proposals: (solutions?.cards ?? []).map(({ preview, reason, description, title, guide, appliedSummary }) => ({
-      adjustment: toSaved(preview.adjustment), title, guide, description: [...description], appliedSummary, reason: reason ?? '',
+      adjustment: toSavedAdjustment(preview.adjustment), title, guide, description: [...description], appliedSummary, reason: reason ?? '',
     })),
     solutionEvidence: [...solutions?.evidence ?? []],
-    chosen: chosen ? toSaved(chosen) : null,
+    chosen: chosen ? toSavedAdjustment(chosen) : null,
   };
 }
 
