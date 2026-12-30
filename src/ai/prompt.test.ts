@@ -131,3 +131,48 @@ describe('armhole and width changes', () => {
       .toContain('소매통 조정(change-width) 전체 둘레 20.0mm 늘리기 (Sleeve)');
   });
 });
+
+describe('fit adjustments in the conversation', () => {
+  it('describes compound steps in order with their names and directions', () => {
+    const appliedAdjustment: Adjustment = { kind: 'compound', steps: [
+      { kind: 'change-shoulder-slope', mm: -4, pieceNames: ['FRONT'] },
+      { kind: 'shift-shoulder-seam', mm: 5, pieceNames: ['FRONT', 'BACK'] },
+      { kind: 'change-body-balance', mm: -7, pieceNames: ['BACK'] },
+      { kind: 'change-sleeve-cap', mm: 3, pieceNames: ['SLEEVE'] },
+    ] };
+    const ask = { ...context, history: [{ ...turn, appliedAdjustment }] };
+    const text = describeQuestion(ask);
+    expect(text).toContain('어깨 경사 조정(change-shoulder-slope) 4.0mm 내리기 (FRONT) → 어깨선 위치 조정(shift-shoulder-seam) 5.0mm 앞으로 (FRONT, BACK) → 앞뒤 기장 밸런스 조정(change-body-balance) 7.0mm 줄이기 (BACK) → 소매산 높이 조정(change-sleeve-cap) 3.0mm 올리기 (SLEEVE)');
+    for (const amount of ['4.0mm', '5.0mm', '7.0mm', '3.0mm']) expect(knownNumbersSource(ask)).toContain(amount);
+  });
+
+  it('asks for genuinely different methods and keeps any manual-only methods in prose', () => {
+    expect(SOLUTION_SYSTEM).toContain('조정량만 바꾼 안으로 개수를 채우지 않는다');
+    expect(SOLUTION_SYSTEM).toContain('그릴 수 없는 방법은 글로 따로 안내한다');
+    expect(SOLUTION_SYSTEM).toContain('실제로 제안한 수정안의 수와 이유');
+  });
+});
+
+describe('trial-verified fit abilities', () => {
+  const empty = { ...context, measurements: null, lines: [] };
+  const advertised = (value: Parameters<typeof describeQuestion>[0]) => describeQuestion(value).split('\n').find((line) => line.startsWith('이 도면'));
+
+  it('advertises only the tested operations and names of pieces or pairs', () => {
+    const fit = { ...empty, shoulderSlopePieces: ['FRONT-2'], shoulderSeamPairs: [['FRONT-2', 'BACK-3']], sleeveCapPieces: ['SLEEVE-4'] };
+    expect(advertised(fit)).toBe('이 도면에서 할 수 있는 수정: 어깨 경사 조정(change-shoulder-slope), 어깨선 위치 조정(shift-shoulder-seam), 소매산 높이 조정(change-sleeve-cap). 여기에 없는 수정은 이 도면에서 할 수 없다.');
+    const prompt = describeQuestion(fit);
+    expect(prompt).toContain('"어깨 경사를 바꿀 수 있는 조각": [\n  "FRONT-2"');
+    expect(prompt).toContain('"어깨선을 옮길 수 있는 앞판·뒤판 쌍(앞판부터)": [\n  [\n   "FRONT-2",\n   "BACK-3"');
+    expect(prompt).toContain('"소매산 높이를 바꿀 수 있는 조각": [\n  "SLEEVE-4"');
+    expect(prompt).not.toContain('앞뒤 기장 밸런스를 바꿀 수 있는 조각');
+    expect(namesOf(fit)).toContain('BACK-3');
+    expect(knownNumbersSource(fit)).not.toContain('BACK-3');
+  });
+
+  it('allows body balance and compound only if trial capability was supplied', () => {
+    const fit = { ...empty, bodyBalancePieces: ['BACK'], compoundAvailable: true };
+    expect(advertised(fit)).toContain('앞뒤 기장 밸런스 조정(change-body-balance), 묶음 수정(compound)');
+    expect(describeQuestion(fit)).toContain('"앞뒤 기장 밸런스를 바꿀 수 있는 조각": [\n  "BACK"');
+    expect(advertised({ ...empty, bodyBalancePieces: [], compoundAvailable: false })).toContain('canModify는 모두 false');
+  });
+});

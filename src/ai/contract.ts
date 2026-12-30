@@ -18,8 +18,8 @@ const MAX_OPTIONS = 4;
 const text = z.string().trim().min(1);
 const amount = z.number().positive().describe('조정량. 단위는 mm이고 0보다 커야 한다.');
 
-const signedAmount = (name: string) => z.number()
-  .refine((value) => value !== 0, `${name}은 0이 아니어야 합니다`).describe(`${name}(mm). 늘리면 양수, 줄이면 음수다.`);
+const signedAmount = (name: string, direction = '늘리면 양수, 줄이면 음수다.') => z.number()
+  .refine((value) => value !== 0, `${name}은 0이 아니어야 합니다`).describe(`${name}(mm). ${direction}`);
 
 const evidence = z
   .array(z.object({
@@ -52,35 +52,53 @@ const analysisSchema = z.object({
     .describe('사용자가 눌러 진행할 항목. 도면을 고칠 수 있거나 되물어야 할 때만 적는다. 답만 필요한 질문이면 빈 배열이다.'),
 });
 
+const fitPieces = z.array(text)
+  .refine((names) => names.length >= 1 && hasUnique(names), '수정할 조각을 한 번씩 적어야 합니다')
+  .describe('이 도면에서 해당 수정을 할 수 있다고 표시된 조각 이름만 그대로 적는다.');
+
+const singleAdjustment = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('raise-front-neck'), mm: amount }),
+  z.object({ kind: z.literal('narrow-neck'), mm: amount }),
+  z.object({ kind: z.literal('match-collar') }),
+  z.object({
+    kind: z.literal('change-length'),
+    mm: signedAmount('기장 조정량'),
+    pieceNames: z.array(text)
+      .refine((names) => names.length >= 1 && hasUnique(names), '기장을 바꿀 조각을 한 번씩 적어야 합니다')
+      .describe("'기장을 바꿀 수 있는 조각'에 있는 이름을 그대로 적는다. 밑단이 이어지는 조각을 모두 적는다."),
+  }),
+  z.object({
+    kind: z.literal('change-armhole'),
+    basis: z.enum(['depth', 'girth']).describe('depth는 암홀 깊이, girth는 한쪽 암홀의 전체 둘레를 mm만큼 바꾼다.'),
+    mm: signedAmount('암홀 조정량'),
+  }),
+  z.object({
+    kind: z.literal('change-width'),
+    part: z.enum(['body', 'sleeve']).describe('body는 몸판 품, sleeve는 소매통이다.'),
+    basis: z.enum(['piece', 'girth']).describe('piece는 적은 조각마다 mm씩, girth는 완성된 전체 둘레를 mm만큼 바꾼다.'),
+    mm: signedAmount('너비 조정량'),
+    pieces: z.array(z.object({
+      pieceName: text.describe('품 또는 소매통을 바꿀 수 있는 조각의 이름을 그대로 적는다.'),
+      copies: z.number().int().min(1).max(20).describe('한 바퀴 둘레에 이 조각이 들어가는 장수'),
+    }))
+      .refine((pieces) => pieces.length >= 1 && hasUnique(pieces.map(({ pieceName }) => pieceName)), '너비를 바꿀 조각을 한 번씩 적어야 합니다'),
+  }),
+  z.object({ kind: z.literal('change-shoulder-slope'), mm: signedAmount('어깨 끝점 높이 조정량', '올리면 양수, 내리면 음수다.'), pieceNames: fitPieces }),
+  z.object({ kind: z.literal('shift-shoulder-seam'), mm: signedAmount('어깨선 이동량', '앞으로 양수, 뒤로 음수다.'),
+    pieceNames: fitPieces.refine((names) => names.length === 2, '앞판과 뒤판을 함께 적어야 합니다') }),
+  z.object({ kind: z.literal('change-body-balance'), mm: signedAmount('가슴 위쪽 기장 조정량'), pieceNames: fitPieces }),
+  z.object({ kind: z.literal('change-sleeve-cap'), mm: signedAmount('소매산 높이 조정량', '올리면 양수, 내리면 음수다.'), pieceNames: fitPieces }),
+]);
+
+const adjustment = z.union([
+  singleAdjustment,
+  z.object({ kind: z.literal('compound'), steps: z.array(singleAdjustment)
+    .refine((steps) => steps.length >= 2 && steps.length <= 4, '묶음 수정은 2~4개여야 합니다')
+    .describe('실제로 가능한 개별 수정을 적용할 순서대로 2~4개 적는다.') }),
+]);
+
 const proposalItem = z.object({
-  adjustment: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('raise-front-neck'), mm: amount }),
-    z.object({ kind: z.literal('narrow-neck'), mm: amount }),
-    z.object({ kind: z.literal('match-collar') }),
-    z.object({
-      kind: z.literal('change-length'),
-      mm: signedAmount('기장 조정량'),
-      pieceNames: z.array(text)
-        .refine((names) => names.length >= 1 && hasUnique(names), '기장을 바꿀 조각을 한 번씩 적어야 합니다')
-        .describe("'기장을 바꿀 수 있는 조각'에 있는 이름을 그대로 적는다. 밑단이 이어지는 조각을 모두 적는다."),
-    }),
-    z.object({
-      kind: z.literal('change-armhole'),
-      basis: z.enum(['depth', 'girth']).describe('depth는 암홀 깊이, girth는 한쪽 암홀의 전체 둘레를 mm만큼 바꾼다.'),
-      mm: signedAmount('암홀 조정량'),
-    }),
-    z.object({
-      kind: z.literal('change-width'),
-      part: z.enum(['body', 'sleeve']).describe('body는 몸판 품, sleeve는 소매통이다.'),
-      basis: z.enum(['piece', 'girth']).describe('piece는 적은 조각마다 mm씩, girth는 완성된 전체 둘레를 mm만큼 바꾼다.'),
-      mm: signedAmount('너비 조정량'),
-      pieces: z.array(z.object({
-        pieceName: text.describe('품 또는 소매통을 바꿀 수 있는 조각의 이름을 그대로 적는다.'),
-        copies: z.number().int().min(1).max(20).describe('한 바퀴 둘레에 이 조각이 들어가는 장수'),
-      }))
-        .refine((pieces) => pieces.length >= 1 && hasUnique(pieces.map(({ pieceName }) => pieceName)), '너비를 바꿀 조각을 한 번씩 적어야 합니다'),
-    }),
-  ]),
+  adjustment,
   title: text.describe('이 수정안의 핵심을 드러내는 짧은 한국어 제목.'),
   guide: text.describe('이 수정안의 방향과 특성을 요약하는 한 줄 안내.'),
   description: z

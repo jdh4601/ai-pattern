@@ -354,3 +354,9 @@ it('drops only the step with an unknown number and keeps the other lines apart',
   const result = await advisor.analyze(context);
   expect(result.ok && result.value.intro).toBe('순서입니다.\n1. 점을 올립니다.\n3. 확인합니다.');
 });
+
+it('keeps a diagnosis when a new fit operation is the only verified ability', async () => {
+  const { advisor } = setUp(replyJson(analysisReply));
+  const result = await advisor.analyze({ ...context, measurements: null, shoulderSlopePieces: ['FRONT'], lines: [] });
+  expect(result.ok && result.value.symptoms.map(({ canModify }) => canModify)).toEqual([true, true]);
+});

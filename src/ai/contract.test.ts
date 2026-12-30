@@ -200,3 +200,27 @@ it('discards invented evidence when there were no attachments, keeping the valid
   expect(parseAdvice(json({ ...adviceReply, evidence }), [])).toEqual({ ok: true, value: adviceReply });
   expect(parseAdvice(json({ ...adviceReply, evidence }), ['real']).ok).toBe(false);
 });
+
+describe('fit and compound proposals', () => {
+  const proposal = { ...adviceReply.proposals[0]! };
+  const read = (adjustment: object) => parseAdvice(json({ ...adviceReply, proposals: [{ ...proposal, adjustment }] }), []);
+  const slope = { kind: 'change-shoulder-slope', mm: -4, pieceNames: ['FRONT'] };
+  const shift = { kind: 'shift-shoulder-seam', mm: 5, pieceNames: ['FRONT', 'BACK'] };
+  const balance = { kind: 'change-body-balance', mm: 7, pieceNames: ['BACK'] };
+  const cap = { kind: 'change-sleeve-cap', mm: -3, pieceNames: ['SLEEVE'] };
+
+  it.each([slope, shift, balance, cap, { kind: 'compound', steps: [slope, shift, balance, cap] }])('accepts $kind', (adjustment) => {
+    expect(read(adjustment)).toMatchObject({ ok: true, value: { proposals: [{ adjustment }] } });
+  });
+
+  it.each([
+    { ...slope, mm: 0 }, { ...slope, pieceNames: [] }, { ...slope, pieceNames: ['FRONT', 'FRONT'] },
+    { ...shift, pieceNames: ['FRONT'] }, { ...shift, pieceNames: ['FRONT', 'BACK', 'SIDE'] },
+    { ...balance, pieceNames: [''] }, { ...cap, mm: '3' },
+    { kind: 'compound', steps: [slope] }, { kind: 'compound', steps: [slope, shift, balance, cap, slope] },
+    { kind: 'compound', steps: [slope, { kind: 'compound', steps: [balance, cap] }] },
+    { kind: 'compound', steps: [slope, { ...cap, mm: 0 }] },
+  ])('rejects an invalid change %#', (adjustment) => {
+    expect(read(adjustment).ok).toBe(false);
+  });
+});

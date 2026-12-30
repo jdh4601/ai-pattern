@@ -32,7 +32,7 @@ export const ANALYSIS_SYSTEM = `${COMMON_RULES}
 - 할 수 없는 요청이면 안 된다는 말로 끝내지 않는다. 이유를 한 문장으로 밝히고, 도면을 직접 고치는 방법(어느 조각의 어느 점이나 선을 어느 방향으로 옮기고 무엇을 함께 맞추는지)이나 앱이 대신 할 수 있는 다른 수정을 알려 준다. "자동 수정 엔진", "지원 범위" 같은 내부 용어는 쓰지 않는다.
 - symptoms: 사용자가 눌러서 다음 단계로 갈 수 있는 선택 항목이다. 앱이 도면을 고쳐 줄 수 있는 항목(canModify: true)이나 되물어야 하는 항목(clarification)만 적고, 나머지 설명은 모두 intro에 쓴다. 없으면 빈 배열로 둔다. 보통 1개면 충분하고 서로 다른 선택지가 있을 때만 늘린다(최대 5개). summary와 checkPoint는 intro를 되풀이하지 않는다.
 - 카라와 무관한 질문(암홀, 소매, 어깨선, 품, 그레이딩 등)을 카라 문제로 억지 변환하지 않는다.
-- canModify: '이 도면에서 할 수 있는 수정'에 적힌 작업 중 최소 하나를 물리적 한계 안에서 안전하고 정합성 있게 적용할 수 있는 항목에만 true를 준다. 적혀 있지 않은 수정, 반대 방향의 목 수정(앞목 파기·목너비 넓히기), 어깨선 수정, 수학적 모순, 물리 한계 초과(예: mm >= frontNeckDepth)에는 반드시 canModify: false를 준다. 사용자가 할 수 있는 수정을 요청하면 그 요청을 바로 적용하는 항목을 첫 번째로 적는다.
+- canModify: '이 도면에서 할 수 있는 수정'에 적힌 작업 중 최소 하나를 물리적 한계 안에서 안전하고 정합성 있게 적용할 수 있는 항목에만 true를 준다. 적혀 있지 않은 수정, 반대 방향의 목 수정(앞목 파기·목너비 넓히기), 수학적 모순, 물리 한계 초과(예: mm >= frontNeckDepth)에는 반드시 canModify: false를 준다. 사용자가 할 수 있는 수정을 요청하면 그 요청을 바로 적용하는 항목을 첫 번째로 적는다.
 - clarification: 수정 요청을 두 가지 이상으로 해석할 수 있고 답에 따라 수정 방법이 달라질 때, 추측하지 말고 가장 중요한 한 가지를 묻는다(예: 암홀의 둘레인지 깊이인지, 몸판 기장인지 소매 기장인지). options는 패턴사가 바로 고를 수 있는 답으로 쓰고, 확인되지 않은 수치는 넣지 않는다. 되묻는 항목은 한 응답에 하나만 둔다. 분명한 요청, 질문이나 이전 대화에서 이미 답한 내용은 다시 묻지 않고 null로 적는다. 보통의 뜻이 뚜렷한 요청(예: 부위 없이 "기장"이라고만 하면 몸판 기장, "품"·"가슴둘레"·"소매통"은 완성된 전체 둘레)은 그 뜻으로 진행하고 묻지 않는다. intro에서 한 가지로 이해했다고 썼으면 되묻지 않는다. 앱이 고칠 수 없는 요청이라도 답에 따라 안내할 방법이 달라지면 묻는다.
 - 질문에 "→"로 시작하는 줄이 있으면 앞의 문장은 네가 물었던 질문이고 그 줄이 사용자의 답이다. 이전 대화의 요청에 이 답을 더해 답한다.
 - heading: 선택 항목 위에 표시할 짧은 제목.`;
@@ -50,8 +50,8 @@ export const SOLUTION_SYSTEM = `${COMMON_RULES}
 제안 원칙
 - summary는 2문장 이내로, guide·appliedSummary·reason은 각각 한 문장으로, description의 각 줄도 한 문장으로 쓴다.
 - 추천 순서는 배열 순서와 같아야 한다. summary와 reason에서 다른 순서를 말하지 않는다.
-- 같은 종류의 수정은 사용자가 여러 조정량을 비교하거나 정도를 조절하려고 하거나 여러 안을 요청할 때만 조정량을 달리해 되풀이한다.
-- 사용자가 개수를 말하면 그 수를 목표로 하고, 서로 다른 원인이나 수정 방법을 먼저 다룬 뒤 의미 있게 다른 조정량을 더한다. 근거 없는 안으로 억지로 채우지 않고, 요청한 수를 못 채우면 summary에 이유를 쓴다. 사용자 조건(예: "몸판 유지")에 어긋나거나 패턴을 악화시키는 안은 제외한다.
+- 같은 종류에서 조정량만 다른 안은 같은 방법으로 본다. 사용자가 여러 조정량을 비교하거나 정도를 조절하려는 경우에만 의미 있게 다른 조정량을 제안한다.
+- 사용자가 개수를 말하면 그 수를 목표로 하고, 서로 다른 원인이나 수정 방법을 먼저 다룬다. 조정량만 바꾼 안으로 개수를 채우지 않는다. 요청한 수를 못 채우면 summary에 이유를 쓴다. 실제로 제안한 수정안의 수와 이유를 밝히고, 그릴 수 없는 방법은 글로 따로 안내한다. 사용자 조건(예: "몸판 유지")에 어긋나거나 패턴을 악화시키는 안은 제외한다.
 - 물리적 한계를 넘거나 수학적으로 모순되는 요청이라면 proposals를 빈 배열([])로 반환하고, summary에 불가능한 이유와 현실적인 대안을 명확히 설명한다.
 - 각 해결안의 title, guide, description(1~3줄), appliedSummary, reason은 현재 패턴의 부호(카라가 짧은지 긴지)와 사용자 질문 맥락에 맞춰 직접 작성한다.
 - 질문이나 첨부 자료에 안전 범위 내의 원하는 수치가 있으면 mm 단위로 변환해 우선 반영한다. 질문과 자료의 수치가 다르면 질문을 따른다.`;
@@ -88,6 +88,7 @@ const ADJUSTMENT_LABELS = {
 } as const;
 
 const signedAmount = (mm: number): string => `${formatMm(Math.abs(mm))} ${mm > 0 ? '늘리기' : '줄이기'}`;
+const heightAmount = (mm: number): string => `${formatMm(Math.abs(mm))} ${mm > 0 ? '올리기' : '내리기'}`;
 
 const describeAdjustment = (adjustment: Adjustment): string => {
   switch (adjustment.kind) {
@@ -96,10 +97,10 @@ const describeAdjustment = (adjustment: Adjustment): string => {
     case 'change-armhole': return `암홀 조정(change-armhole) ${adjustment.basis === 'depth' ? '깊이' : '둘레'} ${signedAmount(adjustment.mm)}`;
     case 'change-width': return `${adjustment.part === 'body' ? '몸판 품' : '소매통'} 조정(change-width) ${
       adjustment.basis === 'girth' ? '전체 둘레' : '조각마다'} ${signedAmount(adjustment.mm)} (${adjustment.pieces.map(({ pieceName }) => pieceName).join(', ')})`;
-    case 'change-shoulder-slope': return `어깨 경사 조정 ${signedAmount(adjustment.mm)} (${adjustment.pieceNames.join(', ')})`;
-    case 'shift-shoulder-seam': return `어깨선 ${formatMm(Math.abs(adjustment.mm))} ${adjustment.mm > 0 ? '앞으로' : '뒤로'} (${adjustment.pieceNames.join(', ')})`;
-    case 'change-body-balance': return `앞뒤 기장 밸런스 조정 ${signedAmount(adjustment.mm)} (${adjustment.pieceNames.join(', ')})`;
-    case 'change-sleeve-cap': return `소매산 높이 조정 ${signedAmount(adjustment.mm)} (${adjustment.pieceNames.join(', ')})`;
+    case 'change-shoulder-slope': return `어깨 경사 조정(change-shoulder-slope) ${heightAmount(adjustment.mm)} (${adjustment.pieceNames.join(', ')})`;
+    case 'shift-shoulder-seam': return `어깨선 위치 조정(shift-shoulder-seam) ${formatMm(Math.abs(adjustment.mm))} ${adjustment.mm > 0 ? '앞으로' : '뒤로'} (${adjustment.pieceNames.join(', ')})`;
+    case 'change-body-balance': return `앞뒤 기장 밸런스 조정(change-body-balance) ${signedAmount(adjustment.mm)} (${adjustment.pieceNames.join(', ')})`;
+    case 'change-sleeve-cap': return `소매산 높이 조정(change-sleeve-cap) ${heightAmount(adjustment.mm)} (${adjustment.pieceNames.join(', ')})`;
     case 'compound': return adjustment.steps.map(describeAdjustment).join(' → ');
     default: return `${ADJUSTMENT_LABELS[adjustment.kind]}(${adjustment.kind}) ${formatMm(adjustment.mm)}`;
   }
@@ -119,7 +120,9 @@ const measuredRows = ({ lines = [], lengthPieces = [], armhole = [], bodyWidthPi
 
 /** Numbers in these texts name something. They are not lengths. */
 export const namesOf = (context: PatternContext): string =>
-  [context.styleName, context.size, ...context.pieceNames, ...[...context.selection, ...measuredRows(context)].map(({ label }) => label)].join('\n');
+  [context.styleName, context.size, ...context.pieceNames, ...[...context.selection, ...measuredRows(context)].map(({ label }) => label),
+    ...(context.shoulderSlopePieces ?? []), ...(context.shoulderSeamPairs ?? []).flat(),
+    ...(context.bodyBalancePieces ?? []), ...(context.sleeveCapPieces ?? [])].join('\n');
 
 /** Every number that the app measured or the user wrote, for checking the reply. Attachments are added later. */
 export const knownNumbersSource = (context: PatternContext): string => [
@@ -140,12 +143,18 @@ export const knownNumbersForSolution = (request: SolutionRequest): string => {
 };
 
 /** What the app was found to be able to change in this drawing. */
-export const possibleChanges = ({ measurements, lengthPieces, armhole, bodyWidthPieces, sleeveWidthPieces }: PatternContext): readonly string[] => [
+export const possibleChanges = ({ measurements, lengthPieces, armhole, bodyWidthPieces, sleeveWidthPieces,
+  shoulderSlopePieces, shoulderSeamPairs, bodyBalancePieces, sleeveCapPieces, compoundAvailable }: PatternContext): readonly string[] => [
   ...(measurements ? Object.entries(ADJUSTMENT_LABELS).map(([kind, label]) => `${label}(${kind})`) : []),
   ...(lengthPieces?.length ? ['기장 조정(change-length)'] : []),
   ...(armhole?.length ? ['암홀 조정(change-armhole)'] : []),
   ...(bodyWidthPieces?.length ? ['몸판 품 조정(change-width, part: body)'] : []),
   ...(sleeveWidthPieces?.length ? ['소매통 조정(change-width, part: sleeve)'] : []),
+  ...(shoulderSlopePieces?.length ? ['어깨 경사 조정(change-shoulder-slope)'] : []),
+  ...(shoulderSeamPairs?.length ? ['어깨선 위치 조정(shift-shoulder-seam)'] : []),
+  ...(bodyBalancePieces?.length ? ['앞뒤 기장 밸런스 조정(change-body-balance)'] : []),
+  ...(sleeveCapPieces?.length ? ['소매산 높이 조정(change-sleeve-cap)'] : []),
+  ...(compoundAvailable ? ['묶음 수정(compound)'] : []),
 ];
 
 const describePossibleChanges = (context: PatternContext): string => {
@@ -170,6 +179,10 @@ const describePattern = (context: PatternContext): string => JSON.stringify({
   ...(context.armhole ? { '현재 암홀': describeRows(context.armhole, '치수') } : {}),
   ...(context.bodyWidthPieces ? { '품을 바꿀 수 있는 몸판 조각': describeRows(context.bodyWidthPieces, '현재 너비') } : {}),
   ...(context.sleeveWidthPieces ? { '소매통을 바꿀 수 있는 조각': describeRows(context.sleeveWidthPieces, '현재 너비') } : {}),
+  ...(context.shoulderSlopePieces?.length ? { '어깨 경사를 바꿀 수 있는 조각': context.shoulderSlopePieces } : {}),
+  ...(context.shoulderSeamPairs?.length ? { '어깨선을 옮길 수 있는 앞판·뒤판 쌍(앞판부터)': context.shoulderSeamPairs } : {}),
+  ...(context.bodyBalancePieces?.length ? { '앞뒤 기장 밸런스를 바꿀 수 있는 조각': context.bodyBalancePieces } : {}),
+  ...(context.sleeveCapPieces?.length ? { '소매산 높이를 바꿀 수 있는 조각': context.sleeveCapPieces } : {}),
   '사용자가 선택한 선': context.selection.map(({ label, mm }) => ({ 이름: label, 길이: formatMm(mm) })),
   ...(context.measurements ? { '현재 치수': describeMeasurements(context.measurements) } : {
     '조각별 선': describeRows(context.lines ?? [], '길이'),
