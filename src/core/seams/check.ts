@@ -10,7 +10,7 @@ import { findSeams, type SeamFindings } from './pairs';
 import { followed, sectionsOf, walk } from './walk';
 
 /** Set by the pattern maker for woven fabric in rounds/plan-maker.md. Knits allow more, but the file does not name the fabric. */
-const SEAM: Limit = [1, 2];
+export const SEAM: Limit = [1, 2];
 
 export const SEAM_NAMES: Readonly<Record<SeamKind, string>> = {
   side: '옆선', shoulder: '어깨선', 'armhole-cap': '암홀과 소매산', 'neck-collar': '목둘레와 카라',

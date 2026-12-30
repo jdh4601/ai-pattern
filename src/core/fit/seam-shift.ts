@@ -7,9 +7,9 @@ import type { SeamShape } from '../seams/shape';
 import { alongLine, ATTACHED, gapTo, movePiece, NOWHERE, pointAt } from './field';
 
 /** Lines this far from the shoulder are its stitching or facing. */
-const NEAR_SHOULDER = 40;
+export const NEAR_SHOULDER = 40;
 const SHARE = 0.1;
-const AT_NOTCH = 1;
+export const AT_NOTCH = 1;
 
 /** One shoulder of one body. Every line starts at the shoulder. */
 interface Corner { shape: SeamShape; shoulder: readonly Point[]; armhole: readonly Point[]; neck: readonly Point[]; along: Point; inward: Point }

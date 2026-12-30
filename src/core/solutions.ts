@@ -10,6 +10,7 @@ import { adjustArmhole } from './armhole';
 import { adjustWidth } from './width';
 import { applyCompound } from './compound';
 import { adjustFit, isFit, seamProblem } from './fit';
+import { settleCorners } from './fit/seam-notes';
 import { changeLength, lengthPieces, pieceLength } from './hem';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
@@ -258,5 +259,6 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
     return message ? err({ ...result.error, message }) : result;
   }
   const report = checkSeams(before, result.value.after, adjustment.kind === 'match-collar' ? adjustment.ratio : undefined);
-  return ok({ ...result.value, ...report, warnings: [...result.value.warnings, ...seamWarnings(report)] });
+  const { seams, notes: corners } = adjustment.kind === 'shift-shoulder-seam' ? settleCorners(report.seams) : { seams: report.seams, notes: [] };
+  return ok({ ...result.value, ...report, seams, warnings: [...result.value.warnings, ...corners, ...seamWarnings({ ...report, seams })] });
 }
