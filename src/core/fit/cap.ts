@@ -1,6 +1,6 @@
 import type { Pattern, PatternPiece, PatternSession, Point, SeamPair } from '../../shared/pattern';
 import { movePoints, type DxfDocument } from '../dxf/document';
-import { add, blockFor, cross, distance, dot, factorFor, last, length, notchLayers, scale, sub } from '../geometry';
+import { add, blockFor, cross, distance, dot, factorFor, last, length, norm, notchLayers, scale, sub } from '../geometry';
 import { upDirection } from '../neck';
 import { followed, sectionsOf, walk } from '../seams/walk';
 import { applyField, pointAt, smooth, type Field } from './field';
@@ -8,6 +8,8 @@ import { applyField, pointAt, smooth, type Field } from './field';
 /** A cap may become higher or lower by this share. */
 const MAX_SHARE = 0.15;
 const SAME_PLACE = 0.5;
+/** A notch that would move less than this only differs by rounding, and is not written again. */
+const UNMOVED = 0.01;
 
 /** Raises the top of the cap. The underarms, the lower part of the cap and everything below stay. */
 export function capField(piece: PatternPiece, cap: readonly Point[], amount: number): Field {
@@ -73,7 +75,9 @@ export function moveCapNotches(doc: DxfDocument, before: PatternSession, changed
     const armBefore = sums(old, 0), armAfter = sums(now, 0), capBefore = sums(old, 1);
     const moves = walked.matches.flatMap(({ b }, i) => {
       const mark = b.notch === null ? undefined : piece.notches[b.notch];
-      return mark ? [{ mark, by: sub(pointAt(line.points, capBefore[i]! + armAfter[i]! - armBefore[i]!), mark) }] : [];
+      if (!mark) return [];
+      const by = sub(pointAt(line.points, capBefore[i]! + armAfter[i]! - armBefore[i]!), mark);
+      return norm(by) < UNMOVED ? [] : [{ mark, by }];
     });
     return movePoints(current, blockFor(current, changed, piece.id)!, (p, path) => {
       const move = isMark.has(path.layer) && moves.find(({ mark }) => distance(scale(path.points[0]!, factor), mark) <= SAME_PLACE);
