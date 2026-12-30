@@ -48,3 +48,6 @@ test.each([
     }
   }
 });
+
+test.each([['Pants Front', 'lower'], ['TROUSER BK', 'lower'], ['바지 뒤판', 'lower'], ['Pants Pocket', 'auxiliary']])(
+  'the name %s alone is enough for %s', (name, kind) => { expect(kindOf({ name })).toBe(kind); });
