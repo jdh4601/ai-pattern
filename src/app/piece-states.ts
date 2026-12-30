@@ -10,7 +10,7 @@ export interface PieceState {
   /** Changes of the shoulder and balance that do not work, one entry for each message of the engine. */
   refused: readonly { changes: readonly string[]; reason: string }[];
   needsDirection: boolean;
-  /** The direction on screen comes from other pieces, and only has to be confirmed. */
+  /** There is a reason for the direction on screen, and it only has to be confirmed. */
   isSuggested: boolean;
   /** False when the neck proves the direction, or when it would make no difference. */
   canTurn: boolean;
@@ -33,7 +33,7 @@ export function pieceStates(engine: Pick<PatternEngine, 'preview'>, session: Pat
   const hasNeck = session.measurements.ok;
   const refusals = describeRefusals(engine, session);
   return session.pattern.pieces.map((piece) => {
-    const { name, role, blocked, canChangeLength, upSource } = piece;
+    const { name, role, blocked, canChangeLength, upSource, upHint } = piece;
     const isIn = (rows: readonly { label: string }[]) => rows.some(({ label }) => label === name);
     const hasRoom = canChangeLength === true && [-TRIAL_MM, TRIAL_MM].some((mm) =>
       engine.preview(session, { kind: 'change-length', mm, pieceNames: [name] }).ok);
@@ -49,7 +49,7 @@ export function pieceStates(engine: Pick<PatternEngine, 'preview'>, session: Pat
     const own = refusals.filter((refusal) => refusal.piece === name);
     const refused = [...new Set(own.map((refusal) => refusal.reason))]
       .map((message) => ({ changes: own.filter((refusal) => refusal.reason === message).map(({ change }) => change), reason: message }));
-    return { piece, changes, reason, refused, needsDirection, isSuggested: needsDirection && upSource === 'convention', canTurn: needsDirection || (hasRoom && upSource !== 'neck') };
+    return { piece, changes, reason, refused, needsDirection, isSuggested: needsDirection && (upSource === 'convention' || upHint !== undefined), canTurn: needsDirection || (hasRoom && upSource !== 'neck') };
   });
 }
 

@@ -21,10 +21,16 @@ const SOURCES: Readonly<Record<NonNullable<PatternPiece['upSource']>, string>> =
   convention: '위아래: 다른 조각을 보고 추정', guess: '위아래: 모름',
 };
 
+const HINTS: Readonly<Record<NonNullable<PatternPiece['upHint']>, string>> = {
+  shape: '위아래: 조각의 종류를 몰라 모양만 보고 표시한 방향', grainline: '위아래: 식서선만 보고 표시한 방향',
+};
+const sourceOf = ({ upSource, upHint }: PatternPiece): string | null => (upHint ? HINTS[upHint] : upSource ? SOURCES[upSource] : null);
+
 interface RowProps { pattern: Pattern; state: PieceState; turn: Turn | undefined; onTurn(turn: Turn): void }
 
 function Row({ pattern, state, turn, onTurn }: RowProps) {
   const { piece, changes, reason, refused, needsDirection, isSuggested, canTurn } = state;
+  const source = sourceOf(piece);
   const status = needsDirection ? '방향 확인 필요' : changes.length > 0 ? `수정 가능: ${changes.join(', ')}` : '수정할 수 없음';
   return (
     <li className={styles.row} aria-label={piece.name}>
@@ -39,11 +45,11 @@ function Row({ pattern, state, turn, onTurn }: RowProps) {
         {refused.map(({ changes: names, reason: message }) => (
           <span key={message} className={styles.detail}>할 수 없는 수정: {names.join(', ')}. {message}</span>
         ))}
-        {(!reason || isSuggested) && piece.upSource && <span className={styles.detail}>{SOURCES[piece.upSource]}</span>}
+        {(!reason || isSuggested) && source && <span className={styles.detail}>{source}</span>}
       </span>
       {canTurn && (
         <select aria-label={`${piece.name} 위아래`} value={turn ?? (needsDirection ? '' : 'keep')} onChange={(event) => onTurn(event.target.value as Turn)}>
-          {needsDirection && <option value="" disabled>{isSuggested ? '추정: 위쪽이 맞음 (미확정)' : '확인해 주세요'}</option>}
+          {needsDirection && <option value="" disabled>{isSuggested && !piece.upHint ? '추정: 위쪽이 맞음 (미확정)' : '확인해 주세요'}</option>}
           <option value="keep">그림의 위쪽이 맞음</option>
           <option value="flip">그림의 위아래가 반대</option>
         </select>
@@ -70,10 +76,14 @@ export function PieceStatusDialog({ pattern, states, onCancel, onConfirm }: Piec
       <form onSubmit={(event) => { event.preventDefault(); confirm(); }}>
         <h2 id="pieces-title">조각 상태</h2>
         <p>{needsAnswer
-          ? '목, 어깨, 암홀, 소매산처럼 위쪽을 보여 주는 부위가 뚜렷하지 않은 조각은 밑단 대신 허리를 자를 수 있어 방향을 먼저 묻습니다. ‘방향 확인 필요’ 조각의 그림에서 위쪽이 목, 허리, 소매산 쪽인지 확인해 주세요. 반대이면 ‘그림의 위아래가 반대’를 고르세요. 확인한 조각만 수정할 수 있습니다.'
+          ? '조각의 종류를 알 수 없거나 목, 어깨, 암홀처럼 위쪽을 보여 주는 부위가 뚜렷하지 않으면 밑단 대신 허리를 자를 수 있어 방향을 먼저 묻습니다. ‘방향 확인 필요’ 조각의 그림에서 위쪽이 목, 허리, 소매산 쪽인지 확인해 주세요. 반대이면 ‘그림의 위아래가 반대’를 고르세요. 확인한 조각만 수정할 수 있습니다.'
           : '조각마다 할 수 있는 수정입니다. 위쪽은 목, 허리, 소매산 쪽입니다.'}</p>
         {suggested.length > 0 && (
-          <button type="button" className={styles.accept} onClick={acceptSuggestions}>추정한 {suggested.length}개 모두 ‘그림의 위쪽이 맞음’으로 선택</button>
+          <button type="button" className={styles.accept} onClick={acceptSuggestions}>
+            {suggested.some(({ piece }) => piece.upHint)
+              ? `그림의 방향이 모두 맞으면 ${suggested.length}개를 한 번에 선택`
+              : `추정한 ${suggested.length}개 모두 ‘그림의 위쪽이 맞음’으로 선택`}
+          </button>
         )}
         <ul className={styles.list}>
           {[...states].sort((a, b) => Number(b.needsDirection) - Number(a.needsDirection)).map((state) => (

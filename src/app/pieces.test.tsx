@@ -140,6 +140,23 @@ test('a file whose directions were confirmed before is not asked about again', a
   expect(openDialog(/^조각 상태$/).getByRole('listitem', { name: 'Body_Front' })).toHaveTextContent(/수정 가능: .*직접 지정/);
 });
 
+test('pieces that nothing identifies are confirmed together from their pictures, and the reason is not another piece', async () => {
+  await openFile(templateText('clo-pattern.dxf'));
+  fireEvent.click(screen.getByRole('button', { name: '지정하지 않고 질문하기' }));
+  const status = openDialog(/^방향 확인 9개$/);
+  for (const row of status.getAllByRole('listitem')) {
+    expect(row.querySelector('svg')).toBeInTheDocument();
+    expect(row).toHaveTextContent('▲ 위?');
+    expect(row).not.toHaveTextContent('다른 조각');
+  }
+  expect(status.getByRole('listitem', { name: '11' })).toHaveTextContent('조각의 종류를 몰라 모양만 보고 표시한 방향');
+  expect(status.getByRole('listitem', { name: 'Pattern2D_768516' })).toHaveTextContent('식서선만 보고 표시한 방향');
+  fireEvent.click(status.getByRole('button', { name: '그림의 방향이 모두 맞으면 9개를 한 번에 선택' }));
+  await act(async () => { fireEvent.click(dialog().getByRole('button', { name: '적용' })); });
+  const [, answers] = saveDirections.mock.calls.at(-1)! as unknown as [string, Record<string, string>];
+  expect(Object.values(answers)).toEqual(Array(9).fill('up'));
+});
+
 test('a direction that cannot be remembered is reported', async () => {
   const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   await openFile(jacket());
