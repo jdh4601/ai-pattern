@@ -174,3 +174,13 @@ test('a front that the user turned over stays right through a save, and without 
   expect([outline[0]!.y, outline[10]!.y]).toEqual([-740, -60]);
   expect(engine.preview(unwrap(engine.open(once)), change)).toMatchObject({ error: { message: expect.stringContaining('위아래') } });
 });
+
+test.each([[0.85, 1], [0.95, 1], [0.85, 0.5]])('a flared skirt named only Front with a waist of %d is not cut at the waist (half: %d)', (waist, part) => {
+  const half = part === 0.5, x = (share: number) => 200 + 200 * share;
+  const right = [[x(waist), 600], [x(0.65), 220], [x(1), 45], [x(0.6), 15], [200, 0]] as const;
+  const left = half ? [[200, 600]] as const : [...right].slice(0, -1).reverse().map(([a, b]) => [400 - a, b] as const);
+  const points = [...right, ...left].map(([a, b]): Pair => [a, b]);
+  const source = dxf(block('Front', 'M', [...poly(1, points), ...line(7, [250, 500], [250, 300])]));
+  const [piece] = unwrap(engine.open(source)).pattern.pieces;
+  expect(piece!.canChangeLength && piece!.up!.y < 0).toBeFalsy();
+});
