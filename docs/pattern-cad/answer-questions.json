@@ -1,0 +1,10 @@
+[
+  { "id": "Q1", "template": "SS17_M_POLO_REG_ASTM.DXF", "question": "가봉해 보니 앞목이 들뜨고 뒤로 넘어가요. 원인이 뭐고 어디부터 고쳐야 하나요?" },
+  { "id": "Q2", "template": "SS17_M_POLO_REG_ASTM.DXF", "question": "카라가 목둘레보다 얼마나 길거나 짧은가요? 니트 카라인데 이대로 봉제해도 되나요?" },
+  { "id": "Q3", "template": "SS17_M_POLO_REG_ASTM.DXF", "question": "총장을 3cm 줄여 주세요. 옆트임과 밑단은 어떻게 되나요?" },
+  { "id": "Q4", "template": "MEN_CLASSIC_TEE.DXF", "question": "목 시보리를 목둘레의 몇 퍼센트로 잡아야 하나요? 면 싱글 저지에 2x2 리브입니다." },
+  { "id": "Q5", "template": "GMH1006F18_AAMA.DXF", "question": "소매를 달았더니 소매산에 주름이 잡혀요. 이세가 많은 건가요? 확인하고 고쳐 주세요." },
+  { "id": "Q6", "template": "clo-pattern.dxf", "question": "앞목을 1cm 더 파고 목너비도 양쪽 0.5cm씩 넓혀 주세요." },
+  { "id": "Q7", "template": "GMH2446F17_INCLALLOWANCE_AAMA.DXF", "question": "시접이 몇 센티로 들어가 있나요? 옆선만 1.5cm로 바꾸고 싶어요." },
+  { "id": "Q8", "template": "GMX1016S18_AAMA.DXF", "question": "가슴둘레를 전체 4cm 늘리고 싶은데 암홀이랑 소매는 어떻게 따라가야 하나요? 다른 사이즈도 같이 바뀌나요?" }
+]
