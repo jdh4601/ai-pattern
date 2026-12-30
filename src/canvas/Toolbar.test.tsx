@@ -12,7 +12,7 @@ const SUPPORTED = [
 
 const UNSUPPORTED = ['선', '곡선', '이동', '절개', '노치', '시접'] as const;
 
-const HISTORY = { isVersionHistoryOpen: false, onToggleVersionHistory: jest.fn() };
+const HISTORY = { isVersionHistoryOpen: false, onToggleVersionHistory: jest.fn(), onOpenTemplates: jest.fn() };
 
 describe('Toolbar', () => {
   it('displays style name and size without drawing native window buttons', () => {
@@ -78,6 +78,16 @@ describe('Toolbar', () => {
     expect(onWindowKey).not.toHaveBeenCalled();
   });
 
+  it('opens the templates from a button outside the drawing tools', () => {
+    const onOpenTemplates = jest.fn();
+    render(<Toolbar styleName="" size="" tool="select" onToolChange={jest.fn()} {...HISTORY} onOpenTemplates={onOpenTemplates} />);
+    const button = screen.getByRole('button', { name: '원형' });
+    expect(screen.getByRole('toolbar', { name: '도면 도구' })).not.toContainElement(button);
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+    fireEvent.click(button);
+    expect(onOpenTemplates).toHaveBeenCalledTimes(1);
+  });
+
   it('shows an empty-file subtitle when size is blank', () => {
     render(<Toolbar styleName="새 도면" size="" tool="select" {...HISTORY} onToolChange={jest.fn()} />);
     expect(screen.getByText('새 도면')).toBeInTheDocument();
@@ -96,6 +106,7 @@ describe('Toolbar', () => {
         isVersionHistoryOpen={false}
         versionHistoryButtonRef={ref}
         onToggleVersionHistory={onToggleVersionHistory}
+        onOpenTemplates={jest.fn()}
         onToolChange={jest.fn()}
       />,
     );
@@ -130,6 +141,7 @@ describe('Toolbar', () => {
         isVersionHistoryOpen={true}
         versionHistoryButtonRef={ref}
         onToggleVersionHistory={onToggleVersionHistory}
+        onOpenTemplates={jest.fn()}
         onToolChange={jest.fn()}
       />,
     );

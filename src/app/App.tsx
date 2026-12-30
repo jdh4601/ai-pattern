@@ -48,6 +48,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
             isVersionHistoryOpen={workspace.isVersionHistoryOpen}
             versionHistoryButtonRef={historyButton}
             onToggleVersionHistory={workspace.toggleVersionHistory}
+            onOpenTemplates={() => void workspace.openTemplates()}
           />
           <div className={styles.stage}>
             <VersionHistoryPanel open={workspace.isVersionHistoryOpen} hasDocument={!!document}

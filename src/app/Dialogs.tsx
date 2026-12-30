@@ -1,5 +1,6 @@
 import { ApiKeyDialog, ExportDialog, ExportDoneDialog, PieceDialog } from '../panel';
 import { OpenOptionsDialog } from './OpenOptionsDialog';
+import { TemplateDialog } from './TemplateDialog';
 import { lineLabel } from './lines';
 import type { useWorkspace } from './useWorkspace';
 import { ancestry } from './versions';
@@ -20,6 +21,10 @@ export function Dialogs({ workspace }: { workspace: ReturnType<typeof useWorkspa
     // A file may ask for its units first and then for a size, and each question starts with its own choice.
     const key = `${dialog.file.documentId}/${dialog.needsUnits ? 'units' : 'size'}`;
     return <OpenOptionsDialog key={key} dialog={dialog} onCancel={closeDialog} onConfirm={workspace.chooseOpenOptions} />;
+  }
+  if (dialog.name === 'templates') {
+    return <TemplateDialog templates={dialog.templates} skipped={dialog.skipped} onCancel={closeDialog}
+      onOpenFolder={() => void workspace.openTemplateFolder()} onStart={workspace.startTemplate} />;
   }
   if (!document) return null;
   const { pattern, measurements } = document.session;

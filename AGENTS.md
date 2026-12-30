@@ -46,6 +46,7 @@ API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol
 | 하려는 일 | 볼 파일 |
 |---|---|
 | 화면 동작 수정(파일, 질문, 첨부, 내보내기, 설정, 대화 기록) | `src/app/hooks/use*.ts`. 공유 상태와 늦은 응답 처리는 `useScreen.ts` |
+| 원형으로 시작 | `src/app/TemplateDialog.tsx`, `src/app/hooks/useTemplates.ts`. 앱 데이터 폴더의 `templates`에서 DXF를 읽는다(`electron/dxf-files.ts`). 실제 패턴이므로 저장소에 넣지 않는다. 카드의 조각 배치는 `src/canvas/preview-layout.ts` |
 | 치수를 계산할 수 없는 패턴의 질문 | `src/app/lines.ts`가 선의 위치, 모양, 길이를 AI에 전달한다. 이런 패턴에서는 목과 카라를 수정할 수 없다 |
 | 도면마다 AI가 제안할 수 있는 수정 | `src/app/abilities.ts`가 작은 조정을 시험해 되는 것만 알리고, `src/ai/prompt.ts`의 `possibleChanges`가 목록을 만든다. 수정 종류를 추가하면 `src/shared/pattern.ts`의 `Adjustment`, `contract.ts`, `electron/ipc-schemas.ts`, `src/app/snapshot.ts`도 함께 고친다 |
 | 암홀, 품, 소매통 수정 | `src/core/armhole*.ts`, `src/core/width*.ts` |

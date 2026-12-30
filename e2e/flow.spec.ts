@@ -215,6 +215,8 @@ test('an earlier version is reached from the history, branched from, and still l
   };
   try {
     await openPattern(desktop, 'jacket');
+    await expect(history).toHaveCount(0);
+    await clickMenu(app, '수정 이력 보기/숨기기');
     await expect(history).toContainText('수정안을 적용하면 여기에 쌓입니다');
     await change('기장을 3cm 줄여 주세요', /몸판 기장 3cm 줄이기.*수정안 보기/);
     await expect(row(/몸판 기장 3cm 줄이기.*현재/)).toContainText('몸판 기장 -3.0cm');

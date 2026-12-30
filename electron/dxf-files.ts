@@ -11,7 +11,9 @@ import type { Dialogs } from './dialogs';
 import { logFailure } from './log';
 
 interface FileIdentity { dev: bigint; ino: bigint }
-interface OpenDocument { file: string; fileName: string; identity: FileIdentity; fingerprint: string }
+interface OpenDocument { file: string; fileName: string; identity: FileIdentity; fingerprint: string; exportDirectory: string }
+/** Exports of a template go to `exports`, so that they do not become templates themselves. */
+export interface TemplateFolders { templates: string; exports: string }
 
 const FILTERS = [{ name: 'DXF', extensions: ['dxf'] }];
 export const FALLBACK_NAME = '패턴_v2.dxf';
@@ -60,16 +62,14 @@ const toSafeName = (suggested: string): string => {
 
 export interface DxfFiles {
   openDxf(): Promise<Result<OpenedDxf, FileError>>;
+  listTemplates(): Promise<Result<readonly OpenedDxf[], FileError>>;
   /** Identifies the exact original bytes even when the file is moved or renamed. */
   originalFingerprint(documentId: string): string | undefined;
   suggestExportName(documentId: string): Promise<string>;
   saveDxf(documentId: string, suggestedName: string, text: string): Promise<Result<SavedDxf, FileError>>;
 }
 
-const open = async (dialogs: Dialogs, documents: Map<string, OpenDocument>): Promise<Result<OpenedDxf, FileError>> => {
-  const [chosen] = await dialogs.openFiles({ title: 'DXF 열기', properties: ['openFile'], filters: FILTERS });
-  if (chosen === undefined) return cancelled;
-  if (!isDxf(chosen)) return fail('unsupported', 'DXF 파일만 열 수 있습니다.');
+const read = async (chosen: string, documents: Map<string, OpenDocument>, exports?: string): Promise<Result<OpenedDxf, FileError>> => {
   const fileName = path.basename(chosen).normalize('NFC');
   try {
     const file = await realpath(chosen);
@@ -78,11 +78,37 @@ const open = async (dialogs: Dialogs, documents: Map<string, OpenDocument>): Pro
     // latin1 maps every byte to one character, so saving restores the same bytes.
     const text = await readFile(file, 'latin1');
     const documentId = randomUUID();
-    documents.set(documentId, { file, fileName, identity: { dev, ino }, fingerprint: createHash('sha256').update(text, 'latin1').digest('hex') });
+    documents.set(documentId, { file, fileName, identity: { dev, ino }, fingerprint: createHash('sha256').update(text, 'latin1').digest('hex'), exportDirectory: exports ?? path.dirname(file) });
     return ok({ documentId, fileName, text });
   } catch (error) {
     logFailure('open DXF', error);
     return fail('unreadable', `${fileName} 파일을 읽지 못했습니다. 파일이 있는지, 읽기 권한이 있는지 확인해 주세요.`);
+  }
+};
+
+const open = async (dialogs: Dialogs, documents: Map<string, OpenDocument>): Promise<Result<OpenedDxf, FileError>> => {
+  const [chosen] = await dialogs.openFiles({ title: 'DXF 열기', properties: ['openFile'], filters: FILTERS });
+  if (chosen === undefined) return cancelled;
+  if (!isDxf(chosen)) return fail('unsupported', 'DXF 파일만 열 수 있습니다.');
+  return read(chosen, documents);
+};
+
+const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
+
+const listTemplates = async (
+  { templates, exports }: TemplateFolders, documents: Map<string, OpenDocument>,
+): Promise<Result<readonly OpenedDxf[], FileError>> => {
+  try {
+    const entries = await readdir(templates, { withFileTypes: true });
+    const names = entries.filter((entry) => !entry.isDirectory() && !entry.name.startsWith('.') && isDxf(entry.name)).map(({ name }) => name)
+      .sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
+    const files = await Promise.all(names.map((name) => read(path.join(templates, name), documents, exports)));
+    // One damaged file must not hide the others. `read` has logged why it is missing.
+    return ok(files.flatMap((file) => (file.ok ? [file.value] : [])));
+  } catch (error) {
+    if (isMissing(error)) return ok([]);
+    logFailure('list templates', error);
+    return fail('unreadable', '원형을 불러오지 못했습니다. 원형 폴더의 읽기 권한을 확인해 주세요.');
   }
 };
 
@@ -101,7 +127,7 @@ const save = async (
   const data = Buffer.from(text, 'latin1');
   if (data.toString('latin1') !== text) return fail('write-failed', 'DXF에 저장할 수 없는 글자가 있어 저장하지 않았습니다.');
 
-  const defaultPath = path.join(path.dirname(document.file), toSafeName(suggestedName));
+  const defaultPath = path.join(document.exportDirectory, toSafeName(suggestedName));
   const chosen = await dialogs.saveFile({ title: 'DXF 내보내기', defaultPath, filters: FILTERS });
   if (chosen === null) return cancelled;
   const target = isDxf(chosen) ? chosen : `${chosen}.dxf`;
@@ -116,16 +142,17 @@ const save = async (
   }
 };
 
-export const createDxfFiles = (dialogs: Dialogs): DxfFiles => {
+export const createDxfFiles = (dialogs: Dialogs, folders?: TemplateFolders): DxfFiles => {
   const documents = new Map<string, OpenDocument>();
   return {
     openDxf: () => open(dialogs, documents),
+    listTemplates: async () => (folders ? listTemplates(folders, documents) : ok([])),
     originalFingerprint: documentId => documents.get(documentId)?.fingerprint,
     suggestExportName: async (documentId) => {
       const document = documents.get(documentId);
       if (!document) return FALLBACK_NAME;
       try {
-        return nextFreeName(document.fileName, await readdir(path.dirname(document.file)));
+        return nextFreeName(document.fileName, await readdir(document.exportDirectory));
       } catch (error) {
         logFailure('list export names', error);
         return nextFreeName(document.fileName, []);

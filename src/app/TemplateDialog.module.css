@@ -1,0 +1,18 @@
+.dialog { width: 760px; max-width: calc(100vw - 80px); }
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; max-height: min(456px, calc(100vh - 260px)); padding: 2px; overflow-y: auto; }
+.card { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); cursor: pointer; }
+.card:hover { background: var(--control); }
+.card:has(:checked) { border-color: var(--label); box-shadow: 0 0 0 1px var(--label); }
+.card:has(:focus-visible) { outline: 2px solid var(--change); outline-offset: 1px; }
+.radio { position: absolute; top: 12px; left: 12px; margin: 0; accent-color: var(--label); }
+.drawing { height: 120px; margin-bottom: 6px; padding: 10px; border-radius: 6px; background: var(--canvas); pointer-events: none; }
+.name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.detail { font-size: 11px; color: var(--secondary); }
+.dialog .skipped { margin: 12px 0 0; font-size: 12px; overflow-wrap: anywhere; }
+.footer { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+.footer > :last-child { margin: 0 0 0 auto; }
+.folder { font-size: 12px; color: var(--secondary); text-decoration: underline; text-underline-offset: 3px; }
+.folder:hover { color: var(--label); }
+.size { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.footer .size + :last-child { margin-left: 0; }
+.dialog .size select { width: auto; min-width: 88px; }

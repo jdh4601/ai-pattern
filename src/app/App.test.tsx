@@ -50,11 +50,11 @@ test('starts on an empty grid without a floating open button and opens DXF via t
   expect(screen.getByRole('toolbar', { name: '도면 도구' })).toBeInTheDocument();
   expect(screen.getByRole('complementary', { name: '도우미' })).toBeInTheDocument();
   expect(screen.getByText('열린 파일 없음')).toBeInTheDocument();
-  expect(screen.getByRole('region', { name: '수정 이력' })).toBeInTheDocument();
-  await triggerMenu('toggle-version-history');
   expect(screen.queryByRole('region', { name: '수정 이력' })).not.toBeInTheDocument();
   await triggerMenu('toggle-version-history');
   expect(screen.getByRole('region', { name: '수정 이력' })).toBeInTheDocument();
+  await triggerMenu('toggle-version-history');
+  expect(screen.queryByRole('region', { name: '수정 이력' })).not.toBeInTheDocument();
 
   await triggerMenu('open');
   expect(await screen.findByText('Demo')).toBeInTheDocument();
@@ -63,6 +63,8 @@ test('starts on an empty grid without a floating open button and opens DXF via t
 test('the history is opened and closed from the toolbar, which gets the focus back when the panel closes itself', () => {
   render(<App desktop={createDesktop().desktop} />);
   const button = within(screen.getByRole('banner', { name: '도구 막대' })).getByRole('button', { name: '수정 이력' });
+  expect(button).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(button);
   expect(button).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(screen.getByRole('button', { name: '수정 이력 접기' }));
   expect(screen.queryByRole('region', { name: '수정 이력' })).not.toBeInTheDocument();

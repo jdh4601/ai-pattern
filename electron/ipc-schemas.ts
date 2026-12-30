@@ -84,6 +84,8 @@ const nothing = z.tuple([]);
 /** The arguments of each function the window may call. */
 export const ARGUMENTS: { readonly [Name in keyof DesktopHandlers]: z.ZodType<Parameters<DesktopHandlers[Name]>> } = {
   openDxf: nothing,
+  listTemplates: nothing,
+  openTemplateFolder: nothing,
   suggestExportName: z.tuple([id]),
   saveDxf: z.tuple([id, z.string().max(1000), z.string().max(60_000_000)]),
   pickAttachments: z.tuple([z.enum(['files', 'folder'])]),

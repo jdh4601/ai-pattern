@@ -1,5 +1,5 @@
 import type { OpenedDxf } from '../shared/desktop';
-import type { OpenOptions, PatternSession } from '../shared/pattern';
+import type { OpenOptions, Pattern, PatternSession } from '../shared/pattern';
 
 /** A file whose size or units must be chosen before it can be opened. */
 interface OpenOptionsDialog {
@@ -10,8 +10,12 @@ interface OpenOptionsDialog {
   sizes: readonly string[];
   needsUnits: boolean;
 }
+/** A pattern from the template folder, read in its base size. */
+export interface Template { file: OpenedDxf; pattern: Pattern }
 export type Dialog =
   | OpenOptionsDialog
+  /** `skipped` are the names of files that need more choices or cannot be read. */
+  | { name: 'templates'; templates: readonly Template[]; skipped: readonly string[] }
   | { name: 'pieces'; message: string }
   | { name: 'export'; documentId: string; session: PatternSession; fileName: string; isSaving: boolean; error: string | null }
   | { name: 'exported'; fileName: string; originalFileName: string }

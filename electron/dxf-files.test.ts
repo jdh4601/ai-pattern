@@ -64,6 +64,54 @@ describe('openDxf', () => {
   });
 });
 
+describe('listTemplates', () => {
+  const withTemplates = async () => {
+    const templates = path.join(await makeDirectory(), 'templates');
+    const exports = await makeDirectory();
+    const dialogs = createFakeDialogs();
+    return { templates, exports, dialogs, files: createDxfFiles(dialogs, { templates, exports }) };
+  };
+
+  it('is empty until the folder exists', async () => {
+    const { files } = await withTemplates();
+    expect(await files.listTemplates()).toEqual({ ok: true, value: [] });
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('lists the DXF files by name without their path and leaves out everything else', async () => {
+    const { files, templates } = await withTemplates();
+    await mkdir(path.join(templates, 'folder.dxf'), { recursive: true });
+    for (const name of ['b10.DXF', 'b9.dxf', 'a.dxf', 'note.txt', '.hidden.dxf']) await writeFile(path.join(templates, name), name);
+    const listed = await files.listTemplates();
+    expect(listed).toMatchObject({ ok: true, value: [{ fileName: 'a.dxf', text: 'a.dxf' }, { fileName: 'b9.dxf' }, { fileName: 'b10.DXF' }] });
+    expect(JSON.stringify(listed)).not.toContain(templates);
+  });
+
+  it('exports a template to the export folder and never over the template', async () => {
+    const { files, templates, exports, dialogs } = await withTemplates();
+    await mkdir(templates);
+    await writeFile(path.join(templates, 'tee.dxf'), 'TEE');
+    await writeFile(path.join(exports, 'tee_v2.dxf'), '');
+    const listed = await files.listTemplates();
+    const { documentId } = listed.ok ? listed.value[0]! : { documentId: '' };
+    const name = await files.suggestExportName(documentId);
+    expect(name).toBe('tee_v3.dxf');
+    dialogs.saveFile.mockResolvedValue(path.join(exports, name));
+    expect(await files.saveDxf(documentId, name, 'NEW')).toMatchObject({ ok: true });
+    expect(dialogs.saveFile.mock.calls[0]![0]).toMatchObject({ defaultPath: path.join(exports, name) });
+    dialogs.saveFile.mockResolvedValue(path.join(templates, 'tee.dxf'));
+    expect(await files.saveDxf(documentId, name, 'NEW')).toMatchObject({ error: { code: 'would-overwrite-original' } });
+    expect(await readFile(path.join(templates, 'tee.dxf'), 'utf8')).toBe('TEE');
+    expect(files.originalFingerprint(documentId)).toEqual(expect.any(String));
+  });
+
+  it('reports a folder that cannot be read', async () => {
+    const { files, templates } = await withTemplates();
+    await writeFile(templates, 'a file, not a folder');
+    expect(await files.listTemplates()).toMatchObject({ error: { code: 'unreadable' } });
+  });
+});
+
 describe('suggestExportName', () => {
   it('takes the first free number, ignoring case', async () => {
     const { files, opened, directory } = await setUp('Polo.DXF');
