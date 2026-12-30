@@ -9,7 +9,7 @@ const ROOM_FOR_WORD = 36;
 export function UpMarks({ pattern, viewport }: { readonly pattern: Pattern; readonly viewport: Viewport }) {
   return (
     <g data-part="up-marks">
-      {pattern.pieces.filter(({ up, role }) => up && role !== 'collar').map((piece) => {
+      {pattern.pieces.filter(({ up, role, kind }) => up && role !== 'collar' && kind !== 'collar').map((piece) => {
         const bounds = computePatternBounds({ ...pattern, pieces: [piece] });
         if (!bounds) return null;
         const { x, y } = sheetToScreen({ x: bounds.x + bounds.width / 2, y: bounds.y }, viewport);

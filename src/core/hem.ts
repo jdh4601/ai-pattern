@@ -5,6 +5,7 @@ import { add, cross, dot, length, norm, scale, span, sub, unit } from './geometr
 import { upDirection } from './neck';
 import { MAX_TILT } from './orientation';
 import { isSimple } from './outline';
+import { isCollar } from './piece-kind';
 import { transform } from './transform';
 
 type LengthChange = Extract<Adjustment, { kind: 'change-length' }>;
@@ -23,7 +24,7 @@ const drawing = (message: string) => ({ kind: 'drawing', message }) as const;
 
 /** Why the hem cannot be moved, or null. */
 export function lengthProblem(piece: PatternPiece, block: Block): PatternPiece['blocked'] | null {
-  if (piece.role === 'collar') return drawing('카라는 목둘레에 맞출 때만 바뀝니다.');
+  if (isCollar(piece)) return drawing('카라는 목둘레에 맞출 때만 바뀝니다.');
   if (block.paths.some(({ layer }) => layer === 14)) return drawing('완성선이 따로 있는 조각은 시접을 유지하며 고칠 수 없어 아직 수정하지 않습니다.');
   if (!piece.grainline || norm(span(piece.grainline)) === 0) return drawing('식서선이 없어 밑단이 어느 쪽인지 알 수 없습니다.');
   if (!isSimple(piece.outline)) return drawing('외곽선에 겹치거나 되돌아가는 선이 있습니다. 원본 CAD에서 외곽선을 정리해 주세요.');

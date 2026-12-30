@@ -1,4 +1,4 @@
-import type { PieceKind } from '../shared/pattern';
+import type { PatternPiece, PieceKind } from '../shared/pattern';
 
 interface PieceLabels { name: string; category?: string | undefined }
 
@@ -52,3 +52,7 @@ export function kindsOf(pieces: readonly PieceLabels[]): (PieceKind | null)[] {
   const kinds = pieces.map((piece) => kindOf(piece, prefix));
   return kinds.includes('lower') ? kinds.map((kind) => kind ?? 'lower') : kinds;
 }
+
+/** A file with two collars has no piece in the role of the collar, but both are still collars. */
+export const isCollar = ({ role, kind }: PatternPiece): boolean =>
+  role === 'collar' || (kind === 'collar' && role !== 'front' && role !== 'back');

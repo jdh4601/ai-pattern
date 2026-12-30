@@ -31,3 +31,12 @@ test('a refused change repeats the reason of the piece', () => {
     error: { code: 'invalid-adjustment', message: expect.stringMatching(new RegExp(`${name}.*위아래를 확인하면`)) },
   });
 });
+
+test.each(['TEECO', 'TEESFCO'])('the collar %s cannot be made longer although the file has two collars', (ending) => {
+  const session = openTemplate('MEN_CLASSIC_TEE.DXF');
+  const { id } = pieceEnding(session, ending);
+  const told = unwrap(engine.open(session.source, { pieceUp: { [id]: 'right' } }));
+  const collar = pieceEnding(told, ending);
+  expect(collar).toMatchObject({ blocked: { kind: 'drawing', message: expect.stringContaining('카라') } });
+  expect(engine.preview(told, { kind: 'change-length', mm: 5, pieceNames: [collar.name] }).ok).toBe(false);
+});
