@@ -1,18 +1,15 @@
 import { formatCm } from '../../shared/measure';
 import type {
-  MeasuredSeam, Pattern, PatternSession, SeamCheck, SeamKind, SeamLength, SeamLengthChange, SeamPair, SeamPart, SeamQuestion, SeamStatus,
+  MeasuredSeam, Pattern, PatternSession, SeamCheck, SeamKind, SeamLength, SeamLengthChange, SeamPair, SeamPart, SeamQuestion,
 } from '../../shared/pattern';
 import { length } from '../geometry';
+import { judgeCollar } from './collar';
+import { statusOf, worst, type Limit } from './limits';
 import { findSeams, type SeamFindings } from './pairs';
 import { followed, sectionsOf, walk } from './walk';
 
-/**
- * New differences in millimetres that need a warning and that must not be cut, as the pattern maker set them for
- * woven fabric in docs/pattern-cad/rounds/plan-maker.md. Knits allow more, but the file does not name the fabric.
- */
-type Limit = readonly [warning: number, unresolved: number];
-const SEAM: Limit = [1, 2], COLLAR: Limit = [1, 1.5];
-const ROUNDING = 0.05;
+/** Set by the pattern maker for woven fabric in rounds/plan-maker.md. Knits allow more, but the file does not name the fabric. */
+const SEAM: Limit = [1, 2];
 
 export const SEAM_NAMES: Readonly<Record<SeamKind, string>> = {
   side: '옆선', shoulder: '어깨선', 'armhole-cap': '암홀과 소매산', 'neck-collar': '목둘레와 카라',
@@ -22,11 +19,6 @@ export const SEAM_NAMES: Readonly<Record<SeamKind, string>> = {
 const total = (parts: readonly SeamPart[]) => parts.reduce((sum, { points, copies }) => sum + copies * length(points), 0);
 const compare = (a: number, b: number): SeamLength => ({ a, b, difference: b - a, ratio: b / a });
 const measure = ({ a, b }: SeamPair) => compare(total(a), total(b));
-
-export const statusOf = (value: number, [warning, unresolved]: Limit, tolerance = ROUNDING): SeamStatus =>
-  (Math.abs(value) > unresolved + tolerance ? 'unresolved' : Math.abs(value) > warning + tolerance ? 'warning' : 'ok');
-const worst = (statuses: readonly SeamStatus[]): SeamStatus =>
-  (statuses.includes('unresolved') ? 'unresolved' : statuses.includes('warning') ? 'warning' : 'ok');
 
 /** A collar is 2 lines long when it is drawn up to its fold. */
 function find({ pattern, measurements }: PatternSession): SeamFindings {
@@ -52,16 +44,18 @@ const changeOf = (before: SeamLength, after: SeamLength): SeamLengthChange => ({
 function checkSeam(before: Pattern, after: Pattern, pair: SeamPair): SeamCheck | null {
   const next = followed(before, after, pair);
   if (!next) return null;
-  const isCollar = pair.kind === 'neck-collar';
   const plain = changeOf(measure(pair), measure(next));
-  const seam = isCollar ? { ...plain, newGap: plain.after.b - plain.after.a * plain.before.ratio } : plain;
+  if (pair.kind === 'neck-collar') {
+    const seam = { ...plain, newGap: plain.after.b - plain.after.a * plain.before.ratio };
+    return { pair, ...seam, sections: [], ...judgeCollar(seam) };
+  }
   const walked = walk(before, pair);
   const following = followed(before, after, walked.pair)!; // it has the same lines as `pair`
   const old = sectionsOf(before, walked), now = sectionsOf(after, { ...walked, pair: following });
   const sections = old && now ? old.map(([a, b], i) => changeOf(compare(a, b), compare(...now[i]!))) : [];
-  const status = worst([statusOf(seam.newGap, isCollar ? COLLAR : SEAM), ...sections.map(({ newGap }) => statusOf(newGap, SEAM))]);
-  if (old && now) return { pair, ...seam, sections, status };
-  return { pair, ...seam, sections, status: worst([status, 'warning']), note: '노치가 봉제선에서 벗어나 노치 사이의 길이를 비교하지 못했습니다.' };
+  const status = worst([plain, ...sections].map(({ newGap }) => statusOf(newGap, SEAM)));
+  if (old && now) return { pair, ...plain, sections, status };
+  return { pair, ...plain, sections, status: worst([status, 'warning']), note: '노치가 봉제선에서 벗어나 노치 사이의 길이를 비교하지 못했습니다.' };
 }
 
 function changedPieces(before: Pattern, after: Pattern): ReadonlySet<string> {
@@ -91,8 +85,8 @@ const namesOf = (parts: readonly SeamPart[]) => [...new Set(parts.map(({ pieceNa
 
 /** One sentence for every seam that no longer fits. */
 export const seamWarnings = ({ seams }: SeamReport): string[] => seams.filter(({ status }) => status !== 'ok').map(({ pair, newGap, sections, note }) => {
-  const largest = [newGap, ...sections.map((section) => section.newGap)].reduce((x, y) => (Math.abs(y) > Math.abs(x) ? y : x));
   const where = `${SEAM_NAMES[pair.kind]}(${namesOf(pair.a)}와 ${namesOf(pair.b)})`;
-  return note && statusOf(largest, SEAM) === 'ok' ? `${where}: ${note}`
-    : `${where}의 길이 차이가 새로 ${formatCm(Math.abs(largest))}cm 생깁니다. 맞물리는 조각을 함께 고쳐 주세요.`;
+  const largest = [newGap, ...sections.map((section) => section.newGap)].reduce((x, y) => (Math.abs(y) > Math.abs(x) ? y : x));
+  if (note && (pair.kind === 'neck-collar' || statusOf(largest, SEAM) === 'ok')) return `${where}: ${note}`;
+  return `${where}의 길이 차이가 새로 ${formatCm(Math.abs(largest))}cm 생깁니다. 맞물리는 조각을 함께 고쳐 주세요.`;
 });
