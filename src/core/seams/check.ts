@@ -4,6 +4,7 @@ import type {
 } from '../../shared/pattern';
 import { length } from '../geometry';
 import { judgeCollar } from './collar';
+import { jointsOf } from './kink';
 import { statusOf, worst, type Limit } from './limits';
 import { findSeams, type SeamFindings } from './pairs';
 import { followed, sectionsOf, walk } from './walk';
@@ -47,15 +48,16 @@ function checkSeam(before: Pattern, after: Pattern, pair: SeamPair): SeamCheck |
   const plain = changeOf(measure(pair), measure(next));
   if (pair.kind === 'neck-collar') {
     const seam = { ...plain, newGap: plain.after.b - plain.after.a * plain.before.ratio };
-    return { pair, ...seam, sections: [], ...judgeCollar(seam) };
+    return { pair, ...seam, sections: [], joints: [], ...judgeCollar(seam) };
   }
   const walked = walk(before, pair);
   const following = followed(before, after, walked.pair)!; // it has the same lines as `pair`
   const old = sectionsOf(before, walked), now = sectionsOf(after, { ...walked, pair: following });
   const sections = old && now ? old.map(([a, b], i) => changeOf(compare(a, b), compare(...now[i]!))) : [];
-  const status = worst([plain, ...sections].map(({ newGap }) => statusOf(newGap, SEAM)));
-  if (old && now) return { pair, ...plain, sections, status };
-  return { pair, ...plain, sections, status: worst([status, 'warning']), note: '노치가 봉제선에서 벗어나 노치 사이의 길이를 비교하지 못했습니다.' };
+  const joints = jointsOf(before, after, pair, next);
+  const status = worst([...[plain, ...sections].map(({ newGap }) => statusOf(newGap, SEAM)), ...joints.map((joint) => joint.status)]);
+  if (old && now) return { pair, ...plain, sections, joints, status };
+  return { pair, ...plain, sections, joints, status: worst([status, 'warning']), note: '노치가 봉제선에서 벗어나 노치 사이의 길이를 비교하지 못했습니다.' };
 }
 
 function changedPieces(before: Pattern, after: Pattern): ReadonlySet<string> {
@@ -83,10 +85,17 @@ export function checkSeams(before: PatternSession, after: PatternSession): SeamR
 
 const namesOf = (parts: readonly SeamPart[]) => [...new Set(parts.map(({ pieceName }) => `‘${pieceName}’`))].join('·');
 
-/** One sentence for every seam that no longer fits. */
-export const seamWarnings = ({ seams }: SeamReport): string[] => seams.filter(({ status }) => status !== 'ok').map(({ pair, newGap, sections, note }) => {
-  const where = `${SEAM_NAMES[pair.kind]}(${namesOf(pair.a)}와 ${namesOf(pair.b)})`;
+function lengthWarning({ pair, newGap, sections, note }: SeamCheck, where: string): string | null {
+  if (pair.kind === 'neck-collar') return note ? `${where}: ${note}` : null;
   const largest = [newGap, ...sections.map((section) => section.newGap)].reduce((x, y) => (Math.abs(y) > Math.abs(x) ? y : x));
-  if (note && (pair.kind === 'neck-collar' || statusOf(largest, SEAM) === 'ok')) return `${where}: ${note}`;
+  if (statusOf(largest, SEAM) === 'ok') return note ? `${where}: ${note}` : null;
   return `${where}의 길이 차이가 새로 ${formatCm(Math.abs(largest))}cm 생깁니다. 맞물리는 조각을 함께 고쳐 주세요.`;
-});
+}
+
+/** What no longer fits. Both sides of a garment give the same sentence, which is said once. */
+export const seamWarnings = ({ seams }: SeamReport): string[] => [...new Set(seams.filter(({ status }) => status !== 'ok').flatMap((seam) => {
+  const where = `${SEAM_NAMES[seam.pair.kind]}(${namesOf(seam.pair.a)}와 ${namesOf(seam.pair.b)})`;
+  const kinks = seam.joints.filter(({ status }) => status !== 'ok').map(({ at, change }) =>
+    `${where}: 봉제했을 때 ${at}에 ${Math.abs(change).toFixed(1)}° 꺾임이 새로 생깁니다. 이음선을 자연스럽게 다듬어 주세요.`);
+  return [lengthWarning(seam, where) ?? [], kinks].flat();
+}))];

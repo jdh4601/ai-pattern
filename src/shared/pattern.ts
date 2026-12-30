@@ -166,8 +166,20 @@ export interface SeamLengthChange {
   newGap: number;
 }
 
+/** The angle across a seam where it ends, in degrees. 180 is a smooth line. */
+export interface SeamJoint {
+  /** Korean name of the place, such as the shoulder tip. */
+  at: string;
+  before: number;
+  after: number;
+  change: number;
+  status: SeamStatus;
+}
+
 export interface SeamCheck extends SeamLengthChange {
   pair: SeamPair;
+  /** Empty for a collar and for the cap of a set-in sleeve. */
+  joints: readonly SeamJoint[];
   sections: readonly SeamLengthChange[];
   status: SeamStatus;
   /** Korean copy: what could not be compared. */
