@@ -49,6 +49,29 @@ describe('statedCollarTarget', () => {
     expect(statedCollarTarget([text], SS17)).toBe(expected);
   });
 
+  it.each([
+    '카라 끝이 들리는데 왜 그런지 모르겠어요',
+    '둘레와 깊이 중 무엇을 줄일까요?\n→ 잘 모르겠어요',
+    '목둘레는 편한데 카라 원단 신축률이 30%예요',
+    '카라 원단은 신축률 95%예요',
+    '카라 원단은 면 100%예요',
+    '카라를 120%로 해 주세요',
+    '카라를 목둘레와 같게 하면 안 돼요',
+    '카라를 목둘레에 맞추지 말아 주세요',
+    '카라를 96%로 하지 마세요',
+    '카라를 목둘레와 똑같이 해야 하나요?',
+  ])('does not mistake this for a target: %s', (text) => {
+    expect(statedCollarTarget([text], SS17)).toBeUndefined();
+  });
+
+  it('reads the second answer of a longer collar as 100%', () => {
+    const long = { neckTotal: 400, collarLength: 412 };
+    const { question, options } = collarQuestion(long)!;
+
+    expect(options[1]).toBe('목둘레와 같게 100% (일부러 둔 차이가 아닙니다)');
+    expect(statedCollarTarget([`${question}\n→ ${options[1]}`], long)).toBe(1);
+  });
+
   it.each(['카라가 짧아 보여요', '목이 들떠요', '좌우를 똑같이 2cm 늘려 주세요', '늘어나지 않게 테이프를 붙였는데 목이 떠요'])(
     'finds no target in "%s"', (text) => {
       expect(statedCollarTarget([text], SS17)).toBeUndefined();

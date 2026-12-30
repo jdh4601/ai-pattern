@@ -2,6 +2,7 @@
  * When a collar may be resized (docs/pattern-cad/rounds/collar-rule-maker.md).
  * A difference in the drawing is often designed, so only the user can set the target.
  */
+import { COLLAR_RATIO } from '../shared/collar';
 import type { Clarification, PatternContext, SolutionAdvice, SolutionProposal, SymptomAnalysis } from '../shared/ai';
 import type { Adjustment, Measurements } from '../shared/pattern';
 
@@ -30,32 +31,49 @@ export const collarQuestion = (lengths: CollarLengths): Clarification | undefine
     ].join(' '),
     options: [
       `지금 비율 유지 (${isShort ? '늘려 다는 카라입니다' : '일부러 둔 차이입니다'})`,
-      '목둘레와 같게 100% (늘어나지 않는 원단입니다)',
+      `목둘레와 같게 100% (${isShort ? '늘어나지 않는 원단입니다' : '일부러 둔 차이가 아닙니다'})`,
       `가봉용으로 차이의 절반만 (${percent(halfway(lengths))})`,
       '잘 모르겠어요',
     ],
   };
 };
 
-const KEEP = /지금\s*비율\s*유지|모르겠/;
+const KEEP = /지금\s*비율\s*유지/;
+/** Only an answer to the collar question: elsewhere "모르겠어요" is about something else. */
+const UNSURE = /^\s*잘\s*모르겠어요\s*$/m;
 const HALF = /차이의\s*절반/;
-const COLLAR_PERCENT = /(?:카라|목둘레)[^\n]*?(\d{2,3}(?:\.\d+)?)\s*%/;
+/** A ratio is asked for ("96%로"). A stretch or fibre share ("신축률 30%", "면 100%") is not. */
+const COLLAR_PERCENT = /(?:(?:카라|목둘레)[^\n]*?|^\s*)(?<!(?:신축|수축|회복|혼용|면|폴리)[^\d\n]{0,6})(\d{2,3}(?:\.\d+)?)\s*%\s*(?:로|으로|(?:의\s*)?(?:길이|비율))/;
 const SAME_AS_NECK = /(?:카라|목둘레)[^\n]*(?:똑같이|같게|목둘레에\s*맞[춰추])/;
 const UNSTRETCHABLE = /우븐[^\n]*(?:일부러[^\n]*아니|의도[^\n]*아니)/;
+const REFUSED_OR_ASKED = /안\s*[돼되]|지\s*(?:마|말|않(?!는))|말아|말고|싫|해야|하나요|할까|될까|되나|을까/;
+/** A full stop inside a number does not end a sentence. */
+const SENTENCE_END = /(?<=[!?\n])|\.(?!\d)/;
+
+const isUsable = (ratio: number): boolean => ratio >= COLLAR_RATIO.min && ratio <= COLLAR_RATIO.max;
+
+const targetInSentence = (sentence: string, lengths: CollarLengths): CollarTarget | undefined => {
+  if (UNSTRETCHABLE.test(sentence)) return 1;
+  if (REFUSED_OR_ASKED.test(sentence)) return undefined;
+  if (KEEP.test(sentence)) return 'keep';
+  if (HALF.test(sentence)) return halfway(lengths);
+  const stated = COLLAR_PERCENT.exec(sentence)?.[1];
+  if (stated && isUsable(Number(stated) / 100)) return Number(stated) / 100;
+  return SAME_AS_NECK.test(sentence) ? 1 : undefined;
+};
 
 const targetIn = (text: string, lengths: CollarLengths): CollarTarget | undefined => {
-  if (KEEP.test(text)) return 'keep';
-  if (HALF.test(text)) return halfway(lengths);
-  const stated = COLLAR_PERCENT.exec(text)?.[1] ?? /^\s*(\d{2,3}(?:\.\d+)?)\s*%/.exec(text)?.[1];
-  if (stated) return Number(stated) / 100;
-  return SAME_AS_NECK.test(text) || UNSTRETCHABLE.test(text) ? 1 : undefined;
+  const lines = text.split('\n');
+  const answers = lines.filter((line) => !line.startsWith(QUESTION_START)).join('\n').replace(/^→\s*/gm, '');
+  if (lines.some((line) => line.startsWith(QUESTION_START)) && UNSURE.test(answers)) return 'keep';
+  return answers.split(SENTENCE_END).map((sentence) => targetInSentence(sentence, lengths))
+    .find((target) => target !== undefined);
 };
 
 /** `texts` are what the user wrote, newest first. The newest one that names a target decides. */
 export const statedCollarTarget = (texts: readonly string[], lengths: CollarLengths): CollarTarget | undefined => {
   for (const text of texts) {
-    const answers = text.split('\n').filter((line) => !line.startsWith(QUESTION_START)).join('\n').replace(/^→\s*/gm, '');
-    const target = targetIn(answers, lengths);
+    const target = targetIn(text, lengths);
     if (target !== undefined) return target;
   }
   return undefined;
