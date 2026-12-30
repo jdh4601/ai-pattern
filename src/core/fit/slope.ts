@@ -1,0 +1,46 @@
+import type { PatternPiece, Point } from '../../shared/pattern';
+import { add, dot, last, norm, scale, sub, unit } from '../geometry';
+import { upDirection } from '../neck';
+import type { SeamShape } from '../seams/shape';
+import { bentLines, NOWHERE, smooth, type Field } from './field';
+
+/** The part of the armhole, from the shoulder down, that follows the tip. */
+const FOLLOWING = 0.7;
+/** Lines this far below the shoulder are its stitching or facing. */
+const NEAR_SHOULDER = 40;
+
+interface Shoulder { neckPoint: Point; up: Point; out: Point; width: number; /** Height of the tip above the neck point, normally negative. */ rise: number }
+
+function readShoulder(piece: PatternPiece, points: readonly Point[]): Shoulder {
+  const up = upDirection(piece), neckPoint = last(points), across = sub(points[0]!, neckPoint);
+  const rise = dot(across, up), level = sub(across, scale(up, rise));
+  return { neckPoint, up, out: unit(level), width: norm(level), rise };
+}
+
+const place = ({ neckPoint, up, out, width, rise }: Shoulder, p: Point) => {
+  const from = sub(p, neckPoint), along = dot(from, out) / width;
+  return { along, below: Math.max(0, along * rise - dot(from, up)) };
+};
+
+/** Tilts the shoulder about the neck point. The armhole turns with it at the tip, so that no new corner appears there. */
+function fieldOf(shoulder: Shoulder, depth: number, mm: number): Field {
+  const { up, out, width } = shoulder;
+  return (p) => {
+    const { along, below } = place(shoulder, p);
+    if (along <= 0) return NOWHERE;
+    const share = 1 - smooth(below / (FOLLOWING * depth));
+    return add(scale(up, mm * along * share), scale(out, mm / width * below * Math.min(1, along) * share));
+  };
+}
+
+/** The reason in Korean when the shoulder cannot be tilted. */
+export function slopeField({ piece, shoulders, armholes }: SeamShape, mm: number): Field | string {
+  const sides = shoulders.map(({ points }, i) => {
+    const shoulder = readShoulder(piece, points);
+    return { shoulder, field: fieldOf(shoulder, dot(sub(points[0]!, armholes[i]!.points[0]!), shoulder.up), mm) };
+  });
+  if (sides.some(({ shoulder }) => shoulder.rise + mm >= 0)) return '어깨 끝이 옆목점보다 높아집니다. 조정량을 줄여 주세요.';
+  const field: Field = (p) => sides.reduce((sum, side) => add(sum, side.field(p)), NOWHERE);
+  const isNear = (p: Point) => sides.some(({ shoulder }) => place(shoulder, p).along > 0 && place(shoulder, p).below <= NEAR_SHOULDER);
+  return bentLines(piece, field, isNear) ? '어깨와 암홀에 이어진 내부선의 용도를 알 수 없어 함께 옮길 수 없습니다. 원본 CAD에서 확인해 주세요.' : field;
+}

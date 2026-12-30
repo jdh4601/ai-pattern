@@ -27,6 +27,8 @@ function find({ pattern, measurements }: PatternSession): SeamFindings {
   return findSeams(pattern, measurements.ok && attach ? Math.round(measurements.value.collarLength / length(attach.points)) : 1);
 }
 
+export const provenSeams = (session: PatternSession): readonly SeamPair[] => find(session).pairs;
+
 const isCutLine = (pattern: Pattern, { a, b }: SeamPair) => [...a, ...b].some(({ pieceId, points }) =>
   pattern.pieces.find(({ id }) => id === pieceId)!.outline.includes(points[0]!)); // the pair was found in this pattern
 

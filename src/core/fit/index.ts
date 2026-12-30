@@ -1,0 +1,118 @@
+import { formatCm } from '../../shared/measure';
+import type { Measurements, PatternError, PatternPiece, PatternSession, SeamCheck, SeamPair, SingleAdjustment } from '../../shared/pattern';
+import { err, ok, type Result } from '../../shared/result';
+import { safePiece } from '../armhole-shape';
+import { parseDxf, serializeDxf, type DxfDocument } from '../dxf/document';
+import { length } from '../geometry';
+import { measureGarment } from '../neck';
+import { readPattern } from '../pattern';
+import { checkSeams, provenSeams } from '../seams/check';
+import { readSeams, type SeamShape } from '../seams/shape';
+import { followed } from '../seams/walk';
+import { brokenPieces, changedPieceError, near, outlineError } from '../validation';
+import { fitCaps, moveCapNotches } from './cap';
+import { applyField, type Field } from './field';
+import { slopeField } from './slope';
+
+export type FitAdjustment = Extract<SingleAdjustment, { kind: 'change-shoulder-slope' }>;
+export const isFit = (adjustment: { kind: string }): adjustment is FitAdjustment => adjustment.kind === 'change-shoulder-slope';
+
+/** The most for one fitting, set by the pattern maker in rounds/fit-rules-maker.md. */
+const MAX_MM = 10, FIRST_MM = 5;
+
+const refuse = (message: string) => err({ code: 'invalid-geometry', message } as const);
+const badRequest = (message: string) => err({ code: 'invalid-adjustment', message } as const);
+
+function shapesOf({ pattern }: PatternSession, doc: DxfDocument, names: readonly string[]): Result<readonly SeamShape[], PatternError> {
+  const shapes: SeamShape[] = [];
+  if (!names.length || new Set(names).size !== names.length) return badRequest('수정할 앞판이나 뒤판을 확인해 주세요.');
+  for (const name of names) {
+    const found = pattern.pieces.filter((piece) => piece.name === name), piece = found[0];
+    if (!piece || found.length > 1) return badRequest(`‘${name}’ 조각을 찾을 수 없습니다.`);
+    if (!safePiece(doc, pattern, piece)) return refuse(`‘${name}’에 완성선이 따로 있거나 외곽선이 겹쳐 있어 수정할 수 없습니다.`);
+    const shape = readSeams(piece);
+    if (shape?.part !== 'body' || !shape.shoulders.length) return refuse(`‘${name}’에서 어깨선과 암홀을 구분할 수 없습니다.`);
+    shapes.push(shape);
+  }
+  return ok(shapes);
+}
+
+const FREE: ReadonlySet<keyof Measurements> = new Set(['armholeTotal', 'frontShoulder', 'backShoulder']);
+
+function keepsNeck(before: PatternSession, after: PatternSession): boolean {
+  if (!before.measurements.ok || !after.measurements.ok) return before.measurements.ok === after.measurements.ok;
+  const old = before.measurements.value, next = after.measurements.value;
+  return (Object.keys(old) as (keyof Measurements)[]).every((key) => FREE.has(key) || near(old[key], next[key]));
+}
+
+function seamProblem(seams: readonly SeamCheck[]): string | null {
+  const shoulder = seams.find(({ pair, newGap }) => pair.kind === 'shoulder' && Math.abs(newGap) > 2.05);
+  if (shoulder) return `앞뒤 어깨선 길이의 차이가 새로 ${formatCm(Math.abs(shoulder.newGap))}cm 생깁니다. 조정량을 줄이거나 앞판과 뒤판을 함께 수정해 주세요.`;
+  const joint = seams.filter(({ pair }) => pair.kind === 'shoulder').flatMap(({ joints }) => joints).find(({ status }) => status === 'unresolved');
+  return joint ? `봉제했을 때 ${joint.at}에 ${Math.abs(joint.change).toFixed(1)}° 꺾임이 새로 생깁니다. 조정량을 줄여 주세요.` : null;
+}
+
+interface Drawing { doc: DxfDocument; session: PatternSession }
+
+function read(before: PatternSession, doc: DxfDocument, broken: readonly string[]): Result<Drawing, PatternError> {
+  const pattern = readPattern(doc, before.options);
+  if (!pattern.ok) return pattern;
+  const problem = outlineError(doc, pattern.value, broken);
+  if (problem) return refuse(problem);
+  return ok({ doc, session: { source: serializeDxf(doc), options: before.options, brokenPieces: broken,
+    pattern: { ...pattern.value, placements: before.pattern.placements }, measurements: measureGarment(pattern.value, doc) } });
+}
+
+/** The caps follow the armholes. When they cannot, the body alone is changed and the warning says so. */
+function withSleeves(before: PatternSession, body: Drawing, caps: readonly SeamPair[], broken: readonly string[]): Drawing | null {
+  if (!caps.length) return null;
+  const doc = parseDxf(before.source);
+  const pieces = new Set(caps.map(({ b }) => b[0]!.pieceId));
+  if (!doc.ok || before.pattern.pieces.some((piece) => pieces.has(piece.id) && !safePiece(doc.value, before.pattern, piece))) return null;
+  const fitted = fitCaps(body.doc, before.pattern, body.session.pattern, caps);
+  const longer = fitted && read(before, fitted, broken);
+  if (!longer?.ok) return null;
+  const marked = read(before, moveCapNotches(longer.value.doc, before, longer.value.session.pattern, caps), broken);
+  return marked.ok ? marked.value : null;
+}
+
+function armholeNote(before: PatternSession, after: PatternSession, shapes: readonly SeamShape[]): string {
+  const changes = shapes.map(({ piece, armholes }) => {
+    const line = armholes[0]!, part = { pieceId: piece.id, pieceName: piece.name, edgeIds: line.edgeIds, points: line.points, copies: 1 };
+    const next = followed(before.pattern, after.pattern, { id: '', kind: 'armhole-cap', a: [part], b: [] });
+    return `‘${piece.name}’ ${formatCm(length(line.points))}cm → ${formatCm(length(next?.a[0]?.points ?? line.points))}cm`;
+  });
+  return `소매산은 함께 고치지 못했습니다. 바뀐 암홀 길이(${changes.join(', ')})에 소매산과 노치를 맞춰 주세요.`;
+}
+
+const fieldFor = (shape: SeamShape, { mm }: FitAdjustment): Field | string => slopeField(shape, mm);
+
+export function adjustFit(before: PatternSession, adjustment: FitAdjustment): Result<{ after: PatternSession; warnings: readonly string[] }, PatternError> {
+  const { mm, pieceNames } = adjustment;
+  if (!Number.isFinite(mm) || mm === 0) return badRequest('조정량을 확인해 주세요.');
+  if (Math.abs(mm) > MAX_MM) return badRequest(`한 번에 ${MAX_MM}mm까지만 바꿀 수 있습니다. 가봉한 뒤 다시 조정해 주세요.`);
+  const doc = parseDxf(before.source);
+  if (!doc.ok) return doc;
+  const shapes = shapesOf(before, doc.value, pieceNames);
+  if (!shapes.ok) return shapes;
+  const problem = changedPieceError(doc.value, before.pattern, shapes.value.map(({ piece }): PatternPiece => piece));
+  if (problem) return refuse(problem);
+  let current = doc.value;
+  for (const shape of shapes.value) {
+    const field = fieldFor(shape, adjustment);
+    if (typeof field === 'string') return refuse(`‘${shape.piece.name}’ 조각: ${field}`);
+    current = applyField(current, before.pattern, shape.piece, field);
+  }
+  const broken = brokenPieces(doc.value, before.pattern);
+  const body = read(before, current, broken);
+  if (!body.ok) return body;
+  const caps = provenSeams(before).filter(({ kind }) => kind === 'armhole-cap');
+  const whole = withSleeves(before, body.value, caps, broken);
+  const after = (whole ?? body.value).session;
+  if (!keepsNeck(before, after)) return refuse('목둘레나 카라 길이가 함께 바뀌어 수정하지 않았습니다. 조정량을 줄여 주세요.');
+  const seam = seamProblem(checkSeams(before, after).seams);
+  if (seam) return refuse(seam);
+  return ok({ after, warnings: ['수정한 선의 시접과 노치 위치를 확인해 주세요.',
+    whole ? '바뀐 암홀 길이만큼 소매산 높이와 어깨 노치도 함께 고쳤습니다. 소매 안감이 있으면 같이 맞춰 주세요.' : armholeNote(before, after, shapes.value),
+    ...(Math.abs(mm) > FIRST_MM ? [`한 번에 ${FIRST_MM}mm를 넘는 수정입니다. 본재단 전에 가봉으로 확인해 주세요.`] : [])] });
+}

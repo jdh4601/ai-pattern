@@ -8,6 +8,7 @@ import { parseDxf, serializeDxf, type DxfDocument } from './dxf/document';
 import { distance, last, length } from './geometry';
 import { adjustArmhole } from './armhole';
 import { adjustWidth } from './width';
+import { adjustFit, isFit } from './fit';
 import { changeLength, lengthPieces, pieceLength } from './hem';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
@@ -189,6 +190,15 @@ function change(before: PatternSession, adjustment: Adjustment): Result<Solution
     if (!result.ok) return result;
     const { after, armhole, warnings } = result.value;
     return ok({ adjustment, before, after, armhole, warnings, pieceLengths: [],
+      measurementsBefore: before.measurements.ok ? before.measurements.value : null,
+      measurementsAfter: after.measurements.ok ? after.measurements.value : null,
+      changedEdges: changes(before.pattern, after.pattern) });
+  }
+  if (adjustment && isFit(adjustment)) {
+    const result = adjustFit(before, adjustment);
+    if (!result.ok) return result;
+    const { after, warnings } = result.value;
+    return ok({ adjustment, before, after, warnings, pieceLengths: [],
       measurementsBefore: before.measurements.ok ? before.measurements.value : null,
       measurementsAfter: after.measurements.ok ? after.measurements.value : null,
       changedEdges: changes(before.pattern, after.pattern) });
