@@ -47,6 +47,10 @@ const COLLAR_PERCENT = /(?:(?:카라|목둘레)[^\n]*?|^\s*)(?<!(?:신축|수축
 const SAME_AS_NECK = /(?:카라|목둘레)[^\n]*(?:똑같이|같게|목둘레에\s*맞[춰추])/;
 const UNSTRETCHABLE = /우븐[^\n]*(?:일부러[^\n]*아니|의도[^\n]*아니)/;
 const REFUSED_OR_ASKED = /안\s*[돼되]|지\s*(?:마|말|않(?!는))|말아|말고|싫|해야|하나요|할까|될까|되나|을까/;
+/** The neck, or a width or height, is what the number changes. */
+const OTHER_MEASURE = /(?:폭|너비|높이)[^\n]*\d\s*%|목둘레\s*[를을][^\n%]*?\d\s*%/;
+/** Describes how the collar is now, or asks why. */
+const DESCRIPTION = /(?:지금|현재)[^\n]*(?:인데|있)|달려\s*있|이유|왜\s/;
 /** A full stop inside a number does not end a sentence. */
 const SENTENCE_END = /(?<=[!?\n])|\.(?!\d)/;
 
@@ -54,10 +58,10 @@ const isUsable = (ratio: number): boolean => ratio >= COLLAR_RATIO.min && ratio 
 
 const targetInSentence = (sentence: string, lengths: CollarLengths): CollarTarget | undefined => {
   if (UNSTRETCHABLE.test(sentence)) return 1;
-  if (REFUSED_OR_ASKED.test(sentence)) return undefined;
+  if (REFUSED_OR_ASKED.test(sentence) || DESCRIPTION.test(sentence)) return undefined;
   if (KEEP.test(sentence)) return 'keep';
   if (HALF.test(sentence)) return halfway(lengths);
-  const stated = COLLAR_PERCENT.exec(sentence)?.[1];
+  const stated = OTHER_MEASURE.test(sentence) ? undefined : COLLAR_PERCENT.exec(sentence)?.[1];
   if (stated && isUsable(Number(stated) / 100)) return Number(stated) / 100;
   return SAME_AS_NECK.test(sentence) ? 1 : undefined;
 };
