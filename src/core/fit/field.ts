@@ -8,6 +8,8 @@ export type Field = (point: Point) => Point;
 export const NOWHERE: Point = { x: 0, y: 0 };
 export const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 
+/** Lines that conflict with a change are looked for with this amount, so that a small trial gives the same answer as a real change. */
+export const PROBE_MM = 5;
 /** Internal lines that end this close to the outline are drawn up to it. */
 export const ATTACHED = 4;
 const NOTCHES: ReadonlySet<number> = new Set(notchLayers);

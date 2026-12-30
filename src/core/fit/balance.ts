@@ -2,7 +2,7 @@ import type { Point } from '../../shared/pattern';
 import { add, distance, dot, last, scale } from '../geometry';
 import { upDirection } from '../neck';
 import type { SeamShape } from '../seams/shape';
-import { ATTACHED, gapTo, NOWHERE, smooth, type Field, type PieceMove } from './field';
+import { ATTACHED, gapTo, NOWHERE, PROBE_MM, smooth, type Field, type PieceMove } from './field';
 
 /** The armhole beside the underarm stays, and its lower notch with it. */
 const UNDERARM = 10, ABOVE_NOTCH = 5;
@@ -31,13 +31,15 @@ export function balanceMove({ piece, neck, shoulders, armholes }: SeamShape, mm:
   const lowNotches = piece.notches.filter((p) => armholes.some(({ points }) => gapTo(points, p) <= 2) && level(p) < (underarm + top) / 2).map(level);
   const start = Math.max(underarm + UNDERARM, ...lowNotches.map((at) => at + ABOVE_NOTCH));
   if (Math.abs(mm) > SHARE * (top - start)) return '목선과 겨드랑이 사이가 좁아 이만큼 바꿀 수 없습니다. 조정량을 줄여 주세요.';
-  const field: Field = (p) => { const share = smooth((level(p) - start) / (top - start)); return share ? scale(up, mm * share) : NOWHERE; };
+  const shareAt = (p: Point) => smooth((level(p) - start) / (top - start));
+  const field: Field = (p) => { const share = shareAt(p); return share ? scale(up, mm * share) : NOWHERE; };
 
-  const isMoved = (p: Point) => distance(field(p), NOWHERE) > ON_LINE;
+  const probe = Math.sign(mm) * Math.max(PROBE_MM, Math.abs(mm));
+  const isMoved = (p: Point) => Math.abs(probe) * shareAt(p) > ON_LINE;
   const attached = groupsOf(piece.internalLines).filter((group) => group.flat().some((p) => gapTo(piece.outline, p) <= ATTACHED && isMoved(p)));
-  const outline = piece.outline.map((p) => add(p, field(p)));
+  const outline = piece.outline.map((p) => add(p, scale(up, probe * shareAt(p))));
   // A placket or a yoke keeps its size, so it moves as a whole and must still end on the outline.
-  const fits = attached.every((group) => group.flat().every((p) => gapTo(piece.outline, p) > ON_LINE || gapTo(outline, add(p, scale(up, mm))) <= ON_LINE));
+  const fits = attached.every((group) => group.flat().every((p) => gapTo(piece.outline, p) > ON_LINE || gapTo(outline, add(p, scale(up, probe))) <= ON_LINE));
   if (!fits) return '암홀에 이어진 내부선이 바뀌는 구간에 걸쳐 있어 함께 옮길 수 없습니다. 원본 CAD에서 확인해 주세요.';
   return { outline: field, notch: field,
     line: (points) => (attached.some((group) => group.some((line) => touches(points, line))) ? points.map((p) => add(p, scale(up, mm))) : null) };

@@ -2,7 +2,7 @@ import type { PatternPiece, Point } from '../../shared/pattern';
 import { add, distance, dot, last, norm, scale, sub, unit } from '../geometry';
 import { upDirection } from '../neck';
 import type { SeamShape } from '../seams/shape';
-import { bentLines, NOWHERE, smooth, type Field } from './field';
+import { bentLines, NOWHERE, PROBE_MM, smooth, type Field } from './field';
 
 /** The part of the armhole, from the shoulder down, that follows the tip. */
 const FOLLOWING = 0.7;
@@ -42,11 +42,15 @@ function fieldOf(shoulder: Shoulder, depth: number, mm: number): Field {
 export function slopeField({ piece, shoulders, armholes, neck }: SeamShape, mm: number): Field | string {
   const sides = shoulders.map(({ points }, i) => {
     const shoulder = readShoulder(piece, points, neck?.points ?? []);
-    return { shoulder, field: fieldOf(shoulder, dot(sub(points[0]!, armholes[i]!.points[0]!), shoulder.up), mm) };
+    return { shoulder, depth: dot(sub(points[0]!, armholes[i]!.points[0]!), shoulder.up) };
   });
   if (sides.some(({ shoulder }) => shoulder.rise + mm >= 0)) return '어깨 끝이 옆목점보다 높아집니다. 조정량을 줄여 주세요.';
-  const field: Field = (p) => sides.reduce((sum, side) => add(sum, side.field(p)), NOWHERE);
+  const fieldFor = (amount: number): Field => {
+    const fields = sides.map(({ shoulder, depth }) => fieldOf(shoulder, depth, amount));
+    return (p) => fields.reduce((sum, field) => add(sum, field(p)), NOWHERE);
+  };
   const isNear = (p: Point) => sides.some(({ shoulder }) => norm(sub(p, shoulder.neckPoint)) <= shoulder.neckTurn ||
     (place(shoulder, p).along > 0 && place(shoulder, p).below <= NEAR_SHOULDER));
-  return bentLines(piece, field, isNear) ? '어깨와 암홀에 이어진 내부선의 용도를 알 수 없어 함께 옮길 수 없습니다. 원본 CAD에서 확인해 주세요.' : field;
+  return bentLines(piece, fieldFor(Math.sign(mm) * Math.max(PROBE_MM, Math.abs(mm))), isNear)
+    ? '어깨와 암홀에 이어진 내부선의 용도를 알 수 없어 함께 옮길 수 없습니다. 원본 CAD에서 확인해 주세요.' : fieldFor(mm);
 }
