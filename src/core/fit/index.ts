@@ -1,4 +1,3 @@
-import { formatCm } from '../../shared/measure';
 import type { Measurements, PatternError, PatternPiece, PatternSession, SeamCheck, SeamPair, SingleAdjustment } from '../../shared/pattern';
 import { err, ok, type Result } from '../../shared/result';
 import { safePiece } from '../armhole-shape';
@@ -6,7 +5,8 @@ import { parseDxf, serializeDxf, type DxfDocument } from '../dxf/document';
 import { CUT_LINE_NOTE, type Measured } from '../measured-notes';
 import { measureGarment } from '../neck';
 import { readPattern } from '../pattern';
-import { checkSeams, provenSeams } from '../seams/check';
+import { checkSeams, provenSeams, SEAM } from '../seams/check';
+import { statusOf } from '../seams/limits';
 import { readSeams, type SeamShape } from '../seams/shape';
 import { brokenPieces, changedPieceError, outlineError } from '../validation';
 import { fitCaps, moveCapNotches } from './cap';
@@ -57,8 +57,8 @@ function keepsRest(before: PatternSession, after: PatternSession, kind: FitAdjus
 
 /** Moving the seam line leaves the sewn shape alone, so an angle there is not new. The seam check still mentions it. */
 export function seamProblem(seams: readonly SeamCheck[], kind?: FitAdjustment['kind']): string | null {
-  const shoulder = seams.find(({ pair, newGap }) => pair.kind === 'shoulder' && Math.abs(newGap) > 2.05);
-  if (shoulder) return `앞뒤 어깨선 길이의 차이가 새로 ${formatCm(Math.abs(shoulder.newGap))}cm 생깁니다. 조정량을 줄이거나 앞판과 뒤판을 함께 수정해 주세요.`;
+  const shoulder = seams.find(({ pair, newGap }) => pair.kind === 'shoulder' && statusOf(newGap, SEAM) === 'unresolved');
+  if (shoulder) return `앞뒤 어깨선 길이의 차이가 새로 ${Math.abs(shoulder.newGap).toFixed(2)}mm 생겨 기준인 ${SEAM[1]}mm를 넘습니다. 조정량을 줄이거나 앞판과 뒤판을 함께 수정해 주세요.`;
   if (kind === 'shift-shoulder-seam') return null;
   const joint = seams.filter(({ pair }) => pair.kind === 'shoulder').flatMap(({ joints }) => joints).find(({ status }) => status === 'unresolved');
   return joint ? `봉제했을 때 ${joint.at}에 ${Math.abs(joint.change).toFixed(1)}° 꺾임이 새로 생깁니다. 조정량을 줄여 주세요.` : null;

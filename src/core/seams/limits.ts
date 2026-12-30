@@ -5,7 +5,8 @@ export type Limit = readonly [warning: number, unresolved: number];
 /** `note` is Korean copy that explains the status. */
 export interface Judgement { status: SeamStatus; note?: string }
 
-const ROUNDING = 0.05;
+/** Coordinates are written with four decimals, so a difference of exactly the limit can be read as slightly more. */
+const ROUNDING = 0.005;
 
 export function statusOf(value: number, [warning, unresolved]: Limit): SeamStatus {
   if (Math.abs(value) > unresolved + ROUNDING) return 'unresolved';

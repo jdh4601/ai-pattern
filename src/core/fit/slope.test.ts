@@ -66,6 +66,17 @@ describe.each([[POLO, 'FR', 'BK'], [GMX, 'FR', 'BK']])('%s', (file, frontEnd, ba
   });
 });
 
+test.each([['SS17_M_POLO_REG_ASTM.DXF', 'FR'], ['GMX1016S18_AAMA.DXF', 'BK'], ['MEN_CLASSIC_TEE.DXF', 'TEEFR'], ['GMH1006F18_AAMA.DXF', 'FBK']])(
+  '%s %s: no slope leaves a new difference of more than 2 mm between the shoulders', (file, ending) => {
+    const before = openTemplate(file), pieceNames = [pieceEnding(before, ending).name];
+    const results = Array.from({ length: 80 }, (_, i) => (i < 40 ? i - 40 : i - 39) / 4).map((mm) => engine.preview(before, { kind: 'change-shoulder-slope', mm, pieceNames }));
+    const gaps = results.flatMap((result) => (result.ok ? [Math.abs(result.value.seams!.find(({ pair }) => pair.kind === 'shoulder')!.newGap)] : []));
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(2.005);
+    expect(Math.max(...gaps)).toBeGreaterThan(1.9);
+    const refused = results.flatMap((result) => (result.ok ? [] : [result.error.message]));
+    expect(refused.join()).toMatch(/새로 2\.\d\dmm 생겨 기준인 2mm를 넘습니다/);
+  });
+
 test('a sideways copy gives the same lengths', () => {
   const measure = (session: PatternSession) => {
     const names = [pieceEnding(session, 'FR').name];
