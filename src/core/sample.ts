@@ -1,5 +1,5 @@
 import type { Result } from '../shared/result';
-import type { PatternError } from '../shared/pattern';
+import type { OpenOptions, PatternError } from '../shared/pattern';
 
 export function unwrap<T>(result: Result<T, PatternError>): T {
   if (!result.ok) throw new Error(result.error.code);
@@ -69,3 +69,6 @@ export function jacket() {
     ...block('Collar', 'M', poly(1, [[0, 0], [370, 0], [370, 60], [185, 72], [0, 60]])),
   ]);
 }
+
+/** The shapes of these two do not prove which end is up, so nothing changes them before the user has confirmed it. */
+export const JACKET_UP: OpenOptions = { pieceUp: { Body_Front_M: 'up', Body_Panel_M: 'up' } };

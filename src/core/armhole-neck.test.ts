@@ -1,5 +1,6 @@
 import { patternEngine as engine } from './index';
 import { block, dxf, line, poly, unwrap, type Pair } from './sample';
+import { openConfirmed } from './testing-templates';
 
 /** A back whose armhole runs into the panel seam without a break, next to a neck of a similar shape. */
 const back: Pair[] = [
@@ -19,7 +20,7 @@ const source = dxf([
   ...block('Body_Back', 'M', [...poly(1, back), ...line(7, [0, 200], [0, 280])]),
   ...block('Body_Back_Panel', 'M', [...poly(1, panel), ...line(7, [40, 200], [40, 280])]),
 ]);
-const session = unwrap(engine.open(source));
+const session = openConfirmed(source);
 const outlineOf = (name: string, { pattern } = session) => pattern.pieces.find((piece) => piece.name === name)!.outline;
 const NECK_AND_CENTRE = ([x, y]: Pair): boolean => x >= 5 || (x > -130 && y > 700);
 

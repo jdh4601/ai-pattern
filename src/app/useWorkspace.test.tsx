@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 
 import { patternEngine } from '../core';
-import { jacket } from '../core/sample';
+import { jacket, JACKET_UP } from '../core/sample';
 import type { SolutionAdvice, SymptomAnalysis } from '../shared/ai';
 import type { ConversationRecord, DesktopApi, MenuCommand } from '../shared/desktop';
 import type { VersionRecord } from '../shared/version-history';
@@ -451,7 +451,7 @@ test('a jacket without neck measurements is shortened, applied and exported', as
   const change = { kind: 'change-length', mm: -30, pieceNames: ['Body_Front', 'Body_Back', 'Body_Panel'] };
   const shorten = { summary: '3cm 줄입니다.', evidence: [], proposals: [{ adjustment: change, title: '기장 줄이기', guide: '안내', description: ['설명'], appliedSummary: '완료', reason: '요청' }] };
   const { current, command, desktop } = setup({
-    openDxf: jest.fn(async () => ok({ documentId: 'j', fileName: 'jacket.dxf', text: jacket() })),
+    openDxf: jest.fn(async () => ok({ documentId: 'j', fileName: 'jacket.dxf', text: jacket(), pieceUp: JACKET_UP.pieceUp })),
     propose: jest.fn(async () => ok(shorten)),
   } as never, patternEngine);
   await command('open');

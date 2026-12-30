@@ -3,6 +3,7 @@ import { parseDxf } from './dxf/document';
 import { dot } from './geometry';
 import { patternEngine as engine } from './index';
 import { block, dxf, jacket, line, poly, unwrap, type Pair } from './sample';
+import { mixedJacket } from '../qa/m0-dxf';
 import { grainReversed, openTemplate, pieceEnding, rotated, templateText } from './testing-templates';
 
 const EDITABLE = [
@@ -138,4 +139,38 @@ test.each(['Skirt_Front', 'SKIRT BK', '치마 앞판', 'Demo FR', 'Part'])('the 
   for (const grain of [[[200, 210], [400, 210]], [[400, 210], [200, 210]]] as const) {
     expect(drawing(grain, SKIRT, name).pattern.pieces[0]!.upSource).toBe('guess');
   }
+});
+
+const roundEnded = (width: number): Pair[] => {
+  const inset = (400 - width) / 2;
+  return [[inset, 0], [400 - inset, 0], [400, 555], [320, 585], [200, 600], [80, 585], [0, 555]];
+};
+const PATCH: readonly Pair[] = [[0, 0], [150, 0], [150, 130], [140, 155], [75, 170], [10, 155], [0, 130]];
+test.each([
+  ['Demo FR', roundEnded(360)], ['Part', roundEnded(360)], ['Part', roundEnded(400)], ['Patch Pocket', PATCH], ['Part', PATCH],
+] as const)('a straight end of %s is not its hem when the other end has no neck, armhole, cap or crotch', (name, outline) => {
+  expect(drawing([[75, 30], [75, 120]], outline, name).pattern.pieces[0]!.upSource).toBe('guess');
+});
+
+test('a direction that only another piece suggests must be confirmed before any change', () => {
+  const session = unwrap(engine.open(jacket()));
+  const front = session.pattern.pieces.find(({ name }) => name === 'Body_Front')!;
+  expect(front).toMatchObject({ up: { x: 0, y: 1 }, upSource: 'convention', blocked: { kind: 'direction' } });
+  expect(front.canChangeLength).toBeUndefined();
+  expect(engine.preview(session, { kind: 'change-armhole', basis: 'depth', mm: 10 }).ok).toBe(false);
+  const confirmed = unwrap(engine.open(jacket(), { pieceUp: { Body_Front_M: 'up' } })).pattern.pieces.find(({ name }) => name === 'Body_Front')!;
+  expect(confirmed).toMatchObject({ upSource: 'user', canChangeLength: true });
+});
+
+test('a front that the user turned over stays right through a save, and without that answer it is refused', () => {
+  const pieceUp = { Body_Front_M: 'down', Body_Panel_M: 'up' } as const;
+  const change = { kind: 'change-length', mm: -30, pieceNames: ['Body_Front', 'Body_Back', 'Body_Panel'] } as const;
+  const shortenTwice = (source: string) => {
+    const save = (text: string) => unwrap(engine.exportDxf(unwrap(engine.preview(unwrap(engine.open(text, { pieceUp })), change)).after));
+    return { once: save(source), twice: save(save(source)) };
+  };
+  const { once, twice } = shortenTwice(mixedJacket());
+  const { outline } = pieceEnding(unwrap(engine.open(twice)), 'Body_Front');
+  expect([outline[0]!.y, outline[10]!.y]).toEqual([-740, -60]);
+  expect(engine.preview(unwrap(engine.open(once)), change)).toMatchObject({ error: { message: expect.stringContaining('위아래') } });
 });

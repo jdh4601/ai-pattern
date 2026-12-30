@@ -2,6 +2,7 @@ import type { PatternPiece, Point } from '../../shared/pattern';
 import { widthBodyShape } from '../armhole-shape';
 import { cross, distance, dot, joinTolerance, last, length, norm, span } from '../geometry';
 import { upDirection } from '../neck';
+import { isUnconfirmed } from '../orientation';
 
 export interface SeamLine { edgeIds: readonly string[]; points: readonly Point[] }
 
@@ -176,7 +177,7 @@ function readLeg(piece: PatternPiece): SeamShape | null {
 
 /** Null when the lines are not in the order of a simple body, sleeve or leg. Nothing is assumed about such a piece. */
 export function readSeams(piece: PatternPiece): SeamShape | null {
-  if (piece.upSource === 'guess') return null;
+  if (isUnconfirmed(piece)) return null;
   if (piece.role === 'front' || piece.role === 'back') return readBody(piece);
   if (piece.kind === 'front' || piece.kind === 'back') return readBody(piece);
   if (piece.kind === 'sleeve') return readSleeve(piece);

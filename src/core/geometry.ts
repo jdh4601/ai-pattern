@@ -106,3 +106,14 @@ export function splitEdges(outline: readonly Point[]): PatternEdge[] {
     return { id: String(start), role: 'other', points };
   });
 }
+
+/** Corners of the smallest convex shape around the points, counterclockwise. */
+export function convexHull(points: readonly Point[]): Point[] {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const chain = (line: readonly Point[]) => line.reduce<Point[]>((kept, p) => {
+    while (kept.length > 1 && cross(sub(last(kept), kept[kept.length - 2]!), sub(p, last(kept))) <= 0) kept.pop();
+    kept.push(p);
+    return kept;
+  }, []).slice(0, -1);
+  return [...chain(sorted), ...chain([...sorted].reverse())];
+}

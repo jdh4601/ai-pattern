@@ -25,6 +25,7 @@ const ON_FAILURE: { readonly [N in Name]: () => Reply<N> } = {
   openTemplateFolder: fileFailure('unreadable', '원형 폴더를 열지 못했습니다. 다시 시도해 주세요.'),
   suggestExportName: () => FALLBACK_NAME,
   saveDxf: fileFailure('write-failed', '파일을 저장하지 못했습니다. 다시 시도해 주세요.'),
+  saveDirections: () => { throw new Error('확인한 방향을 저장하지 못했습니다.'); },
   pickAttachments: fileFailure('unreadable', '파일을 첨부하지 못했습니다. 다시 시도해 주세요.'),
   attachDropped: fileFailure('unreadable', '파일을 첨부하지 못했습니다. 다시 시도해 주세요.'),
   removeAttachment: nothing,

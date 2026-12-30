@@ -3,10 +3,11 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 import { patternEngine } from '../core';
-import { garment } from '../core/sample';
+import { block, garment, jacket, poly } from '../core/sample';
 import { templateText } from '../core/testing-templates';
 import type { DesktopApi, MenuCommand } from '../shared/desktop';
-import type { PatternSession } from '../shared/pattern';
+import type { PatternSession, PieceDirections } from '../shared/pattern';
+import { mixedJacket } from '../qa/m0-dxf';
 import { ok } from '../shared/result';
 import { App } from './App';
 
@@ -15,12 +16,15 @@ beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
 });
 
-async function openFile(text: string) {
+const saveDirections = jest.fn(async () => undefined);
+beforeEach(() => { saveDirections.mockClear(); });
+
+async function openFile(text: string, pieceUp?: PieceDirections) {
   let onMenu: (command: MenuCommand) => void = () => undefined;
   const desktop = {
-    openDxf: async () => ok({ documentId: 'd', fileName: 'a.dxf', text }),
+    openDxf: async () => ok({ documentId: 'd', fileName: 'a.dxf', text, ...(pieceUp && { pieceUp }) }),
     listConversations: async () => [], saveConversation: async () => undefined,
-    loadVersionHistory: async () => [], appendVersion: async () => undefined, onAiDraft: () => () => undefined,
+    saveDirections, loadVersionHistory: async () => [], appendVersion: async () => undefined, onAiDraft: () => () => undefined,
     onMenuCommand: (listener: typeof onMenu) => { onMenu = listener; return () => undefined; },
   } as unknown as DesktopApi;
   const view = render(<App desktop={desktop} />);
@@ -100,4 +104,56 @@ test('a piece without room for any change is not listed as changeable, and colla
   expect(status.getByRole('listitem', { name: 'REGULAR TEESL1' })).toHaveTextContent(/수정할 수 없음.*자리가 없습니다/);
   expect(status.getByRole('listitem', { name: 'REGULAR TEEFR' })).toHaveTextContent('수정 가능: 기장');
   expect(status.getByRole('listitem', { name: 'REGULAR TEECO' })).toHaveTextContent('수정할 수 없음');
+});
+
+const selectSuggested = () => fireEvent.click(dialog().getByRole('button', { name: /^추정한 \d+개 모두/ }));
+
+test('a suggested direction that nobody chose is not confirmed along with another piece', async () => {
+  await openFile(mixedJacket());
+  const pocket = openDialog(/^방향 확인 3개$/).getByRole('listitem', { name: 'Pocket' });
+  expect(dialog().getByRole('button', { name: '적용' })).toBeDisabled();
+  fireEvent.change(within(pocket).getByRole('combobox'), { target: { value: 'keep' } });
+  await act(async () => { fireEvent.click(dialog().getByRole('button', { name: '적용' })); });
+  expect(saveDirections).toHaveBeenCalledWith('d', { Pocket_M: 'right' });
+  expect(openDialog(/^방향 확인 2개$/).getByRole('listitem', { name: 'Body_Front' })).toHaveTextContent('방향 확인 필요');
+});
+
+test('suggested directions are confirmed together, a wrong one is turned over, and the answers are remembered', async () => {
+  const { container } = await openFile(mixedJacket());
+  expect(container.querySelector('[data-part="up-mark"]')).toHaveTextContent('위?');
+  const front = openDialog(/^방향 확인 3개$/).getByRole('listitem', { name: 'Body_Front' });
+  expect(front).toHaveTextContent('방향 확인 필요');
+  expect(front).toHaveTextContent('다른 조각을 보고 추정');
+  fireEvent.change(within(front).getByRole('combobox'), { target: { value: 'flip' } });
+  selectSuggested(); // keeps the answer that was already given
+  expect(dialog().getByText(/2개 조각의 방향을 확정/)).toBeInTheDocument();
+  await act(async () => { fireEvent.click(dialog().getByRole('button', { name: '적용' })); });
+  expect(saveDirections).toHaveBeenCalledWith('d', { Body_Front_M: 'down', Body_Panel_M: 'up' });
+  // The pocket is drawn sideways, so nothing suggests its direction and it stays unknown.
+  const rows = openDialog(/^방향 확인 1개$/);
+  expect(rows.getByRole('listitem', { name: 'Body_Panel' })).toHaveTextContent(/수정 가능: 기장.*직접 지정/);
+  expect(rows.getByRole('listitem', { name: 'Pocket' })).toHaveTextContent('방향 확인 필요');
+});
+
+test('a file whose directions were confirmed before is not asked about again', async () => {
+  await openFile(mixedJacket(), { Body_Front_M: 'down', Body_Panel_M: 'up', Pocket_M: 'up' });
+  expect(openDialog(/^조각 상태$/).getByRole('listitem', { name: 'Body_Front' })).toHaveTextContent(/수정 가능: .*직접 지정/);
+});
+
+test('a direction that cannot be remembered is reported', async () => {
+  const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  await openFile(jacket());
+  saveDirections.mockRejectedValueOnce(new Error('disk full'));
+  openDialog(/^방향 확인/);
+  selectSuggested();
+  await act(async () => { fireEvent.click(dialog().getByRole('button', { name: '적용' })); });
+  expect(screen.getByText(/확인한 방향을 저장하지 못했습니다/)).toBeInTheDocument();
+  log.mockRestore();
+});
+
+test('a piece with an open outline is named when the file is opened and in the list', async () => {
+  const sleeve = block('Sleeve', 'M', poly(1, [[0, 0], [200, 0], [200, 300], [0, 300]], false)).join('\r\n');
+  await openFile(jacket().replace('BLOCKS\r\n', `BLOCKS\r\n${sleeve}\r\n`));
+  expect(screen.getByText(/‘Sleeve’ 조각: 외곽선/)).toBeInTheDocument();
+  expect(openDialog(/^방향 확인/).getByRole('listitem', { name: 'Sleeve' })).toHaveTextContent(/수정할 수 없음외곽선/);
 });

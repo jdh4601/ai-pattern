@@ -7,6 +7,7 @@ import { distance } from './geometry';
 import { parseDxf } from './dxf/document';
 import { counts, fixture, privateTest, openAnswered } from './private-fixtures';
 import { block, dxf, garment, line, point, poly, unwrap } from './sample';
+import { openConfirmed } from './testing-templates';
 
 const change = (mm: number, basis: ArmholeAdjustment['basis'] = 'depth'): ArmholeAdjustment => ({ kind: 'change-armhole', mm, basis });
 const piece = (session: PatternSession, name: string) => session.pattern.pieces.find(p => p.name === name)!;
@@ -22,6 +23,7 @@ const jacket = (withSleeve = true, seam = false) => dxf([
   ...(withSleeve ? block('Sleeve', 'M', capLayers) : []),
   ...block('Body_Front', 'L', bodyLayers),
 ]);
+const CONFIRMED = { pieceUp: { Side_Panel_M: 'up' } } as const;
 
 // The same numbers the AI sees in lines.ts (one-based, in outline order).
 const explicit = (mm: number, basis: ArmholeAdjustment['basis'] = 'depth'): ArmholeAdjustment => ({
@@ -53,7 +55,7 @@ test.each([8, -8])('girth change computes a depth and reaches the requested tota
 });
 
 test('body, side panel and sleeve work without neck measurements, with unchanged ease', () => {
-  const before = unwrap(engine.open(jacket()));
+  const before = unwrap(engine.open(jacket(), CONFIRMED));
   expect(before.measurements.ok).toBe(false);
   const result = unwrap(engine.preview(before, explicit(5)));
   const details = result.armhole!;
@@ -73,7 +75,7 @@ test('body, side panel and sleeve work without neck measurements, with unchanged
 });
 
 test('armhole measurements and highlighted curves are displayed without neck measurements', () => {
-  const result = unwrap(engine.preview(unwrap(engine.open(jacket())), explicit(5)));
+  const result = unwrap(engine.preview(unwrap(engine.open(jacket(), CONFIRMED)), explicit(5)));
   const rows = measureColumns(result).flat();
   expect(rows.some(row => row.label === '암홀 전체')).toBe(true);
   expect(rows.some(row => row.label === '소매산 전체')).toBe(true);
@@ -83,7 +85,7 @@ test('armhole measurements and highlighted curves are displayed without neck mea
 });
 
 test('export refuses a drawing whose notch differs from saved source', () => {
-  const result = unwrap(engine.preview(unwrap(engine.open(jacket())), explicit(5)));
+  const result = unwrap(engine.preview(unwrap(engine.open(jacket(), CONFIRMED)), explicit(5)));
   const pattern = { ...result.after.pattern, pieces: result.after.pattern.pieces.map(p => ({ ...p,
     notches: p.notches.map(n => ({ ...n, y: n.y + 1 })),
   })) };
@@ -91,17 +93,17 @@ test('export refuses a drawing whose notch differs from saved source', () => {
 });
 
 test('without a safe sleeve cap, the warning gives the modified girth and asks for manual matching', () => {
-  const result = unwrap(engine.preview(unwrap(engine.open(jacket(false))), explicit(5)));
+  const result = unwrap(engine.preview(unwrap(engine.open(jacket(false), CONFIRMED)), explicit(5)));
   expect(result.armhole!.sleeveCap).toBeNull();
   expect(result.warnings.join(' ')).toMatch(/암홀.*소매산.*손으로/);
 });
 
 test('rejects a different edge, incomplete body selection, and stitching lines', () => {
-  const session = unwrap(engine.open(jacket()));
+  const session = unwrap(engine.open(jacket(), CONFIRMED));
   const adjustment = explicit(5);
   expect(engine.preview(session, { ...adjustment, armholes: [{ pieceName: 'Body_Front', lineNumbers: [1] }, ...adjustment.armholes!.slice(1)] }).ok).toBe(false);
   expect(engine.preview(session, { ...adjustment, armholes: adjustment.armholes!.slice(0, 2) }).ok).toBe(false);
-  expect(engine.preview(unwrap(engine.open(jacket(true, true))), adjustment).ok).toBe(false);
+  expect(engine.preview(unwrap(engine.open(jacket(true, true), CONFIRMED)), adjustment).ok).toBe(false);
   expect(engine.preview(session, explicit(-1000)).ok).toBe(false);
 });
 
@@ -111,7 +113,7 @@ test.each([0, Number.NaN, Infinity])('rejects invalid adjustment amount %s', mm 
 
 const demo = '/Users/jayden/Downloads/dxf-verifier-demo/jacket_v1.dxf';
 (existsSync(demo) ? test : test.skip).each([5, -5])('actual jacket can adjust depth and girth in both directions (%d mm)', mm => {
-  const session = unwrap(engine.open(readFileSync(demo, 'latin1')));
+  const session = openConfirmed(readFileSync(demo, 'latin1'));
   for (const basis of ['depth', 'girth'] as const) {
     const result = unwrap(engine.preview(session, change(mm, basis)));
     const armhole = result.armhole!;

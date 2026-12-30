@@ -14,6 +14,9 @@ export type EdgeRole =
 /** A direction in the axes of the file, whose y grows upwards. */
 export type UpDirection = 'up' | 'down' | 'left' | 'right';
 
+/** Which end of each piece is up, by piece id. The id holds the size. */
+export type PieceDirections = Readonly<Record<string, UpDirection>>;
+
 export interface EdgeRef { pieceId: string; edgeId: string }
 
 export interface PatternEdge {
@@ -38,7 +41,8 @@ export interface PatternPiece {
   up?: Point;
   /**
    * `neck`: proven by the collar seam, or the neck and shoulder, and not up to the user. `shape`: has a hem at one end.
-   * `convention`: drawn upright in a file where another piece proves that. `guess`: the user must confirm it before the piece is changed.
+   * `convention`: only suggested by another piece of the file that is upright. `guess`: unknown.
+   * The user must confirm both of these before the piece is changed.
    */
   upSource?: 'neck' | 'shape' | 'user' | 'convention' | 'guess';
   /** Set when it is known which way is down, so that the hem can be moved. Otherwise `blocked` says why not. */
@@ -61,6 +65,8 @@ export interface Pattern {
   size: string;
   sizes: readonly string[];
   pieces: readonly PatternPiece[];
+  /** Pieces of this size that cannot be drawn. `message` is Korean copy. */
+  unreadable?: readonly { name: string; message: string }[];
   placements: readonly PiecePlacement[];
 }
 
@@ -198,7 +204,7 @@ export interface OpenOptions {
   size?: string;
   units?: LengthUnit;
   pieceRoles?: Readonly<Record<string, PieceRole>>;
-  pieceUp?: Readonly<Record<string, UpDirection>>;
+  pieceUp?: PieceDirections;
   /** Keyed by `${pieceId}/${edgeId}`. */
   edgeRoles?: Readonly<Record<string, EdgeRole>>;
 }

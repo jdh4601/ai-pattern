@@ -60,6 +60,9 @@ const toSafeName = (suggested: string): string => {
   return name === '' ? FALLBACK_NAME : name;
 };
 
+/** The hash of the bytes that `text` stands for. */
+export const fingerprintOf = (text: string): string => createHash('sha256').update(text, 'latin1').digest('hex');
+
 export interface DxfFiles {
   openDxf(): Promise<Result<OpenedDxf, FileError>>;
   listTemplates(): Promise<Result<readonly OpenedDxf[], FileError>>;
@@ -78,7 +81,7 @@ const read = async (chosen: string, documents: Map<string, OpenDocument>, export
     // latin1 maps every byte to one character, so saving restores the same bytes.
     const text = await readFile(file, 'latin1');
     const documentId = randomUUID();
-    documents.set(documentId, { file, fileName, identity: { dev, ino }, fingerprint: createHash('sha256').update(text, 'latin1').digest('hex'), exportDirectory: exports ?? path.dirname(file) });
+    documents.set(documentId, { file, fileName, identity: { dev, ino }, fingerprint: fingerprintOf(text), exportDirectory: exports ?? path.dirname(file) });
     return ok({ documentId, fileName, text });
   } catch (error) {
     logFailure('open DXF', error);

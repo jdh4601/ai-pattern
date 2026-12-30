@@ -1,5 +1,5 @@
 import { patternEngine as engine } from '../core/index';
-import { garment, jacket, unwrap } from '../core/sample';
+import { garment, jacket, JACKET_UP, unwrap } from '../core/sample';
 import type { PatternEngine, PatternSession } from '../shared/pattern';
 import { describeAbilities } from './abilities';
 
@@ -16,7 +16,7 @@ test('the present armhole and body widths are listed when the drawing can be cha
 });
 
 test('an armhole that is not recognised is left out, but the widths are still listed', () => {
-  const abilities = describeAbilities(engine, open(jacket()));
+  const abilities = describeAbilities(engine, unwrap(engine.open(jacket(), JACKET_UP)));
   expect(abilities.armhole).toBeUndefined();
   expect(abilities.bodyWidthPieces?.map(({ label }) => label)).toEqual(['Body_Front', 'Body_Back', 'Body_Panel']);
 });

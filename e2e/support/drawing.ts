@@ -12,12 +12,22 @@ export const removeArea = (page: Page, index?: number) => page.getByRole('button
   name: index === undefined ? '선택 영역 삭제' : `선택 영역 ${index} 삭제`, exact: true,
 });
 
+/** The front and the side panel do not prove which end is up. Every suggested direction is confirmed in one step. */
+export async function confirmDirections(page: Page) {
+  await page.getByRole('button', { name: /^방향 확인/ }).click();
+  const dialog = page.getByRole('dialog', { name: '조각 상태' });
+  await dialog.getByRole('button', { name: /^추정한/ }).click();
+  await dialog.getByRole('button', { name: '적용' }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
 export async function openPattern({ app, page, folder }: RunningApp, sample: 'demo' | 'jacket' = 'demo') {
   const path = join(folder, sample + '.dxf');
   await writeFile(path, sample === 'demo' ? garment() : jacket(), 'latin1');
   await answerOpenDialog(app, path);
   await clickMenu(app, 'DXF 가져오기');
   await expect(page.getByText('Demo', { exact: true }).first()).toBeVisible();
+  if (sample === 'jacket') await confirmDirections(page);
   return path;
 }
 

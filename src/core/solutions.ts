@@ -10,6 +10,7 @@ import { adjustWidth } from './width';
 import { changeLength, lengthPieces, pieceLength } from './hem';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
+import { refusalOf } from './refusals';
 import { checkSeams, seamWarnings } from './seams/check';
 import { resizeCollar, shiftNeck } from './transform';
 import { agrees, brokenPieces, changedPieceError, isSimple, near, outlineError } from './validation';
@@ -112,7 +113,7 @@ function notes(
 }
 
 /** The shape of these pieces does not show which end is the hem. */
-const movedEnd = ({ name, upSource }: PatternPiece): string[] => (upSource === 'user' || upSource === 'convention'
+const movedEnd = ({ name, upSource }: PatternPiece): string[] => (upSource === 'user'
   ? [`‘${name}’ 조각은 화면에서 아래쪽 끝을 옮겼습니다. 이쪽이 밑단이 맞는지 확인해 주세요.`] : []);
 
 function previewLength(before: PatternSession, adjustment: Extract<Adjustment, { kind: 'change-length' }>): Result<SolutionPreview, PatternError> {
@@ -209,7 +210,10 @@ function change(before: PatternSession, adjustment: Adjustment): Result<Solution
 /** Every change ends with a check of the seams that the changed lines belong to. */
 export function preview(before: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError> {
   const result = change(before, adjustment);
-  if (!result.ok) return result;
+  if (!result.ok) {
+    const message = refusalOf(before.pattern, adjustment);
+    return message ? err({ ...result.error, message }) : result;
+  }
   const report = checkSeams(before, result.value.after);
   return ok({ ...result.value, ...report, warnings: [...result.value.warnings, ...seamWarnings(report)] });
 }

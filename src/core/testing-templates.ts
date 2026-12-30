@@ -9,6 +9,12 @@ const folder = path.join(__dirname, '../../templates');
 
 export const templateText = (name: string): string => readFileSync(path.join(folder, name), 'latin1');
 export const openTemplate = (name: string, options?: OpenOptions): PatternSession => unwrap(open(templateText(name), options));
+/** Confirms every direction that the app only suggests, as the user does in one step. */
+export function openConfirmed(source: string, options: OpenOptions = {}): PatternSession {
+  const { pattern } = unwrap(open(source, options));
+  const suggested = pattern.pieces.filter(({ upSource }) => upSource === 'convention').map(({ id }) => [id, 'up'] as const);
+  return unwrap(open(source, { ...options, pieceUp: { ...Object.fromEntries(suggested), ...options.pieceUp } }));
+}
 /** Finds the only piece whose name has this ending. */
 export function pieceEnding({ pattern }: PatternSession, ending: string): PatternPiece {
   const found = pattern.pieces.filter(({ name }) => name.endsWith(ending));

@@ -1,6 +1,6 @@
 import { patternEngine } from '../core';
-import { block, dxf, garment, jacket, line, point, poly, unwrap } from '../core/sample';
-import { openTemplate, rotated } from '../core/testing-templates';
+import { block, dxf, garment, jacket, JACKET_UP, line, point, poly, unwrap } from '../core/sample';
+import { openConfirmed, openTemplate, rotated } from '../core/testing-templates';
 import type { Pattern, PatternPiece, PatternSession, Point, SolutionPreview } from '../shared/pattern';
 import {
   alignSessionToBase,
@@ -286,7 +286,7 @@ describe('computePatternDiff on real templates and all adjustment kinds', () => 
       expect(d.diffFill).not.toBeNull();
     }
 
-    const jacketSession = unwrap(patternEngine.open(jacket()));
+    const jacketSession = unwrap(patternEngine.open(jacket(), JACKET_UP));
     const jacketPreview = unwrap(
       patternEngine.preview(jacketSession, {
         kind: 'change-length',
@@ -315,7 +315,7 @@ describe('computePatternDiff on real templates and all adjustment kinds', () => 
       ...block('Side_Panel', 'M', [...poly(1, panelPts), ...line(7, [25, 10], [25, 50])]),
       ...block('Sleeve', 'M', [...poly(1, sleevePts), ...line(7, [40, 20], [40, 80])]),
     ]);
-    const session = unwrap(patternEngine.open(source));
+    const session = openConfirmed(source);
     const preview = unwrap(
       patternEngine.preview(session, {
         kind: 'change-armhole',
@@ -346,7 +346,7 @@ describe('computePatternDiff on real templates and all adjustment kinds', () => 
   });
 
   it('width change on jacket highlights widened side seams while leaving unchanged neck and dart untouched', () => {
-    const jacketSession = unwrap(patternEngine.open(jacket()));
+    const jacketSession = unwrap(patternEngine.open(jacket(), JACKET_UP));
     const preview = unwrap(
       patternEngine.preview(jacketSession, {
         kind: 'change-width',

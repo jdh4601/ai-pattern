@@ -8,6 +8,8 @@ export interface PieceState {
   /** Why the piece cannot be changed. */
   reason: string | null;
   needsDirection: boolean;
+  /** The direction on screen comes from other pieces, and only has to be confirmed. */
+  isSuggested: boolean;
   /** False when the neck proves the direction, or when it would make no difference. */
   canTurn: boolean;
 }
@@ -41,7 +43,7 @@ export function pieceStates(engine: Pick<PatternEngine, 'preview'>, session: Pat
     ];
     const reason = changes.length > 0 ? null : role === 'collar' || piece.kind === 'collar' ? NO_NECK : blocked?.message ?? (canChangeLength ? NO_ROOM : null);
     const needsDirection = isBlockedByDirection(piece);
-    return { piece, changes, reason, needsDirection, canTurn: needsDirection || (hasRoom && upSource !== 'neck') };
+    return { piece, changes, reason, needsDirection, isSuggested: needsDirection && upSource === 'convention', canTurn: needsDirection || (hasRoom && upSource !== 'neck') };
   });
 }
 

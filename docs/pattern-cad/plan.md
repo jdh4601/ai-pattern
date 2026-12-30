@@ -44,7 +44,7 @@ POLO에서 봉제선을 재면 옆선은 498.6/498.7mm, 어깨는 146.5/145.8mm,
 
 | 단계 | 변경 |
 |---|---|
-| M0 | `PatternPiece.up?: Point`, `upSource?: 'neck' \| 'shape' \| 'user' \| 'convention' \| 'guess'`, `kind`, `blocked?: { kind: 'direction' \| 'drawing'; message: string }`. `Pattern.units`와 `OpenOptions.units`에 `'cm'`과 `'inch'`. `OpenOptions.pieceUp?: Record<string, UpDirection>` |
+| M0 | `PatternPiece.up?: Point`, `upSource?: 'neck' \| 'shape' \| 'user' \| 'convention' \| 'guess'`, `kind`, `blocked?: { kind: 'direction' \| 'drawing'; message: string }`. `Pattern.units`와 `OpenOptions.units`에 `'cm'`과 `'inch'`. `OpenOptions.pieceUp?: PieceDirections`(조각 id별 `UpDirection`). `convention`은 제안일 뿐이며 사용자가 확인해야 수정할 수 있다. `Pattern.unreadable?: { name; message }[]`는 외곽선을 읽지 못한 조각이다 |
 | M1 | `SeamPair { id; kind: 'side' \| 'shoulder' \| 'armhole-cap' \| 'neck-collar'; a: SeamSide; b: SeamSide; source: 'detected' \| 'user' }`, `SeamSide { pieceId; edgeIds; copies }`, `SeamCheck { pair; before; after; newGap; kink; status: 'ok' \| 'fixed' \| 'unresolved' }`. `SolutionPreview.seams?: readonly SeamCheck[]`, `OpenOptions.seamPairs?` |
 | M2 | `PatternPiece.stitch?: readonly PatternEdge[]`, `OpenOptions.seamAllowance?: 'included' \| 'excluded'` |
 | M3 | `PatternPiece.quantity: { left: number; right: number } \| number \| null`, `SolutionPreview.sizes?: readonly SizeResult[]`, `PatternError.size?` |

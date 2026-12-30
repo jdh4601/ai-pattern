@@ -1,6 +1,7 @@
 import type { Pattern, PatternPiece, SeamKind, SeamPair, SeamPart, SeamQuestion } from '../../shared/pattern';
 import { dot, length, norm, span } from '../geometry';
 import { upDirection } from '../neck';
+import { isUnconfirmed } from '../orientation';
 import { isCollar } from '../piece-kind';
 import { readSeams, reversed, type SeamLine, type SeamShape } from './shape';
 
@@ -66,7 +67,7 @@ function bodiesOf({ fronts, backs, shapes }: Garment): Bodies | string {
   const front = shapes.get(fronts[0]!.id), back = shapes.get(backs[0]!.id);
   const unread = !front ? fronts[0]! : !back ? backs[0]! : null;
   if (unread) {
-    return unread.upSource === 'guess' ? `‘${unread.name}’의 위아래를 먼저 확인해 주세요.` : `‘${unread.name}’에서 옆선, 어깨선, 암홀을 구분할 수 없습니다.`;
+    return isUnconfirmed(unread) ? `‘${unread.name}’의 위아래를 먼저 확인해 주세요.` : `‘${unread.name}’에서 옆선, 어깨선, 암홀을 구분할 수 없습니다.`;
   }
   if (front!.isHalf !== back!.isHalf) return '앞판과 뒤판 중 하나만 반쪽 도면이라 봉제선의 짝을 확인할 수 없습니다.';
   return [front!, back!];

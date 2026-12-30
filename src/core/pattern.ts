@@ -85,6 +85,9 @@ const unitsInDoubt = (longest: number) => err({ code: 'unknown-units',
   message: `밀리미터로 읽으면 가장 큰 조각의 길이가 ${longest.toFixed(0)}mm밖에 되지 않습니다. 파일의 실제 단위를 선택해 주세요. ` +
     `cm이면 ${(longest * factorFor('cm')).toFixed(0)}mm, 인치이면 ${(longest * factorFor('inch')).toFixed(0)}mm입니다.` } as const);
 
+const OPEN_OUTLINE = '외곽선이 끊어져 있거나 닫혀 있지 않아 도면에 표시하지 않았습니다. 원본 CAD에서 외곽선을 이어 주세요.';
+const REPEATED = '같은 이름의 조각이 둘 이상 있어 구분할 수 없습니다. 원본 CAD에서 이름을 다르게 바꿔 주세요.';
+
 export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result<Pattern, PatternError> {
   const units = options.units ?? ({ METRIC: 'mm', MM: 'mm', ENGLISH: 'inch', INCH: 'inch' } as
     Record<string, Pattern['units']>)[doc.units];
@@ -97,14 +100,18 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
   const kinds = kindsOf(blocks);
   const roles = pieceRoles(blocks, kinds, options);
   const pieces: PatternPiece[] = [];
+  const unreadable = new Map<string, string>();
   const sources: Block[] = [];
   const invalid = (block: Block) => err({ code: 'invalid-geometry',
     message: '조각 ‘' + block.name + '’의 이름이나 외곽선 연결을 확인해 주세요.' } as const);
   for (const [i, block] of blocks.entries()) {
     const role = roles[i]!;
     const piece = makePiece(block, role, kinds[i]!, factorFor(units));
-    if (!piece || blocks.some(b => b !== block && b.id === block.id)) {
+    const isRepeated = blocks.some(b => b !== block && b.id === block.id);
+    if (!piece || isRepeated) {
       if (role && role !== 'other') return invalid(block);
+      // A block without any outline holds notes and is no piece.
+      if (block.paths.some(({ layer }) => layer === 1)) unreadable.set(block.name, isRepeated ? REPEATED : OPEN_OUTLINE);
       continue;
     }
     const recognized = block.paths.some(p => p.layer === 14)
@@ -119,5 +126,6 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
     const blocked = lengthProblem(piece, sources[i]!); // one source was kept for every piece
     return blocked ? { ...piece, blocked } : { ...piece, canChangeLength: true };
   });
-  return ok({ styleName: doc.styleName, units, sizes, size, pieces: oriented, placements: place(oriented) });
+  return ok({ styleName: doc.styleName, units, sizes, size, pieces: oriented, placements: place(oriented),
+    ...(unreadable.size ? { unreadable: [...unreadable].map(([name, message]) => ({ name, message })) } : {}) });
 }

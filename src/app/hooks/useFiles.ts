@@ -1,5 +1,5 @@
 import type { DesktopApi, OpenedDxf } from '../../shared/desktop';
-import type { OpenOptions, PatternEngine, PatternSession, UpDirection } from '../../shared/pattern';
+import type { OpenOptions, PatternEngine, PatternSession, PieceDirections } from '../../shared/pattern';
 import type { PieceDialogProps } from '../../shared/ui';
 import { describeAbilities } from '../abilities';
 import { pieceStates } from '../piece-states';
@@ -38,14 +38,16 @@ export function checkMeasurements(engine: PatternEngine, screen: Screen, session
   const error = measurements.ok ? null : measurements.error;
   const canAssign = error !== null && error.code !== 'unsupported-pattern';
   screen.showDialog(canAssign ? { name: 'pieces', message: error.message } : null);
-  if (error && !canAssign) {
-    screen.showNotice(`${error.message} ${describeRest(engine, session)}`);
-  }
+  const notices = [
+    ...(error && !canAssign ? [`${error.message} ${describeRest(engine, session)}`] : []),
+    ...(session.pattern.unreadable ?? []).map(({ name, message: reason }) => `‘${name}’ 조각: ${reason}`),
+  ];
+  if (notices.length > 0) screen.showNotice(notices.join(' '));
 }
 
 export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Screen, stopRequest: (requestId: string) => Promise<void>) {
   const openFile = (file: OpenedDxf, options: OpenOptions = {}) => {
-    const opened = engine.open(file.text, options);
+    const opened = engine.open(file.text, file.pieceUp ? { ...options, pieceUp: file.pieceUp } : options);
     if (!opened.ok) {
       const { code, message, sizes = [] } = opened.error;
       const canChoose = code === 'size-required' || code === 'size-not-found' || code === 'unknown-units';
@@ -91,11 +93,19 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
     screen.showDialog({ name: 'piece-status', pattern: document.session.pattern, states: pieceStates(engine, document.session) });
   };
 
+  const rememberDirections = async (documentId: string, pieceUp: PieceDirections) => {
+    try {
+      await desktop.saveDirections(documentId, pieceUp);
+    } catch (error) {
+      screen.reportFailure('확인한 방향을 저장하지 못했습니다. 이 파일을 다시 열면 방향을 다시 확인해 주세요.', error);
+    }
+  };
+
   /**
    * Reads the original again and repeats the changes made so far, because they depend on which end is up.
    * The dialog stays until everything is ready, so the unchanged original is never on screen in between.
    */
-  const assignDirections = async (pieceUp: Readonly<Record<string, UpDirection>>) => {
+  const assignDirections = async (pieceUp: PieceDirections) => {
     const shown = screen.latestDialog();
     const { document, versionHistory: history, step } = screen.latestState();
     if (!shown || !document || !history || isPending(step)) return;
@@ -108,6 +118,7 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
     const result = await replayVersion(untouched, history.currentId, engine, isCurrent);
     if (result.cancelled || !isCurrent()) return;
     screen.showDialog(null);
+    void rememberDirections(document.id, pieceUp);
     screen.dispatch({ type: 'reidentified', session: root });
     screen.dispatch({ type: 'version-replayed', root, result });
     if (result.failedId) screen.showNotice('바뀐 방향으로는 이전 수정을 다시 만들 수 없어 원본을 표시합니다.');

@@ -1,5 +1,5 @@
 import type { OpenOptions, PatternPiece, Point, UpDirection } from '../shared/pattern';
-import { cross, dot, norm, span, sub, unit } from './geometry';
+import { convexHull, cross, dot, norm, span, sub, unit } from './geometry';
 import { knownUp } from './neck';
 import { isCollar } from './piece-kind';
 
@@ -13,6 +13,8 @@ export const MAX_TILT = 0.1;
 const END = 0.2;
 /** Share of the width that is level. In the bundled patterns hems have at least 0.41 and the other ends at most 0.25. */
 const LEVEL = 0.4, NOT_LEVEL = 0.3;
+/** Share of the width by which the upper end curves inwards. In the bundled patterns it is at least 0.025. */
+const HOLLOW = 0.02;
 /** A hem of a body is nearly as wide as the piece. */
 const WIDE = 0.85;
 /** A narrower cuff or trouser hem counts only when the piece is widest below this share of its height: a flared hem is wider. */
@@ -38,19 +40,35 @@ function levelShare(outline: readonly Point[], up: Point, width: number): number
   return covered / width;
 }
 
+/** A neck, armhole, cap or crotch curves inwards. The rounded hem of a skirt and the bottom of a pocket do not. */
+function isHollowAbove(outline: readonly Point[], up: Point, width: number): boolean {
+  const hull = convexHull(outline), levels = outline.map((p) => dot(p, up));
+  const middle = (Math.min(...levels) + Math.max(...levels)) / 2;
+  const depth = (p: Point) => Math.min(...hull.map((a, i) => {
+    const side = sub(hull[(i + 1) % hull.length]!, a);
+    return Math.abs(cross(side, sub(p, a))) / norm(side);
+  }));
+  return outline.some((p, i) => levels[i]! >= middle && depth(p) >= HOLLOW * width);
+}
+
 /** Whether the piece has a straight hem at its lower end only. The straight waist of a skirt must not be taken for one. */
 function hasHemBelow({ outline, kind }: PatternPiece, up: Point): boolean {
   const levels = outline.map((p) => dot(p, up)), sides = outline.map((p) => cross(up, p));
   const width = Math.max(...sides) - Math.min(...sides);
-  if (width === 0) return false;
+  // The waist of a skirt can be as straight and nearly as wide as a hem.
+  if (width === 0 || kind === 'skirt') return false;
   const below = levelShare(outline, up, width), above = levelShare(outline, { x: -up.x, y: -up.y }, width);
   if (below < LEVEL || above > NOT_LEVEL) return false;
+  if (!isHollowAbove(outline, up, width)) return false;
   if (below >= WIDE) return true;
-  if (kind === 'front' || kind === 'back' || kind === 'skirt') return false;
+  if (kind === 'front' || kind === 'back') return false;
   const low = Math.min(...levels), height = Math.max(...levels) - low;
   const widest = [Math.min(...sides), Math.max(...sides)].map((side) => levels[sides.indexOf(side)]!);
   return widest.every((level) => level <= low + WIDEST_BELOW * height);
 }
+
+/** Nothing on the piece itself shows which end is up, and the user has not said it either. */
+export const isUnconfirmed = ({ upSource }: PatternPiece): boolean => upSource === 'guess' || upSource === 'convention';
 
 type Oriented = Required<Pick<PatternPiece, 'up' | 'upSource'>>;
 
@@ -78,7 +96,7 @@ function isUprightDrawing(pieces: readonly PatternPiece[]): boolean {
 
 /**
  * The arrow of a grainline is not a rule of the file format, so it is believed only when the shape of the piece
- * agrees, or when it is drawn upright next to a piece that proves it. Otherwise the user must say which end is up.
+ * agrees. Next to a piece that proves to be upright it is a suggestion for the user, who must confirm it.
  */
 export function orient(pieces: readonly PatternPiece[], options: OpenOptions): PatternPiece[] {
   const oriented = pieces.map((piece) => orientPiece(piece, options));

@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 
 import { garment, jacket } from '../src/core/sample';
 import { answerSaveDialog, clickMenu, startApp } from './support/app';
-import { ask } from './support/drawing';
+import { ask, confirmDirections } from './support/drawing';
 
 test('a pattern is started from a template, changed and exported without touching the template', async () => {
   const desktop = await startApp();
@@ -29,6 +29,7 @@ test('a pattern is started from a template, changed and exported without touchin
     await expect(picker).toHaveCount(0);
     await expect(bar).toContainText('Jacket');
 
+    await confirmDirections(page);
     await ask(page, '기장을 3cm 줄여 주세요');
     await page.getByRole('button', { name: /몸판 기장 3cm 줄이기.*수정안 보기/ }).last().click();
     await page.getByRole('button', { name: /적용/ }).click();

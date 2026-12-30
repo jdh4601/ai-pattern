@@ -13,7 +13,7 @@ export function UpMarks({ pattern, viewport }: { readonly pattern: Pattern; read
         const bounds = computePatternBounds({ ...pattern, pieces: [piece] });
         if (!bounds) return null;
         const { x, y } = sheetToScreen({ x: bounds.x + bounds.width / 2, y: bounds.y }, viewport);
-        const isUnknown = piece.upSource === 'guess';
+        const isUnknown = piece.upSource === 'guess' || piece.upSource === 'convention';
         const arrow = bounds.width * viewport.scale >= ROOM_FOR_ARROW ? '▲ ' : '';
         return (
           <text key={piece.id} data-part="up-mark" x={x} y={y - 6} textAnchor="middle" className={isUnknown ? styles.unknownUp : styles.up}>

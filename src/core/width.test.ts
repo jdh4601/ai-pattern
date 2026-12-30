@@ -4,7 +4,8 @@ import { patternEngine as engine } from './index';
 import { widthBodyShape, widthSleeveShape } from './armhole-shape';
 import { parseDxf } from './dxf/document';
 import { counts, fixture, privateTest, openAnswered } from './private-fixtures';
-import { block, dxf, garment, jacket, line, poly, point, unwrap } from './sample';
+import { block, dxf, garment, jacket, JACKET_UP, line, poly, point, unwrap } from './sample';
+import { openConfirmed } from './testing-templates';
 import { computeSolutionView, filterHighlightedChangedEdges } from '../canvas/solution-view';
 import { measureColumns } from '../panel/measureColumns';
 
@@ -44,7 +45,7 @@ test('a full girth amount accounts for the number of copies of each cut piece', 
 });
 
 test('a jacket can change only its chosen front and back widths without neck measurements', () => {
-  const before = unwrap(engine.open(jacket()));
+  const before = unwrap(engine.open(jacket(), JACKET_UP));
   const preview = unwrap(engine.preview(before, change(12)));
   expect(preview.measurementsAfter).toBeNull();
   expect(preview.width!.pieces.every(p => Math.abs(p.after - p.before - 12) < 0.01)).toBe(true);
@@ -90,7 +91,7 @@ test('width measurements and changed side seams are shown without a neck measure
 test('width refuses unsafe darts, sewing lines, a non-body piece and an inverted sleeve', () => {
   expect(engine.preview(unwrap(engine.open(sleeveFile(true))), change(10, ['Upper_Sleeve'], 'sleeve')).ok).toBe(false);
   expect(engine.preview(unwrap(engine.open(sleeveFile(false, true))), change(10, ['Upper_Sleeve'], 'sleeve')).ok).toBe(false);
-  expect(engine.preview(unwrap(engine.open(jacket())), change(10, ['Collar'])).ok).toBe(false);
+  expect(engine.preview(unwrap(engine.open(jacket(), JACKET_UP)), change(10, ['Collar'])).ok).toBe(false);
   expect(engine.preview(unwrap(engine.open(sleeveFile())), change(5, ['Upper_Sleeve'], 'body')).ok).toBe(false);
   expect(engine.preview(unwrap(engine.open(sleeveFile())), change(-100, ['Upper_Sleeve'], 'sleeve')).ok).toBe(false);
   expect(engine.preview(unwrap(engine.open(sleeveFile())), { kind: 'change-width', part: 'sleeve', basis: 'girth', mm: 5,
@@ -99,7 +100,7 @@ test('width refuses unsafe darts, sewing lines, a non-body piece and an inverted
 
 const demo = '/Users/jayden/Downloads/dxf-verifier-demo/jacket_v1.dxf';
 (existsSync(demo) ? test : test.skip).each([5, -5])('actual jacket can adjust body and sleeve widths and girths (%d mm)', mm => {
-  const before = unwrap(engine.open(readFileSync(demo, 'latin1')));
+  const before = openConfirmed(readFileSync(demo, 'latin1'));
   const names = before.pattern.pieces.filter(p => /body/i.test(p.name) && !/pocket/i.test(p.name)).map(p => p.name);
   const sleeves = before.pattern.pieces.filter(p => /sleeve/i.test(p.name)).map(p => p.name);
   expect(names.length).toBeGreaterThanOrEqual(3);
@@ -139,7 +140,7 @@ privateTest('private patterns are either changed by the exact amount or left alo
 });
 
 test('a whole girth names the piece that is missing', () => {
-  const before = unwrap(engine.open(jacket()));
+  const before = unwrap(engine.open(jacket(), JACKET_UP));
   const result = engine.preview(before, { kind: 'change-width', part: 'body', basis: 'girth', mm: 20, pieces: once(['Body_Front', 'Body_Back'], 2) });
   expect(!result.ok && result.error.message).toContain('‘Body_Panel’도 함께');
 });

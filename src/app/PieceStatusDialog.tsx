@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { PatternPreview } from '../canvas';
+import { isUnconfirmed } from '../core/orientation';
+import { isCollar } from '../core/piece-kind';
 import type { Pattern, PatternPiece, UpDirection } from '../shared/pattern';
 import { directionOf, type PieceState } from './piece-states';
 
@@ -17,26 +19,29 @@ interface PieceStatusDialogProps {
 
 const SOURCES: Readonly<Record<NonNullable<PatternPiece['upSource']>, string>> = {
   neck: '위아래: 목·어깨로 확인', shape: '위아래: 밑단 모양으로 확인', user: '위아래: 직접 지정',
-  convention: '위아래: 도면에 그려진 방향', guess: '위아래: 모름',
+  convention: '위아래: 다른 조각을 보고 추정', guess: '위아래: 모름',
 };
 
 interface RowProps { pattern: Pattern; state: PieceState; turn: Turn | undefined; onTurn(turn: Turn): void }
 
 function Row({ pattern, state, turn, onTurn }: RowProps) {
-  const { piece, changes, reason, needsDirection, canTurn } = state;
+  const { piece, changes, reason, needsDirection, isSuggested, canTurn } = state;
   const status = needsDirection ? '방향 확인 필요' : changes.length > 0 ? `수정 가능: ${changes.join(', ')}` : '수정할 수 없음';
   return (
     <li className={styles.row} aria-label={piece.name}>
-      <span className={styles.drawing}><PatternPreview pattern={{ ...pattern, pieces: [piece] }} /></span>
+      <span className={styles.picture}>
+        {!isCollar(piece) && <span aria-hidden="true">▲ 위{isUnconfirmed(piece) && '?'}</span>}
+        <span className={styles.drawing}><PatternPreview pattern={{ ...pattern, pieces: [piece] }} /></span>
+      </span>
       <span className={styles.text}>
         <strong>{piece.name}</strong>
         <span>{status}</span>
         {reason && <span className={styles.detail}>{reason}</span>}
-        {!reason && piece.upSource && <span className={styles.detail}>{SOURCES[piece.upSource]}</span>}
+        {(!reason || isSuggested) && piece.upSource && <span className={styles.detail}>{SOURCES[piece.upSource]}</span>}
       </span>
       {canTurn && (
         <select aria-label={`${piece.name} 위아래`} value={turn ?? (needsDirection ? '' : 'keep')} onChange={(event) => onTurn(event.target.value as Turn)}>
-          {needsDirection && <option value="" disabled>확인해 주세요</option>}
+          {needsDirection && <option value="" disabled>{isSuggested ? '추정: 위쪽이 맞음 (미확정)' : '확인해 주세요'}</option>}
           <option value="keep">그림의 위쪽이 맞음</option>
           <option value="flip">그림의 위아래가 반대</option>
         </select>
@@ -52,21 +57,39 @@ export function PieceStatusDialog({ pattern, states, onCancel, onConfirm }: Piec
   useEffect(() => { ref.current?.showModal(); }, []);
   // Keeping a direction only says something new when it was not known.
   const answered = states.filter(({ piece, needsDirection }) => turns[piece.id] === 'flip' || (needsDirection && turns[piece.id] === 'keep'));
+  const suggested = states.filter(({ isSuggested }) => isSuggested);
+  /** Answers that were already given are kept. */
+  const acceptSuggestions = () => setTurns({ ...Object.fromEntries(suggested.map(({ piece }) => [piece.id, 'keep' as const])), ...turns });
   const confirm = () => onConfirm(Object.fromEntries(answered.map(({ piece }) => [piece.id, directionOf(piece, turns[piece.id] === 'flip')])));
   const needsAnswer = states.some(({ needsDirection }) => needsDirection);
+  const unreadable = pattern.unreadable ?? [];
   return (
     <dialog ref={ref} className={`${dialogStyles.dialog} ${styles.dialog}`} aria-labelledby="pieces-title" onCancel={onCancel}>
       <form onSubmit={(event) => { event.preventDefault(); confirm(); }}>
         <h2 id="pieces-title">조각 상태</h2>
         <p>{needsAnswer
-          ? '도면만으로 위아래를 알 수 없는 조각이 있습니다. 확인한 조각만 기장을 바꿀 수 있습니다. 위쪽은 목, 허리, 소매산 쪽입니다.'
+          ? '‘방향 확인 필요’ 조각의 그림에서 위쪽이 목, 허리, 소매산 쪽인지 확인해 주세요. 반대이면 ‘그림의 위아래가 반대’를 고르세요. 확인한 조각만 수정할 수 있습니다.'
           : '조각마다 할 수 있는 수정입니다. 위쪽은 목, 허리, 소매산 쪽입니다.'}</p>
+        {suggested.length > 0 && (
+          <button type="button" className={styles.accept} onClick={acceptSuggestions}>추정한 {suggested.length}개 모두 ‘그림의 위쪽이 맞음’으로 선택</button>
+        )}
         <ul className={styles.list}>
           {[...states].sort((a, b) => Number(b.needsDirection) - Number(a.needsDirection)).map((state) => (
             <Row key={state.piece.id} pattern={pattern} state={state} turn={turns[state.piece.id]}
               onTurn={(turn) => setTurns({ ...turns, [state.piece.id]: turn })} />
           ))}
+          {unreadable.map(({ name, message }) => (
+            <li key={`unreadable/${name}`} className={styles.row} aria-label={name}>
+              <span className={styles.picture} />
+              <span className={styles.text}>
+                <strong>{name}</strong>
+                <span>수정할 수 없음</span>
+                <span className={styles.detail}>{message}</span>
+              </span>
+            </li>
+          ))}
         </ul>
+        {needsAnswer && answered.length > 0 && <p>적용을 누르면 {answered.length}개 조각의 방향을 확정합니다.</p>}
         <div className={dialogStyles.actions}>
           <button type="button" onClick={onCancel}>닫기</button>
           <button type="submit" disabled={answered.length === 0}>적용</button>
