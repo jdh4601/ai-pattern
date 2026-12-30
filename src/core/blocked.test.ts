@@ -8,8 +8,10 @@ const only = (...geometry: (number | string)[]): PatternPiece =>
   unwrap(engine.open(dxf(block('Part', 'M', [...poly(1, BOX), ...geometry])))).pattern.pieces[0]!;
 
 test('a piece that can be changed is not blocked', () => {
-  expect(only(...line(7, [50, 100], [50, 300]))).toMatchObject({ canChangeLength: true });
-  expect(only(...line(7, [50, 100], [50, 300])).blocked).toBeUndefined();
+  const source = dxf(block('Part', 'M', [...poly(1, BOX), ...line(7, [50, 100], [50, 300])]));
+  const piece = unwrap(engine.open(source, { pieceUp: { Part_M: 'up' } })).pattern.pieces[0]!;
+  expect(piece.canChangeLength).toBe(true);
+  expect(piece.blocked).toBeUndefined();
 });
 
 test.each<[string, () => PatternPiece, string, string]>([

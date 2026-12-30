@@ -1,6 +1,7 @@
 import type { OpenOptions, PatternPiece, Point, UpDirection } from '../shared/pattern';
 import { cross, dot, norm, span, sub, unit } from './geometry';
 import { knownUp } from './neck';
+import { isCollar } from './piece-kind';
 
 export const DIRECTIONS: Readonly<Record<UpDirection, Point>> = {
   up: { x: 0, y: 1 }, down: { x: 0, y: -1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 },
@@ -12,10 +13,10 @@ export const MAX_TILT = 0.1;
 const END = 0.2;
 /** Share of the width that is level. In the bundled patterns hems have at least 0.41 and the other ends at most 0.25. */
 const LEVEL = 0.4, NOT_LEVEL = 0.3;
-/** Without a telling name a hem must be nearly as wide as the piece, because a waist can be straight too. */
+/** A hem of a body is nearly as wide as the piece. */
 const WIDE = 0.85;
-/** A trouser hem or cuff is this narrow, and the piece is widest somewhere below its other end. */
-const NARROW = 0.6, BELOW_END = 0.05;
+/** A narrower cuff or trouser hem counts only when the piece is widest below this share of its height: a flared hem is wider. */
+const WIDEST_BELOW = 0.85;
 
 /** The axis of the file that the grainline follows from its first to its last point. */
 function arrowOf({ grainline }: PatternPiece): Point | null {
@@ -37,18 +38,18 @@ function levelShare(outline: readonly Point[], up: Point, width: number): number
   return covered / width;
 }
 
-/** Whether the piece has a straight hem at its lower end only. Without a telling name a waist could look the same. */
-function hasHemBelow(piece: PatternPiece, up: Point): boolean {
-  const { outline, kind } = piece;
+/** Whether the piece has a straight hem at its lower end only. The straight waist of a skirt must not be taken for one. */
+function hasHemBelow({ outline, kind }: PatternPiece, up: Point): boolean {
   const levels = outline.map((p) => dot(p, up)), sides = outline.map((p) => cross(up, p));
   const width = Math.max(...sides) - Math.min(...sides);
   if (width === 0) return false;
   const below = levelShare(outline, up, width), above = levelShare(outline, { x: -up.x, y: -up.y }, width);
   if (below < LEVEL || above > NOT_LEVEL) return false;
-  if ((kind && kind !== 'auxiliary') || below >= WIDE) return true;
-  const top = Math.max(...levels), height = top - Math.min(...levels);
+  if (below >= WIDE) return true;
+  if (kind === 'front' || kind === 'back' || kind === 'skirt') return false;
+  const low = Math.min(...levels), height = Math.max(...levels) - low;
   const widest = [Math.min(...sides), Math.max(...sides)].map((side) => levels[sides.indexOf(side)]!);
-  return below < NARROW && widest.every((level) => level < top - BELOW_END * height);
+  return widest.every((level) => level <= low + WIDEST_BELOW * height);
 }
 
 type Oriented = Required<Pick<PatternPiece, 'up' | 'upSource'>>;
@@ -64,9 +65,23 @@ function directionOf(piece: PatternPiece, told: UpDirection | undefined): Orient
   return { up: arrow, upSource: arrow === DIRECTIONS.up && !isUpsideDown ? 'convention' : 'guess' };
 }
 
+const orientPiece = (piece: PatternPiece, { pieceUp }: OpenOptions): PatternPiece =>
+  ({ ...piece, ...directionOf(piece, pieceUp?.[piece.id]) });
+
+/** Some piece proves that the whole drawing is upright, and none proves the opposite. */
+function isUprightDrawing(pieces: readonly PatternPiece[]): boolean {
+  const garment = pieces.filter((piece) => !isCollar(piece));
+  const proven = garment.filter(({ upSource }) => upSource === 'neck' || upSource === 'shape');
+  const isTurned = (piece: PatternPiece) => arrowOf(piece) === DIRECTIONS.up && hasHemBelow(piece, DIRECTIONS.down);
+  return proven.length > 0 && proven.every(({ up }) => up && dot(up, DIRECTIONS.up) > 0) && !garment.some(isTurned);
+}
+
 /**
  * The arrow of a grainline is not a rule of the file format, so it is believed only when the shape of the piece
- * agrees, or when the piece is drawn upright. Otherwise the user must say which end is up.
+ * agrees, or when it is drawn upright next to a piece that proves it. Otherwise the user must say which end is up.
  */
-export const orient = (piece: PatternPiece, { pieceUp }: OpenOptions): PatternPiece =>
-  ({ ...piece, ...directionOf(piece, pieceUp?.[piece.id]) });
+export function orient(pieces: readonly PatternPiece[], options: OpenOptions): PatternPiece[] {
+  const oriented = pieces.map((piece) => orientPiece(piece, options));
+  if (isUprightDrawing(oriented)) return oriented;
+  return oriented.map((piece) => (piece.upSource === 'convention' ? { ...piece, upSource: 'guess' } : piece));
+}

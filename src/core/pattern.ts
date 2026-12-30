@@ -97,6 +97,7 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
   const kinds = kindsOf(blocks);
   const roles = pieceRoles(blocks, kinds, options);
   const pieces: PatternPiece[] = [];
+  const sources: Block[] = [];
   const invalid = (block: Block) => err({ code: 'invalid-geometry',
     message: '조각 ‘' + block.name + '’의 이름이나 외곽선 연결을 확인해 주세요.' } as const);
   for (const [i, block] of blocks.entries()) {
@@ -108,12 +109,15 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
     }
     const recognized = block.paths.some(p => p.layer === 14)
       ? piece : recognize(piece, paths(block, 6, factorFor(units)), options);
-    const oriented = orient(recognized, options);
-    const blocked = lengthProblem(oriented, block);
-    pieces.push(blocked ? { ...oriented, blocked } : { ...oriented, canChangeLength: true });
+    pieces.push(recognized);
+    sources.push(block);
   }
   if (!pieces.length) return invalid(blocks[0]!);
   const longest = Math.max(...pieces.map(longestSide));
   if (!options.units && doc.units === 'METRIC' && longest < SMALLEST_GARMENT) return unitsInDoubt(longest);
-  return ok({ styleName: doc.styleName, units, sizes, size, pieces, placements: place(pieces) });
+  const oriented = orient(pieces, options).map((piece, i): PatternPiece => {
+    const blocked = lengthProblem(piece, sources[i]!); // one source was kept for every piece
+    return blocked ? { ...piece, blocked } : { ...piece, canChangeLength: true };
+  });
+  return ok({ styleName: doc.styleName, units, sizes, size, pieces: oriented, placements: place(oriented) });
 }

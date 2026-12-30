@@ -16,7 +16,7 @@ export interface ArmholeShape {
 
 type Part = 'body' | 'panel' | 'sleeve';
 const auxiliary = /pocket|facing|placket|collar|lining|cuff|hood|flap|주머니|안단|안감|카라|커프스/i;
-const isAuxiliary = ({ name, kind }: PatternPiece) => kind === 'auxiliary' || kind === 'lower' || auxiliary.test(name);
+const isAuxiliary = ({ name, kind }: PatternPiece) => kind === 'auxiliary' || kind === 'lower' || kind === 'skirt' || auxiliary.test(name);
 export const isSleeve = (piece: PatternPiece) => (piece.kind === 'sleeve' || /sleeve|소매/i.test(piece.name)) && !isAuxiliary(piece);
 const isPanel = (piece: PatternPiece) => /(?:side|panel|옆판)/i.test(piece.name) && !isSleeve(piece) && !isAuxiliary(piece);
 export const isBody = (piece: PatternPiece) => !isAuxiliary(piece) && !isSleeve(piece) &&

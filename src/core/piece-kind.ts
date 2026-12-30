@@ -4,6 +4,7 @@ interface PieceLabels { name: string; category?: string | undefined }
 
 const AUXILIARY = /pocket|cuff|placket|yoke|facing|lining|interlin|hood|flap|waist\s?band|주머니|안단|안감|커프스|(?:^|[\s_-])(?:tab|stand)(?:$|[\s_-])/i;
 const LOWER = /(?:^|[\s_-])(?:leg|pants?|trousers?|shorts?)(?:$|[\s_-])/i;
+const SKIRT = /skirt|스커트|치마/i;
 const SLEEVE = /sleeve|소매|(?:^|[\s_-])SL\d*(?:$|[\s_-])/i;
 const NECK_RIB = /(?:^|[\s_-])rib(?:$|[\s_-])/i;
 
@@ -33,6 +34,8 @@ function ofCategory(label: string): PieceKind | null {
 
 /** `prefix` is the start that all piece names of a file share, such as "REGULAR TEE" in "REGULAR TEEFR". */
 export function kindOf({ name, category = '' }: PieceLabels, prefix = ''): PieceKind | null {
+  // Its front and back are no body: they have a waist where a body has a neck.
+  if (SKIRT.test(`${name} ${category}`)) return AUXILIARY.test(name) ? 'auxiliary' : 'skirt';
   const rest = prefix && name.startsWith(prefix) ? name.slice(prefix.length) : '';
   const named = ofName(rest) ?? ofName(name);
   const listed = ofCategory(category);

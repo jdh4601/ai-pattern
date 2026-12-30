@@ -6,7 +6,7 @@ export interface Rect { x: number; y: number; width: number; height: number }
 
 export type PieceRole = 'front' | 'back' | 'collar' | 'other';
 /** What the name and the category in the file say. `lower` is any part of trousers. */
-export type PieceKind = 'front' | 'back' | 'collar' | 'sleeve' | 'lower' | 'auxiliary';
+export type PieceKind = 'front' | 'back' | 'collar' | 'sleeve' | 'lower' | 'skirt' | 'auxiliary';
 export type EdgeRole =
   | 'front-neck' | 'back-neck' | 'front-shoulder' | 'back-shoulder'
   | 'front-armhole' | 'back-armhole' | 'collar-attach' | 'other';
@@ -38,7 +38,7 @@ export interface PatternPiece {
   up?: Point;
   /**
    * `neck`: proven by the collar seam, or the neck and shoulder, and not up to the user. `shape`: has a hem at one end.
-   * `convention`: drawn upright. `guess`: the user must confirm it before the piece is changed.
+   * `convention`: drawn upright in a file where another piece proves that. `guess`: the user must confirm it before the piece is changed.
    */
   upSource?: 'neck' | 'shape' | 'user' | 'convention' | 'guess';
   /** Set when it is known which way is down, so that the hem can be moved. Otherwise `blocked` says why not. */

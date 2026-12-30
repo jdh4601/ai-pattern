@@ -2,8 +2,8 @@ import type { PatternPiece, PatternSession, Point } from '../shared/pattern';
 import { parseDxf } from './dxf/document';
 import { dot } from './geometry';
 import { patternEngine as engine } from './index';
-import { block, dxf, line, poly, unwrap, type Pair } from './sample';
-import { openTemplate, pieceEnding, rotated, templateText } from './testing-templates';
+import { block, dxf, jacket, line, poly, unwrap, type Pair } from './sample';
+import { grainReversed, openTemplate, pieceEnding, rotated, templateText } from './testing-templates';
 
 const EDITABLE = [
   ['GLX4802S19_AAMA.DXF', 'SLO'], ['GMX1016S18_AAMA.DXF', 'FR'], ['GMX1416S18_AAMA.DXF', 'BK'], ['MEN_CLASSIC_TEE.DXF', 'TEEFR'],
@@ -112,4 +112,30 @@ test('a change that relies on the user for the direction says which end moved', 
   expect(unwrap(shorten(told, told.pattern.pieces[0]!)).warnings.join()).toContain('‘Loop’ 조각은 화면에서 아래쪽 끝을 옮겼습니다');
   const trousers = openTemplate('GLX4802S19_AAMA.DXF');
   expect(unwrap(shorten(trousers, pieceEnding(trousers, 'SLO'))).warnings.join()).not.toContain('아래쪽 끝');
+});
+
+test.each(['A232F4ORU001.dxf', 'clo-pattern.dxf'])('%s: no piece can be changed when the whole drawing is upside down', (file) => {
+  const { pieces } = unwrap(engine.open(grainReversed(rotated(templateText(file), 2)))).pattern;
+  expect(pieces.filter(({ canChangeLength }) => canChangeLength).map(({ name }) => name)).toEqual([]);
+});
+
+const SHIRT_TAIL: readonly Pair[] = [[0, 0], [60, 20], [150, 90], [150, 450], [120, 600], [70, 640], [0, 600]];
+test('a rounded hem that is drawn upright on its own does not prove which end is up', () => {
+  const turned = SHIRT_TAIL.map(([x, y]): Pair => [x, 640 - y]);
+  for (const outline of [SHIRT_TAIL, turned]) {
+    expect(drawing([[50, 100], [50, 400]], outline, 'Shirt_Front').pattern.pieces[0]).toMatchObject({ upSource: 'guess' });
+  }
+});
+
+test('the plain pieces of an upright garment are trusted because another piece proves that it is upright', () => {
+  const sources = Object.fromEntries(unwrap(engine.open(jacket())).pattern.pieces.map(({ name, upSource }) => [name, upSource]));
+  expect(sources).toMatchObject({ Body_Back: 'shape', Body_Front: 'convention', Body_Panel: 'convention' });
+});
+
+// A flared skirt: a straight waist at the right and a wide curved hem at the left.
+const SKIRT: readonly Pair[] = [[600, 100], [600, 320], [60, 420], [15, 320], [0, 210], [15, 100], [60, 0]];
+test.each(['Skirt_Front', 'SKIRT BK', '치마 앞판', 'Demo FR', 'Part'])('the waist of a flared skirt named %s is not taken for its hem', (name) => {
+  for (const grain of [[[200, 210], [400, 210]], [[400, 210], [200, 210]]] as const) {
+    expect(drawing(grain, SKIRT, name).pattern.pieces[0]!.upSource).toBe('guess');
+  }
 });
