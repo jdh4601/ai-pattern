@@ -29,9 +29,9 @@ describe.each([[POLO, 'FR', 'BK'], [GMX, 'FR', 'BK']])('%s', (file, frontEnd, ba
         expect(newTip.x - tip.x).toBeCloseTo(mm * up.x, 2);
         expect(newTip.y - tip.y).toBeCloseTo(mm * up.y, 2);
         expect(distance(newNeck, neckPoint)).toBeLessThan(0.01);
-        for (const line of [seams.sides[0]!, seams.neck!]) {
-          follow(piece, next, line.points).forEach((p, i) => expect(distance(p, line.points[i]!)).toBeLessThan(0.01));
-        }
+        // Only the neck beside the shoulder turns with it. The centre and the rest of the neck stay.
+        const still = [...seams.sides[0]!.points, ...seams.neck!.points.filter((p) => distance(p, neckPoint) > 40)];
+        follow(piece, next, still).forEach((p, i) => expect(distance(p, still[i]!)).toBeLessThan(0.01));
         expect(next.grainline).toEqual(piece.grainline);
       }
       for (const piece of [front, back].filter((p) => !pieces.some(({ id }) => id === p.id))) {
@@ -39,16 +39,22 @@ describe.each([[POLO, 'FR', 'BK'], [GMX, 'FR', 'BK']])('%s', (file, frontEnd, ba
       }
       const seam = (kind: string) => result.seams!.filter(({ pair }) => pair.kind === kind);
       expect(Math.abs(seam('shoulder')[0]!.newGap)).toBeLessThanOrEqual(2);
-      expect(seam('shoulder')[0]!.joints.find(({ at }) => at === '어깨 끝')!.status).toBe('ok');
+      expect(seam('shoulder')[0]!.joints.map(({ status }) => status)).toEqual(['ok', 'ok']);
       expect(seam('side')[0]!.newGap).toBeCloseTo(0, 2);
       expect(Math.sign(seam('armhole-cap')[0]!.after.a - seam('armhole-cap')[0]!.before.a)).toBe(Math.sign(mm));
       for (const cap of seam('armhole-cap')) {
         expect(cap.newGap).toBeCloseTo(0, 1);
         cap.sections.forEach(({ newGap }) => expect(Math.abs(newGap)).toBeLessThanOrEqual(1));
       }
-      expect(result.measurementsAfter!.neckTotal).toBeCloseTo(result.measurementsBefore!.neckTotal, 2);
+      expect(Math.abs(result.measurementsAfter!.neckTotal - result.measurementsBefore!.neckTotal)).toBeLessThan(0.3);
       expect(engine.exportDxf(result.after).ok).toBe(true);
     });
+
+  test.each([10, -10])('%d mm on both bodies leaves no kink at the neck', (mm) => {
+    const { seams, warnings } = unwrap(engine.preview(before, slope(mm, [front.name, back.name])));
+    expect(seams!.find(({ pair }) => pair.kind === 'shoulder')!.joints.every(({ status }) => status !== 'unresolved')).toBe(true);
+    expect(warnings.join(' ')).toMatch(/가봉에서 소매 방향/);
+  });
 
   test('the sleeve keeps its width, its cuff and its side seams', () => {
     const { after } = unwrap(engine.preview(before, slope(5, [front.name])));

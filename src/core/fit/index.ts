@@ -44,8 +44,8 @@ const FREE: Readonly<Record<FitAdjustment['kind'], ReadonlySet<keyof Measurement
   'change-shoulder-slope': new Set(['armholeTotal', 'frontShoulder', 'backShoulder']),
   'shift-shoulder-seam': new Set(['frontNeckHalf', 'backNeckHalf', 'frontNeckDepth', 'frontNeckWidth', 'backNeckWidth', 'frontShoulder', 'backShoulder']),
 };
-/** The corner of the old shoulder is left out of the drawn points, which takes a little length. */
-const DRAWN = 0.3;
+/** Redrawing a curve through the same number of points changes its length a little. */
+const DRAWN = 0.5;
 
 function keepsRest(before: PatternSession, after: PatternSession, kind: FitAdjustment['kind']): boolean {
   if (!before.measurements.ok || !after.measurements.ok) return before.measurements.ok === after.measurements.ok;
@@ -119,7 +119,7 @@ function notesFor({ kind, mm }: FitAdjustment, before: PatternSession, after: Pa
     return [`카라와 소매에 어깨선 맞춤 노치가 있으면 ${Math.abs(mm)}mm ${mm > 0 ? '앞으로' : '뒤로'} 옮겨졌는지 확인해 주세요. 카라의 노치는 옮기지 않았습니다.`,
       '어깨선과 나란한 내부선은 함께 옮겼고, 노치에서 시작하는 내부선은 그대로 두었습니다. 용도를 확인해 주세요.', ...large];
   }
-  return [isWhole ? '바뀐 암홀 길이만큼 소매산 높이와 어깨 노치도 함께 고쳤습니다. 소매 안감이 있으면 같이 맞춰 주세요.' : armholeNote(before, after, shapes), ...large];
+  return [isWhole ? '바뀐 암홀 길이만큼 소매산 높이와 어깨 노치도 함께 고쳤습니다. 소매산의 노치가 옮겨졌으니 가봉에서 소매 방향을 확인하고, 소매 안감이 있으면 같이 맞춰 주세요.' : armholeNote(before, after, shapes), ...large];
 }
 
 export function adjustFit(before: PatternSession, adjustment: FitAdjustment): Result<{ after: PatternSession; warnings: readonly string[] }, PatternError> {
