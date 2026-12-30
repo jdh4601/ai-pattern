@@ -23,6 +23,7 @@ export const isBody = (piece: PatternPiece) => !isAuxiliary(piece) && !isSleeve(
   (piece.role === 'front' || piece.role === 'back' || /front|back|앞판|뒤판/i.test(piece.name) || isPanel(piece));
 
 export function axis(piece: PatternPiece): Point | null {
+  if (piece.upSource === 'guess' && piece.grainline) return null;
   const up = upDirection(piece);
   if (!piece.grainline) return piece.edges.some(e => e.role === 'front-armhole' || e.role === 'back-armhole') ? up : null;
   const grain = unit(span(piece.grainline));

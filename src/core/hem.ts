@@ -3,14 +3,13 @@ import { err, ok, type Result } from '../shared/result';
 import type { Block, DxfDocument } from './dxf/document';
 import { add, cross, dot, length, norm, scale, span, sub, unit } from './geometry';
 import { upDirection } from './neck';
+import { MAX_TILT } from './orientation';
 import { transform } from './transform';
 
 type LengthChange = Extract<Adjustment, { kind: 'change-length' }>;
 /** Distances above the lowest point of a piece. */
 interface Range { low: number; high: number }
 
-/** Sine of the largest angle between the grainline and the upright direction. */
-const MAX_TILT = 0.1;
 /** The part of a piece, from the hem up, in which its length may change. */
 const LOWEST = 0.1, HIGHEST = 0.5;
 /** Spreading the change over some height keeps the side seams smooth. */
@@ -21,7 +20,7 @@ const ROOM = 1.25;
 
 /** Without a grainline along the piece it is unknown which end is the hem. */
 export function canChangeLength(piece: PatternPiece, block: Block): boolean {
-  if (!piece.grainline || piece.role === 'collar' || block.paths.some(({ layer }) => layer === 14)) return false;
+  if (!piece.grainline || piece.role === 'collar' || piece.upSource === 'guess' || block.paths.some(({ layer }) => layer === 14)) return false;
   const grain = unit(span(piece.grainline));
   return norm(grain) > 0 && Math.abs(cross(grain, upDirection(piece))) <= MAX_TILT;
 }

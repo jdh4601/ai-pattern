@@ -4,6 +4,7 @@ import { err, ok, type Result } from '../shared/result';
 import { contour, dot, factorFor, last, notchLayers, paths, splitEdges } from './geometry';
 import { canChangeLength } from './hem';
 import { recognize, upDirection } from './neck';
+import { orient } from './orientation';
 import { kindsOf } from './piece-kind';
 
 const roleOf = (kind: PieceKind | null): PieceRole | null => kind === 'front' || kind === 'back' || kind === 'collar' ? kind : null;
@@ -94,7 +95,8 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
     }
     const recognized = block.paths.some(p => p.layer === 14)
       ? piece : recognize(piece, paths(block, 6, factorFor(units)), options);
-    pieces.push(canChangeLength(recognized, block) ? { ...recognized, canChangeLength: true } : recognized);
+    const oriented = orient(recognized, options);
+    pieces.push(canChangeLength(oriented, block) ? { ...oriented, canChangeLength: true } : oriented);
   }
   if (!pieces.length) return invalid(blocks[0]!);
   return ok({ styleName: doc.styleName, units, sizes, size, pieces, placements: place(pieces) });

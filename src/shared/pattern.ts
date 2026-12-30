@@ -11,6 +11,9 @@ export type EdgeRole =
   | 'front-neck' | 'back-neck' | 'front-shoulder' | 'back-shoulder'
   | 'front-armhole' | 'back-armhole' | 'collar-attach' | 'other';
 
+/** A direction in the axes of the file, whose y grows upwards. */
+export type UpDirection = 'up' | 'down' | 'left' | 'right';
+
 export interface EdgeRef { pieceId: string; edgeId: string }
 
 export interface PatternEdge {
@@ -31,6 +34,10 @@ export interface PatternPiece {
   internalLines: readonly (readonly Point[])[];
   grainline: readonly [Point, Point] | null;
   notches: readonly Point[];
+  /** Points from the hem to the neck, waist or sleeve cap. */
+  up?: Point;
+  /** `convention`: drawn upright. `guess`: the user must confirm it before the piece is changed. */
+  upSource?: 'shape' | 'user' | 'convention' | 'guess';
   /** Set when the grainline shows which way is down, so that the hem can be moved. */
   canChangeLength?: true;
 }
@@ -127,6 +134,7 @@ export interface OpenOptions {
   size?: string;
   units?: 'mm' | 'inch';
   pieceRoles?: Readonly<Record<string, PieceRole>>;
+  pieceUp?: Readonly<Record<string, UpDirection>>;
   /** Keyed by `${pieceId}/${edgeId}`. */
   edgeRoles?: Readonly<Record<string, EdgeRole>>;
 }

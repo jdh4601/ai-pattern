@@ -201,7 +201,8 @@ export function measureGarment(pattern: Pattern, doc: DxfDocument): Result<Measu
   });
 }
 
-export function upDirection(piece: PatternPiece): Point {
+/** The direction that the collar seam, or the neck and shoulder, prove. */
+export function knownUp(piece: PatternPiece): Point | null {
   const attach = piece.edges.find(e => e.role === 'collar-attach');
   if (attach && norm(span(attach.points)) > 0) {
     const axis = unit(span(attach.points));
@@ -209,5 +210,7 @@ export function upDirection(piece: PatternPiece): Point {
     const side = piece.outline.reduce((s, p) => s + dot(sub(p, attach.points[0]!), normal), 0);
     return side > 0 ? scale(normal, -1) : normal;
   }
-  return body(piece)?.up ?? { x: 0, y: 1 };
+  return body(piece)?.up ?? null;
 }
+
+export const upDirection = (piece: PatternPiece): Point => knownUp(piece) ?? piece.up ?? { x: 0, y: 1 };
