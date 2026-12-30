@@ -32,13 +32,11 @@ POLO에서 봉제선을 재면 옆선은 498.6/498.7mm, 어깨는 146.5/145.8mm,
 | 위아래 구분 | 여전히 따로 정해야 한다 | 똑같이 정해야 한다 |
 
 핵심 계산은 이미 `up` 벡터를 기준으로 쓰여 있어 돌릴 이유가 없다. 남는 문제는 식서만으로는 어느 끝이 위인지 모른다는 점이다. 다음 순서로 정한다.
-1. 사용자가 지정한 방향
-2. 목·어깨로 증명된 방향(지금의 `body(piece).up`)
+1. 목·어깨로 증명된 방향(지금의 `body(piece).up`). 목 계산이 같은 방향을 써야 하므로 사용자 지정보다 먼저 쓴다.
+2. 사용자가 지정한 방향
 3. 모양으로 증명된 방향. 식서가 가리키는 쪽의 반대 끝에만 곧은 밑단이 있으면 그 방향을 위로 본다.
-4. 세로로 그린 조각은 도면의 위쪽을 위로 본다(지금까지의 동작).
-5. 가로로 그렸고 모양으로 알 수 없거나 식서와 모양이 어긋나면 수정하지 않고 묻는다. 식서 방향은 파일 형식이 보장하지 않으므로 그것만으로는 믿지 않는다(패턴사 검토 `rounds/plan-maker.md`의 `막힘` 1번).
-
-목·어깨로 증명된 방향은 사용자 지정보다 먼저 쓴다. 목 계산이 같은 방향을 써야 하기 때문이다.
+4. 세로로 그린 조각은 같은 파일의 다른 조각이 도면이 바로 서 있음을 증명하고, 반대로 증명하는 조각이 없을 때만 도면의 위쪽을 위로 본다(패턴사 검토 `rounds/M0-maker-1.md`의 M0-B1).
+5. 그 밖에 모양으로 알 수 없거나 식서와 모양이 어긋나면 수정하지 않고 묻는다. 식서 방향은 파일 형식이 보장하지 않으므로 그것만으로는 믿지 않는다(패턴사 검토 `rounds/plan-maker.md`의 `막힘` 1번).
 
 ## 3. 공통 타입 변경 (`src/shared/pattern.ts`)
 
@@ -46,7 +44,7 @@ POLO에서 봉제선을 재면 옆선은 498.6/498.7mm, 어깨는 146.5/145.8mm,
 
 | 단계 | 변경 |
 |---|---|
-| M0 | `PatternPiece.up: Point \| null`, `upSource: 'user' \| 'shape' \| 'convention' \| 'guess'`, `category?: string`, `blockedReason?: string`. `Pattern.units`와 `OpenOptions.units`에 `'cm'`. `OpenOptions.pieceUp?: Record<string, UpDirection>` |
+| M0 | `PatternPiece.up?: Point`, `upSource?: 'neck' \| 'shape' \| 'user' \| 'convention' \| 'guess'`, `kind`, `blocked?: { kind: 'direction' \| 'drawing'; message: string }`. `Pattern.units`와 `OpenOptions.units`에 `'cm'`과 `'inch'`. `OpenOptions.pieceUp?: Record<string, UpDirection>` |
 | M1 | `SeamPair { id; kind: 'side' \| 'shoulder' \| 'armhole-cap' \| 'neck-collar'; a: SeamSide; b: SeamSide; source: 'detected' \| 'user' }`, `SeamSide { pieceId; edgeIds; copies }`, `SeamCheck { pair; before; after; newGap; kink; status: 'ok' \| 'fixed' \| 'unresolved' }`. `SolutionPreview.seams?: readonly SeamCheck[]`, `OpenOptions.seamPairs?` |
 | M2 | `PatternPiece.stitch?: readonly PatternEdge[]`, `OpenOptions.seamAllowance?: 'included' \| 'excluded'` |
 | M3 | `PatternPiece.quantity: { left: number; right: number } \| number \| null`, `SolutionPreview.sizes?: readonly SizeResult[]`, `PatternError.size?` |
