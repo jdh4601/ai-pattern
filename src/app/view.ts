@@ -67,7 +67,7 @@ export function statusMessage({ document, step }: AppState): string | null {
       return step.analysis.symptoms.some(({ canModify }) => canModify)
         ? '오른쪽에서 도면에 반영할 진단을 고르세요' : '오른쪽에서 진단과 확인할 점을 살펴보세요';
     case 'solutions':
-      return step.cards.length > 0 ? '주황색 선이 바뀐 모양입니다' : '오른쪽에서 수정안이 없는 이유를 확인하세요';
+      return step.cards.length > 0 ? '주황색 선이 수정될 모양입니다. 적용하기를 누르면 바뀝니다' : '오른쪽에서 수정안이 없는 이유를 확인하세요';
     case 'applied': return '변경한 패턴이 적용되었습니다';
     default: return null;
   }

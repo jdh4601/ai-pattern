@@ -1,19 +1,20 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import type { Point, Rect } from '../shared/pattern';
 import { NO_SELECTION, selectedEdges } from '../shared/selection';
 import type { PatternCanvasProps } from '../shared/ui';
-import { findNearestEdge } from './geometry';
+import { findNearestEdgeInSessions } from './geometry';
 import {
   EDGE_HIT_PX,
   isMeasureTool,
-  resolveSnapPoint,
+  resolveSnapPointInSessions,
   type LengthMeasurement,
   type SnapResolution,
   type TapeMeasurement,
 } from './measure-tools';
 import { MeasureReadoutBadge, MeasureSvgLayer, SnapMarker } from './MeasureOverlay';
 import { PatternLayer } from './PatternLayer';
-import { PreviewOverlay } from './PreviewOverlay';
+import { CanvasPreviewOverlay } from './CanvasPreviewOverlay';
+import { alignSessionToBase } from './preview-diff';
 import { UpMarks } from './UpMarks';
 import { HorizontalRuler, VerticalRuler } from './Rulers';
 import {
@@ -36,6 +37,7 @@ import {
   computeRulerTicks,
   fitPatternViewport,
   screenToSheet,
+  shouldFitAfterApply,
   type Viewport,
 } from './viewport';
 import styles from './PatternCanvas.module.css';
@@ -129,7 +131,14 @@ export function PatternCanvas({
     onSnapModeChange,
   );
 
-  const activeSession = preview ? preview.after : session;
+  const alignedAfter = useMemo(
+    () => (preview ? alignSessionToBase(session.pattern, preview.after) : null),
+    [preview, session.pattern],
+  );
+  const measureSessions = useMemo(
+    () => (alignedAfter ? [session, alignedAfter] : [session]),
+    [session, alignedAfter],
+  );
 
   useEffect(() => {
     setLengthMeasure(null);
@@ -142,28 +151,39 @@ export function PatternCanvas({
   const prevFitRequestRef = useRef(fitRequest);
 
   useEffect(() => {
-    const wasPreview = prevPreviewRef.current !== null;
-    const sessionChanged = prevSessionRef.current !== session;
+    const prevPreview = prevPreviewRef.current;
+    const prevSession = prevSessionRef.current;
     prevPreviewRef.current = preview;
     prevSessionRef.current = session;
-    if (wasPreview && preview === null && sessionChanged) {
-      setViewport(fitPatternViewport(session.pattern, size.width, size.height));
+    if (prevPreview !== null && preview === null && prevSession !== session) {
+      setViewport((current) =>
+        shouldFitAfterApply(prevSession.pattern, session.pattern, current, size.width, size.height)
+          ? fitPatternViewport(session.pattern, size.width, size.height)
+          : current,
+      );
     }
   }, [preview, session, size.width, size.height]);
 
   useEffect(() => {
     if (fitRequest > prevFitRequestRef.current) {
-      setViewport(fitPatternViewport(activeSession.pattern, size.width, size.height));
+      const targetPattern = alignedAfter
+        ? {
+            ...session.pattern,
+            pieces: [...session.pattern.pieces, ...alignedAfter.pattern.pieces],
+            placements: [...alignedAfter.pattern.placements, ...session.pattern.placements],
+          }
+        : session.pattern;
+      setViewport(fitPatternViewport(targetPattern, size.width, size.height));
     }
     prevFitRequestRef.current = fitRequest;
-  }, [fitRequest, activeSession.pattern, size.width, size.height]);
+  }, [fitRequest, session.pattern, alignedAfter, size.width, size.height]);
 
   const handleMeasureClick = (screenPt: Point) => {
     const sheetPt = screenToSheet(screenPt, viewport);
 
     if (tool === 'length') {
       const tolMm = EDGE_HIT_PX / viewport.scale;
-      const hit = findNearestEdge(activeSession, sheetPt, tolMm);
+      const hit = findNearestEdgeInSessions(measureSessions, sheetPt, tolMm);
       setLengthMeasure(
         hit
           ? {
@@ -178,7 +198,7 @@ export function PatternCanvas({
     }
 
     if (tool === 'tape') {
-      const resolved = resolveSnapPoint(activeSession, engine, sheetPt, snapMode, viewport.scale);
+      const resolved = resolveSnapPointInSessions(measureSessions, engine, sheetPt, snapMode, viewport.scale);
       setHoverSnap(resolved);
       setTapeMeasure((prev) =>
         !prev || prev.end !== null
@@ -213,7 +233,7 @@ export function PatternCanvas({
     if (panOrigin || dragBox || !isMeasureTool(tool)) return;
     const pt = pointerInElement(e.currentTarget, e.clientX, e.clientY);
     const sheetPt = screenToSheet(pt, viewport);
-    setHoverSnap(resolveSnapPoint(activeSession, engine, sheetPt, snapMode, viewport.scale));
+    setHoverSnap(resolveSnapPointInSessions(measureSessions, engine, sheetPt, snapMode, viewport.scale));
   };
 
   const grid = buildGridPaths(size.width, size.height, viewport);
@@ -264,8 +284,8 @@ export function PatternCanvas({
             data-part="viewport-stage"
             transform={`translate(${viewport.offsetX}, ${viewport.offsetY}) scale(${viewport.scale})`}
           >
-            <PatternLayer pattern={activeSession.pattern} selectedKeys={selectedKeys} />
-            {preview && <PreviewOverlay preview={preview} />}
+            <PatternLayer pattern={session.pattern} selectedKeys={selectedKeys} />
+            {preview && <CanvasPreviewOverlay basePattern={session.pattern} preview={preview} />}
             <MeasureSvgLayer
               lengthMeasure={lengthMeasure}
               tapeMeasure={tapeMeasure}
@@ -279,7 +299,7 @@ export function PatternCanvas({
               />
             )}
           </g>
-          <UpMarks pattern={activeSession.pattern} viewport={viewport} />
+          <UpMarks pattern={session.pattern} viewport={viewport} />
           {isMeasureTool(tool) && hoverSnap?.snapped && (
             <SnapMarker point={hoverSnap.point} mode={snapMode} viewport={viewport} />
           )}

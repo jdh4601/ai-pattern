@@ -113,3 +113,18 @@ export function findNearestEdge(
   }
   return best;
 }
+
+export function findNearestEdgeInSessions(
+  sessions: readonly PatternSession[],
+  sheetPoint: Point,
+  maxDistanceMm: number,
+): EdgeHit | null {
+  let best: EdgeHit | null = null;
+  for (const session of sessions) {
+    const hit = findNearestEdge(session, sheetPoint, maxDistanceMm);
+    if (hit && (!best || hit.distanceMm <= best.distanceMm)) {
+      best = hit;
+    }
+  }
+  return best;
+}
