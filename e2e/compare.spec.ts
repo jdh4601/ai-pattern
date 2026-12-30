@@ -8,7 +8,7 @@ test('compares twenty proposals, chooses, applies, undoes and reopens the saved 
   const { page, app } = desktop;
   try {
     await openPattern(desktop);
-    await ask(page, '카라가 처져요. 수정안 20개 제안해 주세요');
+    await ask(page, '카라가 처져요. 카라는 목둘레와 똑같이, 수정안 20개 제안해 주세요');
     await page.getByRole('button', { name: /카라 달림선 길이 불일치로 인한 울음/ }).click();
     const compare = page.getByRole('button', { name: '모두 비교' });
     const dialog = page.getByRole('dialog', { name: '해결안 비교' });

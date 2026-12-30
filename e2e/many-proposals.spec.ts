@@ -17,7 +17,7 @@ const test = base.extend<{ desktop: RunningApp }>({
 test('shows and navigates all 10 proposals from Codex without truncating to 3', async ({ desktop }) => {
   const { page } = desktop;
   await openPattern(desktop);
-  await ask(page, '카라가 처져요. 수정안 10개 제안해 주세요');
+  await ask(page, '카라가 처져요. 카라는 목둘레와 똑같이, 수정안 10개 제안해 주세요');
   await page.getByRole('button', { name: /카라 달림선 길이 불일치로 인한 울음/ }).click();
 
   const prev = page.getByRole('button', { name: '이전 해결안', exact: true });

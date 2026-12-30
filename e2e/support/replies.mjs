@@ -50,7 +50,7 @@ const manyProposalsAdvice = (evidence, count) => ({
   summary: `카라 맞춤, 앞목 보정, 목너비 축소를 단계별 조정량으로 나누어 ${count}가지 안을 제안합니다.`,
   proposals: [
     {
-      adjustment: { kind: 'match-collar' },
+      adjustment: { kind: 'match-collar', ratio: 1 },
       title: '카라 길이를 목둘레에 직접 맞춤',
       guide: '몸판은 그대로 두고 카라 길이만 목둘레에 맞춥니다',
       description: ['몸판 목둘레와 어깨선은 유지하고 카라 길이만 목둘레에 맞춥니다.'],
@@ -107,12 +107,12 @@ export const replyTo = (prompt, schema) => {
             reason: '카라를 유지할 때 적합합니다.',
           },
           {
-            adjustment: { kind: 'match-collar' },
-            title: '카라 길이를 목둘레에 직접 맞춤',
-            guide: '몸판 치수를 유지하고 카라만 조정합니다',
-            description: ['몸판 목둘레와 어깨선은 그대로 둡니다.', '카라 길이를 늘려 봉제선 길이를 일치시킵니다.'],
-            appliedSummary: '몸판은 유지하고 카라 길이만 목둘레에 맞췄습니다.',
-            reason: '몸판을 유지할 때 적합합니다.',
+            adjustment: { kind: 'narrow-neck', mm: 3 },
+            title: '옆목너비를 조금만 줄여 비교',
+            guide: '목너비를 적게 바꿉니다',
+            description: ['앞뒤 옆목점을 조금만 안쪽으로 옮깁니다.'],
+            appliedSummary: '목너비를 조금 줄였습니다.',
+            reason: '변화를 작게 시험할 때 적합합니다.',
           },
         ],
         evidence,
