@@ -43,7 +43,8 @@ const ask = async (
     const { prompt, images } = payload.value;
     const question = { prompt, images, schema: normalizeSchema(request.format.schema) };
     const streamed = await askCodexServer({
-      executable, workingDirectory, env, limits, setupTimeoutMs, question, signal, onText: request.onText,
+      executable, workingDirectory, env, limits, setupTimeoutMs, question, signal,
+      onText: request.onText, onUsage: request.onUsage,
     });
     if (streamed) return streamed;
     request.onText('');
@@ -64,7 +65,9 @@ const ask = async (
   });
   const failure = errorForEnd(end, CLI_ERRORS);
   if (failure) return err(failure);
-  return toReply(outcome, stderr, end === 'timed-out' ? CLI_ERRORS.timedOut : CLI_ERRORS.exited);
+  const reply = toReply(outcome, stderr, end === 'timed-out' ? CLI_ERRORS.timedOut : CLI_ERRORS.exited);
+  if (reply.ok && outcome.usage) request.onUsage?.(outcome.usage);
+  return reply;
 };
 
 /** Uses the Codex CLI (gpt-6.2-sol) that is installed and logged in on this Mac. */

@@ -5,8 +5,9 @@ import { computeSolutionView, filterHighlightedChangedEdges } from '../canvas/so
 import { measureColumns } from '../panel/measureColumns';
 import { distance } from './geometry';
 import { parseDxf } from './dxf/document';
-import { counts, fixture, privateTest } from './private-fixtures';
+import { counts, fixture, privateTest, openAnswered } from './private-fixtures';
 import { block, dxf, garment, line, point, poly, unwrap } from './sample';
+import { openConfirmed } from './testing-templates';
 
 const change = (mm: number, basis: ArmholeAdjustment['basis'] = 'depth'): ArmholeAdjustment => ({ kind: 'change-armhole', mm, basis });
 const piece = (session: PatternSession, name: string) => session.pattern.pieces.find(p => p.name === name)!;
@@ -22,6 +23,7 @@ const jacket = (withSleeve = true, seam = false) => dxf([
   ...(withSleeve ? block('Sleeve', 'M', capLayers) : []),
   ...block('Body_Front', 'L', bodyLayers),
 ]);
+const CONFIRMED = { pieceUp: { Side_Panel_M: 'up' } } as const;
 
 // The same numbers the AI sees in lines.ts (one-based, in outline order).
 const explicit = (mm: number, basis: ArmholeAdjustment['basis'] = 'depth'): ArmholeAdjustment => ({
@@ -45,7 +47,8 @@ test.each([5, -5])('measured front and back depth changes by %d mm and other mea
   expect(unwrap(engine.exportDxf(result.after))).toBe(result.after.source);
 });
 
-test.each([8, -8])('girth change computes a depth and reaches the requested total %d mm', mm => {
+// The sample armhole is 55 mm long, and one fitting may change it by 5%.
+test.each([2.5, -2.5])('girth change computes a depth and reaches the requested total %d mm', mm => {
   const before = unwrap(engine.open(garment()));
   const result = unwrap(engine.preview(before, change(mm, 'girth')));
   expect(result.armhole!.girth.after - result.armhole!.girth.before).toBeCloseTo(mm, 1);
@@ -53,13 +56,17 @@ test.each([8, -8])('girth change computes a depth and reaches the requested tota
 });
 
 test('body, side panel and sleeve work without neck measurements, with unchanged ease', () => {
-  const before = unwrap(engine.open(jacket()));
+  const before = unwrap(engine.open(jacket(), CONFIRMED));
   expect(before.measurements.ok).toBe(false);
   const result = unwrap(engine.preview(before, explicit(5)));
   const details = result.armhole!;
   expect(details.pieces).toHaveLength(3);
   expect(details.sleeveCap).not.toBeNull();
   expect(details.sleeveCap!.after - details.sleeveCap!.before).toBeCloseTo(details.girth.after - details.girth.before, 1);
+  const oldSleeve = piece(before, 'Sleeve'), nextSleeve = piece(result.after, 'Sleeve');
+  expect(Math.max(...nextSleeve.outline.map(p => p.y))).toBeCloseTo(Math.max(...oldSleeve.outline.map(p => p.y)), 3);
+  oldSleeve.outline.forEach((p, i) => { if (p.y === 0) expect(nextSleeve.outline[i]).toEqual(p); });
+  expect(distance(nextSleeve.outline[2]!, nextSleeve.outline[8]!)).toBeGreaterThan(distance(oldSleeve.outline[2]!, oldSleeve.outline[8]!));
   expect(details.pieces.flatMap(p => p.sideSeams).every(s => Math.abs(s.after - s.before + 5) < 0.1)).toBe(true);
   for (const name of ['Body_Front', 'Body_Back', 'Side_Panel']) {
     const old = piece(before, name), next = piece(result.after, name);
@@ -73,7 +80,7 @@ test('body, side panel and sleeve work without neck measurements, with unchanged
 });
 
 test('armhole measurements and highlighted curves are displayed without neck measurements', () => {
-  const result = unwrap(engine.preview(unwrap(engine.open(jacket())), explicit(5)));
+  const result = unwrap(engine.preview(unwrap(engine.open(jacket(), CONFIRMED)), explicit(5)));
   const rows = measureColumns(result).flat();
   expect(rows.some(row => row.label === '암홀 전체')).toBe(true);
   expect(rows.some(row => row.label === '소매산 전체')).toBe(true);
@@ -83,7 +90,7 @@ test('armhole measurements and highlighted curves are displayed without neck mea
 });
 
 test('export refuses a drawing whose notch differs from saved source', () => {
-  const result = unwrap(engine.preview(unwrap(engine.open(jacket())), explicit(5)));
+  const result = unwrap(engine.preview(unwrap(engine.open(jacket(), CONFIRMED)), explicit(5)));
   const pattern = { ...result.after.pattern, pieces: result.after.pattern.pieces.map(p => ({ ...p,
     notches: p.notches.map(n => ({ ...n, y: n.y + 1 })),
   })) };
@@ -91,17 +98,17 @@ test('export refuses a drawing whose notch differs from saved source', () => {
 });
 
 test('without a safe sleeve cap, the warning gives the modified girth and asks for manual matching', () => {
-  const result = unwrap(engine.preview(unwrap(engine.open(jacket(false))), explicit(5)));
+  const result = unwrap(engine.preview(unwrap(engine.open(jacket(false), CONFIRMED)), explicit(5)));
   expect(result.armhole!.sleeveCap).toBeNull();
   expect(result.warnings.join(' ')).toMatch(/암홀.*소매산.*손으로/);
 });
 
 test('rejects a different edge, incomplete body selection, and stitching lines', () => {
-  const session = unwrap(engine.open(jacket()));
+  const session = unwrap(engine.open(jacket(), CONFIRMED));
   const adjustment = explicit(5);
   expect(engine.preview(session, { ...adjustment, armholes: [{ pieceName: 'Body_Front', lineNumbers: [1] }, ...adjustment.armholes!.slice(1)] }).ok).toBe(false);
   expect(engine.preview(session, { ...adjustment, armholes: adjustment.armholes!.slice(0, 2) }).ok).toBe(false);
-  expect(engine.preview(unwrap(engine.open(jacket(true, true))), adjustment).ok).toBe(false);
+  expect(engine.preview(unwrap(engine.open(jacket(true, true), CONFIRMED)), adjustment).ok).toBe(false);
   expect(engine.preview(session, explicit(-1000)).ok).toBe(false);
 });
 
@@ -111,7 +118,7 @@ test.each([0, Number.NaN, Infinity])('rejects invalid adjustment amount %s', mm 
 
 const demo = '/Users/jayden/Downloads/dxf-verifier-demo/jacket_v1.dxf';
 (existsSync(demo) ? test : test.skip).each([5, -5])('actual jacket can adjust depth and girth in both directions (%d mm)', mm => {
-  const session = unwrap(engine.open(readFileSync(demo, 'latin1')));
+  const session = openConfirmed(readFileSync(demo, 'latin1'));
   for (const basis of ['depth', 'girth'] as const) {
     const result = unwrap(engine.preview(session, change(mm, basis)));
     const armhole = result.armhole!;
@@ -125,8 +132,7 @@ const demo = '/Users/jayden/Downloads/dxf-verifier-demo/jacket_v1.dxf';
 
 privateTest.each(Object.keys(counts))('%s: either reaches the girth target or rejects unsafe construction', prefix => {
   const source = fixture(prefix);
-  const first = engine.open(source);
-  const session = first.ok ? first.value : unwrap(engine.open(source, { size: first.error.sizes![0]! }));
+  const session = openAnswered(source);
   const result = engine.preview(session, change(5, 'girth'));
   if (!result.ok) {
     expect(['invalid-geometry', 'invalid-adjustment']).toContain(result.error.code);

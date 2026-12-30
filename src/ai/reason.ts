@@ -1,3 +1,5 @@
+import { quantitiesIn } from './quantities';
+
 const SENTENCE_END = /(?<=[.!?。](?:\*\*)?)\s+/u;
 
 /** `밀리` alone is not listed because the sewing verb 밀리다 is common in these texts. */
@@ -22,12 +24,34 @@ const isStyleCode = (word: string): boolean => {
 const hasQuantity = (text: string): boolean => NUMBER_OR_UNIT.test(text) || SPELLED_MILLI.test(text);
 
 /** The indentation, the number of a step and a heading mark belong to the line and are not sentences. */
-const LINE_MARK = /^(\s*(?:(?:\d{1,2}[.)]|[-*+•·>]|#{1,6})\s+)*)(.*)$/u;
+const LINE_MARK = /^(\s*(?:(?:[-*+•·>]|#{1,6})\s+)*)(.*)$/u;
+const ORDER_MARK = /^(\*\*)?(\d{1,2}[.)]|[①-⑳㉑-㉟㊱-㊿])[ \t]+/u;
 const HIDDEN_CELL = ' 수치 미확인 ';
+
+/** A circled number followed by a unit or a range can still be a measurement. */
+const startsWithMeasurement = (text: string, order: string): boolean => {
+  if (!/^[①-⑳㉑-㉟㊱-㊿]$/u.test(order)) return false;
+  const first = quantitiesIn(text.normalize('NFKC'))[0];
+  return first?.start === 0 && (first.mm !== null || first.isRatio)
+    || /^[\s]*[~∼〜–-]/u.test(text.slice(order.length));
+};
+
+/** Numbers mark a step only at the start of a line or cell, even when steps are out of order. */
+export const splitStructuralPrefix = (line: string): { marker: string; rest: string } => {
+  const [, marker = '', rest = ''] = LINE_MARK.exec(line) ?? [];
+  const order = ORDER_MARK.exec(rest);
+  if (!order || startsWithMeasurement(rest.slice(order[1]?.length ?? 0), order[2]!)) return { marker, rest };
+  return { marker: marker + order[0], rest: rest.slice(order[0].length) };
+};
+
+/** A step number in earlier checked text is not evidence for a measurement. */
+export const withoutStructuralPrefixes = (text: string): string => text.split('\n').map((line) =>
+  (line.trimStart().startsWith('|') ? line.split('|') : [line])
+    .map((part) => splitStructuralPrefix(part).rest).join('|')).join('\n');
 
 /** Hides single cells, because a table without one of its rows or headers says something else. */
 const keepCells = (row: string, shouldKeep: (cell: string) => boolean): string =>
-  row.split('|').map((cell) => (cell.trim() === '' || shouldKeep(cell.trim()) ? cell : HIDDEN_CELL)).join('|');
+  row.split('|').map((cell) => (cell.trim() === '' || shouldKeep(splitStructuralPrefix(cell).rest.trim()) ? cell : HIDDEN_CELL)).join('|');
 
 /** A bold mark whose other half went away with a sentence would be shown as asterisks. */
 const withoutHalfBold = (text: string): string => (text.split('**').length % 2 === 0 ? text.replaceAll('**', '') : text);
@@ -36,13 +60,13 @@ export const keepSentences = (text: string, shouldKeep: (sentence: string) => bo
   text.split('\n').flatMap((line) => {
     if (line.trim() === '') return [''];
     if (line.trimStart().startsWith('|')) return [keepCells(line, shouldKeep)];
-    const [, marker = '', rest = ''] = LINE_MARK.exec(line) ?? [];
+    const { marker, rest } = splitStructuralPrefix(line);
     const kept = rest
       .split(SENTENCE_END)
       .map((sentence) => sentence.trim())
       .filter((sentence) => sentence !== '' && shouldKeep(sentence))
       .join(' ');
-    return kept === '' ? [] : [`${marker}${withoutHalfBold(kept)}`];
+    return kept === '' ? [] : [withoutHalfBold(`${marker}${kept}`)];
   }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
 const isTableRow = (line: string | undefined): boolean => line?.trimStart().startsWith('|') ?? false;
@@ -50,7 +74,7 @@ const isTableRow = (line: string | undefined): boolean => line?.trimStart().star
 /** A row counts only when it is complete, and the last sentence of a line may still go on. */
 const finishedPart = (line: string): string => {
   if (isTableRow(line)) return '';
-  const [, marker = '', rest = ''] = LINE_MARK.exec(line) ?? [];
+  const { marker, rest } = splitStructuralPrefix(line);
   const sentences = rest.split(SENTENCE_END).slice(0, -1);
   return sentences.length === 0 ? '' : `${marker}${sentences.join(' ')}`;
 };

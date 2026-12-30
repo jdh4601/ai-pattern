@@ -45,11 +45,18 @@ describe('selecting several areas', () => {
     expect(reduce(both, { type: 'selection-removed', index: 0 }).selection.areas).toEqual([{ area, edges: [...hem, ...edges] }]);
   });
 
-  test('the question carries the lines of every area once, and a failure brings the areas back', () => {
+  test('the question carries the lines of every area once, records the area count, and a failure brings the areas back', () => {
     const pending = reduce(both, sent);
-    expect(pending.step).toMatchObject({ question: { edges: [...edges, ...hem] } });
+    expect(pending.step).toMatchObject({ question: { edges: [...edges, ...hem], selectionCount: 2 } });
     const failed = reduce(pending, { type: 'ai-failed', requestId: 'r1', error: { code: 'connection-failed', message: '' } });
     expect(failed.selection).toEqual(both.selection);
+  });
+
+  test('sending records 0 selectionCount without areas and keeps selectionCount when lines have no labels', () => {
+    const plain = run([opened, { type: 'draft-text', text: '일반 질문' }, { ...sent, selectionLabels: [] }]);
+    expect(plain.step).toMatchObject({ question: { selectionCount: 0 } });
+    const unnamed = reduce(both, { ...sent, selectionLabels: [] });
+    expect(unnamed.step).toMatchObject({ question: { selectionCount: 2, selectionLabels: [] } });
   });
 });
 
@@ -347,9 +354,21 @@ describe('the earlier conversation', () => {
 describe('answering a question of the AI', () => {
   const answered = reduce({ ...symptoms, draft: { text: '쓰던 글', attachments: [] } }, { type: 'answer', requestId: 'r4', text: '깊이를 줄입니다' });
 
-  test('sends the answer with the lines of the first question and keeps what was being typed', () => {
-    expect(answered.step).toMatchObject({ name: 'analyzing', question: { text: '깊이를 줄입니다', edges, selectionLabels: ['앞목둘레'] } });
+  test('sends the answer with the lines and area count of the first question and keeps what was being typed', () => {
+    expect(answered.step).toMatchObject({
+      name: 'analyzing',
+      question: { text: '깊이를 줄입니다', edges, selectionLabels: ['앞목둘레'], selectionCount: 1 },
+    });
     expect(answered.draft.text).toBe('쓰던 글');
+    const twoAreasSymptoms = run([
+      opened,
+      { type: 'select', selection: { areas: [{ area, edges }, { area, edges: [{ pieceId: 'front', edgeId: 'hem' }] }] } },
+      { type: 'draft-text', text: '두 군데 확인' },
+      sent,
+      { type: 'analyzed', requestId: 'r1', analysis },
+    ]);
+    const answeredTwo = reduce(twoAreasSymptoms, { type: 'answer', requestId: 'r5', text: '둘레를 줄입니다' });
+    expect(answeredTwo.step).toMatchObject({ question: { selectionCount: 2 } });
   });
 
   test('is ignored when no diagnosis is shown', () => {
@@ -435,5 +454,42 @@ describe('an answer that is being written', () => {
   test('is gone after a cancellation', () => {
     const cancelled = reduce(drafted, { type: 'ai-failed', requestId: 'r1', error: { code: 'cancelled', message: '' } });
     expect(JSON.stringify(cancelled)).not.toContain('첫 문장.');
+  });
+});
+
+describe('context usage', () => {
+  const usage1 = { model: 'gpt-6.2-sol', usedTokens: 12_920, contextWindow: 258_400 };
+  const usage2 = { model: 'claude-opus-5-6', usedTokens: 4_500, contextWindow: null };
+
+  test('tracks the last completed reply usage and clears on new or reopened conversation', () => {
+    expect(initialState.contextUsage).toBeNull();
+    const pending = reduce(composed, sent);
+    const afterAnalyze = reduce(pending, { type: 'analyzed', requestId: 'r1', analysis: { ...analysis, usage: usage1 } });
+    expect(afterAnalyze.contextUsage).toEqual(usage1);
+
+    const proposing = reduce(afterAnalyze, { type: 'propose', requestId: 'r2', symptomId: 'neck-tension' });
+    const afterPropose = reduce(proposing, { type: 'proposed', requestId: 'r2', summary: '요약', cards, evidence: [], usage: usage2 });
+    expect(afterPropose.contextUsage).toEqual(usage2);
+
+    // Failed request preserves previous usage.
+    const nextPending = run([{ type: 'draft-text', text: '추가 질문' }, { ...sent, requestId: 'r3' }], afterPropose);
+    const failed = reduce(nextPending, { type: 'ai-failed', requestId: 'r3', error: { code: 'connection-failed', message: '' } });
+    expect(failed.contextUsage).toEqual(usage2);
+
+    // Starting a new conversation, restoring another, or opening another file clears previous usage.
+    expect(reduce(afterPropose, { type: 'new-conversation' }).contextUsage).toBeNull();
+    expect(reduce(afterPropose, { type: 'restored', conversationId: 'c2', title: '다른 대화', step: { name: 'compose' }, turns: [], log: [] }).contextUsage).toBeNull();
+    expect(reduce(afterPropose, { ...opened, documentId: 'd2' }).contextUsage).toBeNull();
+  });
+
+  test('clears previous usage when a newer reply reports none', () => {
+    const withUsage = run([sent, { type: 'analyzed', requestId: 'r1', analysis: { ...analysis, usage: usage1 } }], composed);
+    expect(withUsage.contextUsage).toEqual(usage1);
+    const next = run([
+      { type: 'draft-text', text: '두 번째 질문' },
+      { ...sent, requestId: 'r2' },
+      { type: 'analyzed', requestId: 'r2', analysis },
+    ], withUsage);
+    expect(next.contextUsage).toBeNull();
   });
 });

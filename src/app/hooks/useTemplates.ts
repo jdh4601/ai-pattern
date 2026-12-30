@@ -3,6 +3,14 @@ import type { OpenOptions, PatternEngine } from '../../shared/pattern';
 import type { Template } from '../dialog';
 import type { Screen } from './useScreen';
 
+/** The units are asked for when the template is started, so here they only have to show the shape. */
+function readTemplate(engine: PatternEngine, file: OpenedDxf): Template | null {
+  const opened = engine.open(file.text);
+  if (opened.ok) return { file, pattern: opened.value.pattern, needsUnits: false };
+  const guessed = opened.error.code === 'unknown-units' ? engine.open(file.text, { units: 'mm' }) : opened;
+  return guessed.ok ? { file, pattern: guessed.value.pattern, needsUnits: true } : null;
+}
+
 type OpenFile = (file: OpenedDxf, options?: OpenOptions) => void;
 
 /** Starts from a pattern in the template folder instead of a file chosen by the user. */
@@ -13,11 +21,11 @@ export function useTemplates(desktop: DesktopApi, engine: PatternEngine, screen:
       if (!files.ok) { screen.report(files.error); return; }
       // Another dialog may have been opened from the menu in the meantime.
       if (screen.latestDialog()) return;
-      const read = files.value.map((file) => ({ file, opened: engine.open(file.text) }));
+      const read = files.value.map((file) => ({ file, template: readTemplate(engine, file) }));
       screen.showDialog({
         name: 'templates',
-        templates: read.flatMap(({ file, opened }) => (opened.ok ? [{ file, pattern: opened.value.pattern }] : [])),
-        skipped: read.flatMap(({ file, opened }) => (opened.ok ? [] : [file.fileName])),
+        templates: read.flatMap(({ template }) => template ?? []),
+        skipped: read.flatMap(({ file, template }) => (template ? [] : [file.fileName])),
       });
     } catch (error) {
       screen.reportFailure('원형을 불러오지 못했습니다. 다시 시도해 주세요.', error);

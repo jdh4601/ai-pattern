@@ -1,12 +1,12 @@
 import { parseDxf } from './dxf/document';
 import { readPattern } from './pattern';
-import { counts, fixture, privateTest } from './private-fixtures';
+import { counts, fixture, openAnswered, privateTest } from './private-fixtures';
 import { block, dxf, line, point, poly, unwrap } from './sample';
 
 privateTest.each(Object.entries(counts))('%s sample size and units', (prefix, count) => {
-  const pattern = unwrap(readPattern(unwrap(parseDxf(fixture(prefix)))));
+  const { pattern } = openAnswered(fixture(prefix));
   expect(pattern.pieces.length).toBe(count);
-  expect(pattern.units).toBe(prefix === 'MEN_CLASSIC_TEE' ? 'inch' : 'mm');
+  expect(pattern.units).toBe({ MEN_CLASSIC_TEE: 'inch', 'clo2-': 'cm' }[prefix] ?? 'mm');
   expect(pattern.pieces.every(p => p.outline.length >= 4 && p.edges.length > 0)).toBe(true);
   if (prefix === 'SS17') {
     expect(pattern.size).toBe('50');

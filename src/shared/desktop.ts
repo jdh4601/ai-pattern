@@ -1,4 +1,5 @@
 import type { AiError, AttachmentInfo, PatternContext, SolutionAdvice, SolutionRequest, SymptomAnalysis } from './ai';
+import type { PieceDirections } from './pattern';
 import type { Result } from './result';
 import type { VersionRecord, VersionScope } from './version-history';
 
@@ -8,7 +9,13 @@ export interface FileError {
 }
 
 /** `documentId` stands for a path that only the main process knows. */
-export interface OpenedDxf { documentId: string; fileName: string; text: string }
+export interface OpenedDxf {
+  documentId: string;
+  fileName: string;
+  text: string;
+  /** The directions that the user has confirmed for a file with the same bytes. */
+  pieceUp?: PieceDirections;
+}
 export interface SavedDxf { fileName: string; originalFileName: string }
 
 export interface ConversationSummary { id: string; title: string; updatedAt: string }
@@ -29,6 +36,8 @@ export interface DesktopApi {
   openTemplateFolder(): Promise<Result<void, FileError>>;
   suggestExportName(documentId: string): Promise<string>;
   saveDxf(documentId: string, suggestedName: string, text: string): Promise<Result<SavedDxf, FileError>>;
+  /** Remembers confirmed directions for this file and for everything exported from it. */
+  saveDirections(documentId: string, pieceUp: PieceDirections): Promise<void>;
   pickAttachments(source: 'files' | 'folder'): Promise<Result<readonly AttachmentInfo[], FileError>>;
   /** Files that the user dropped on the window. A folder stands for the files in it. */
   attachDropped(files: readonly File[]): Promise<Result<readonly AttachmentInfo[], FileError>>;

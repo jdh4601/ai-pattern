@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 
-import type { AiError, AttachmentEvidence, AttachmentInfo, SymptomAnalysis, SymptomId } from './ai';
+import type { AiError, AttachmentEvidence, AttachmentInfo, ContextUsage, SymptomAnalysis, SymptomId } from './ai';
 import type { ConversationSummary } from './desktop';
 import type { ArmholeComparison, EdgeRef, EdgeRole, PatternEngine, PatternSession, PieceRole, Rect, SnapMode, SolutionPreview } from './pattern';
 
@@ -39,14 +39,27 @@ export interface ToolbarProps {
   onOpenTemplates(): void;
 }
 /** `message` replaces the tool hint, for example while a solution is shown. */
-export interface StatusBarProps { tool: Tool; message: string | null; snapMode: SnapMode; onSnapModeChange(mode: SnapMode): void }
+export interface StatusBarProps {
+  tool: Tool;
+  message: string | null;
+  snapMode: SnapMode;
+  onSnapModeChange(mode: SnapMode): void;
+  /** Shown between the message and the snap modes. */
+  children?: ReactNode;
+}
 /** The 400x168 close-up inside a solution. Fills its container. */
 export interface SolutionDrawingProps { preview: SolutionPreview }
 
 // ---- src/panel/index.ts exports Panel, ExportDialog, ExportDoneDialog, PieceDialog, ApiKeyDialog ----
 
 export interface MeasureRow { label: string; mm: number }
-export interface SentQuestion { text: string; attachments: readonly AttachmentInfo[]; selectionLabels: readonly string[] }
+export interface SentQuestion {
+  text: string;
+  attachments: readonly AttachmentInfo[];
+  selectionLabels: readonly string[];
+  /** Number of dragged areas when sent. Absent in older saved conversations. */
+  selectionCount?: number;
+}
 export interface SolutionCard {
   preview: SolutionPreview;
   title: string;
@@ -94,6 +107,8 @@ export interface PanelProps {
   focusRequest: number;
   /** Shown above the input. The draft is kept so that the question can be sent again. */
   error: AiError | null;
+  /** Token usage reported for the last completed reply in this conversation. */
+  contextUsage?: ContextUsage | null;
   history: readonly ConversationSummary[];
   /** The panel cannot import src/canvas, so the app passes SolutionDrawing in. */
   renderDrawing(preview: SolutionPreview): ReactNode;
@@ -110,6 +125,8 @@ export interface PanelProps {
   /** Sends the picked answer to the question of an unclear diagnosis. */
   onAnswerSymptom(id: SymptomId, answer: string): void;
   onSolutionIndexChange(index: number): void;
+  isComparingSolutions: boolean;
+  onCompareSolutions(): void;
   onApply(): void;
   /** Solutions go back to symptoms. The applied step has no buttons: undo and export are in the macOS menu. */
   onBack(): void;

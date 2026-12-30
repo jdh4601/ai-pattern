@@ -47,8 +47,8 @@ describe('statusMessage', () => {
   });
 
   test('describes the drawing only when a solution is drawn', () => {
-    expect(statusMessage(at(solutions))).toContain('바뀐 모양');
-    expect(statusMessage(at({ ...solutions, cards: [] }))).not.toContain('바뀐 모양');
+    expect(statusMessage(at(solutions))).toBe('주황색 선이 수정될 모양입니다. 적용하기를 누르면 바뀝니다');
+    expect(statusMessage(at({ ...solutions, cards: [] }))).not.toContain('주황색 선');
   });
 
   test('leaves the hint of the tool while composing', () => {

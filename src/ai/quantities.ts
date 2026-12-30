@@ -46,10 +46,10 @@ const valueOf = (number: string): number => {
   return Number(fraction[1] ?? 0) + Number(fraction[2]) / Number(fraction[3]);
 };
 
-const isCount = (number: string, before: string, after: string): boolean => {
+const isCount = (number: string, before: string, after: string, allowListMarker: boolean): boolean => {
   if (COUNTER.test(after) || ANGLE.test(number + after)) return true;
   if (!/^\d{1,2}$/.test(number)) return false;
-  return COUNTER.test(after.replace(COUNTED_LIST, '')) || (LIST_MARKER.test(after) && before.trim() === '');
+  return COUNTER.test(after.replace(COUNTED_LIST, '')) || (allowListMarker && LIST_MARKER.test(after) && before.trim() === '');
 };
 
 const readNumber = (text: string, number: string, start: number): Quantity => {
@@ -69,14 +69,14 @@ const readNumber = (text: string, number: string, start: number): Quantity => {
 };
 
 /** Signs are left out, because a text may say "22mm shorter" for -22. Counts such as "2가지" are not measurements. */
-export const quantitiesIn = (text: string): readonly Quantity[] => {
+export const quantitiesIn = (text: string, allowListMarker = true): readonly Quantity[] => {
   const found = [...text.matchAll(NUMBER)].flatMap((match): Quantity[] => {
     const [number] = match;
     if (isDate(number)) {
       const end = match.index + number.length;
       return number.split('.').map((part) => ({ number: normalize(part), mm: null, isRatio: false, step: 0, start: match.index, end }));
     }
-    const isCounted = isCount(number, text.slice(0, match.index), following(text, match.index + number.length));
+    const isCounted = isCount(number, text.slice(0, match.index), following(text, match.index + number.length), allowListMarker);
     return isCounted ? [] : [readNumber(text, number, match.index)];
   });
   // In "5~7mm" the unit belongs to both numbers.

@@ -1,6 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 
-import type { AiError } from '../shared/ai';
+import type { AiError, ContextUsage } from '../shared/ai';
 import type { Result } from '../shared/result';
 
 export interface ModelRequest {
@@ -11,6 +11,8 @@ export interface ModelRequest {
   onExtractedText?(attachmentId: string, text: string): void;
   /** Receives the whole reply so far each time it grows. An empty text means that the reply starts over. */
   onText?(text: string): void;
+  /** Receives token usage reported by the model when the reply succeeds. */
+  onUsage?(usage: ContextUsage): void;
   /** Whether a reply has the requested format, for services that cannot enforce it while streaming. */
   accepts?(text: string): boolean;
 }

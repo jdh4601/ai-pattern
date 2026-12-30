@@ -22,7 +22,7 @@ describe('describeQuestion', () => {
 
   it('describes an earlier match of the collar without an amount', () => {
     const history = [{ ...turn, appliedTitle: '카라 맞춤', appliedAdjustment: { kind: 'match-collar' } as const }];
-    expect(describeQuestion({ ...context, history })).toContain('카라 길이 맞춤(match-collar)"');
+    expect(describeQuestion({ ...context, history })).toContain('카라 길이 맞춤(match-collar) 목둘레의 100.0%"');
   });
 });
 
@@ -33,7 +33,7 @@ it('never shows a negative zero', () => {
 
 it('tells how far matching moves each end of the collar, because the reply may quote that amount', () => {
   const text = describeQuestion({ ...context, measurements: { ...context.measurements, neckTotal: 462, collarLength: 440 } });
-  expect(text).toContain('"카라 길이 맞춤에서 카라 한쪽 끝이 움직이는 양": "11.0mm (1.1cm)"');
+  expect(text).toContain('"카라를 목둘레와 같게 만들 때 카라 한쪽 끝이 움직이는 양": "11.0mm (1.1cm)"');
 });
 
 describe('describeSolutionRequest', () => {
@@ -70,6 +70,14 @@ describe('known numbers', () => {
 
 it('gives both tasks the same rules', () => {
   for (const system of [ANALYSIS_SYSTEM, SOLUTION_SYSTEM]) expect(system.startsWith(loadPatternRules())).toBe(true);
+});
+
+it('tells SOLUTION_SYSTEM there is no upper cap on proposals and explains how to handle requested counts', () => {
+  expect(SOLUTION_SYSTEM).not.toContain('0~3개');
+  expect(SOLUTION_SYSTEM).not.toContain('세 가지를 억지로 다 채우지 않는다');
+  expect(SOLUTION_SYSTEM).toContain('개수 상한은 없');
+  expect(SOLUTION_SYSTEM).toContain('서로 다른 원인이나 수정 방법을 먼저');
+  expect(SOLUTION_SYSTEM).toContain('summary에 모자란 이유');
 });
 
 test('a pattern without measurements sends its lines, which may then be quoted', () => {
@@ -122,4 +130,81 @@ describe('armhole and width changes', () => {
     expect(ask({ kind: 'change-width', part: 'sleeve', basis: 'girth', mm: 20, pieces: [{ pieceName: 'Sleeve', copies: 1 }] }))
       .toContain('소매통 조정(change-width) 전체 둘레 20.0mm 늘리기 (Sleeve)');
   });
+});
+
+describe('fit adjustments in the conversation', () => {
+  it('describes compound steps in order with their names and directions', () => {
+    const appliedAdjustment: Adjustment = { kind: 'compound', steps: [
+      { kind: 'change-shoulder-slope', mm: -4, pieceNames: ['FRONT'] },
+      { kind: 'shift-shoulder-seam', mm: 5, pieceNames: ['FRONT', 'BACK'] },
+      { kind: 'change-body-balance', mm: -7, pieceNames: ['BACK'] },
+      { kind: 'change-sleeve-cap', mm: 3, pieceNames: ['SLEEVE'] },
+    ] };
+    const ask = { ...context, history: [{ ...turn, appliedAdjustment }] };
+    const text = describeQuestion(ask);
+    expect(text).toContain('어깨 경사 조정(change-shoulder-slope) 4.0mm 내리기 (FRONT) → 어깨선 위치 조정(shift-shoulder-seam) 5.0mm 앞으로 (FRONT, BACK) → 앞뒤 기장 밸런스 조정(change-body-balance) 7.0mm 줄이기 (BACK) → 소매산 높이 조정(change-sleeve-cap) 3.0mm 올리기 (SLEEVE)');
+    for (const amount of ['4.0mm', '5.0mm', '7.0mm', '3.0mm']) expect(knownNumbersSource(ask)).toContain(amount);
+  });
+
+  it('asks for different kinds of methods first and keeps any manual-only methods in prose', () => {
+    expect(SOLUTION_SYSTEM).toContain('모자랄 때만 조정량을 달리한');
+    expect(SOLUTION_SYSTEM).toContain('그릴 수 없는 방법은 글로 따로 안내한다');
+    expect(SOLUTION_SYSTEM).toContain('실제로 제안한 수정안의 수와 이유');
+  });
+});
+
+describe('trial-verified fit abilities', () => {
+  const empty = { ...context, measurements: null, lines: [] };
+  const advertised = (value: Parameters<typeof describeQuestion>[0]) => describeQuestion(value).split('\n').find((line) => line.startsWith('이 도면'));
+
+  it('advertises only the tested operations and names of pieces or pairs', () => {
+    const fit = { ...empty, shoulderSlopePieces: ['FRONT-2'], shoulderSeamPairs: [['FRONT-2', 'BACK-3']], sleeveCapPieces: ['SLEEVE-4'] };
+    expect(advertised(fit)).toBe('이 도면에서 할 수 있는 수정: 어깨 경사 조정(change-shoulder-slope), 어깨선 위치 조정(shift-shoulder-seam), 소매산 높이 조정(change-sleeve-cap). 여기에 없는 수정은 이 도면에서 할 수 없다.');
+    const prompt = describeQuestion(fit);
+    expect(prompt).toContain('"어깨 경사를 바꿀 수 있는 조각": [\n  "FRONT-2"');
+    expect(prompt).toContain('"어깨선을 옮길 수 있는 앞판·뒤판 쌍(앞판부터)": [\n  [\n   "FRONT-2",\n   "BACK-3"');
+    expect(prompt).toContain('"소매산 높이를 바꿀 수 있는 조각": [\n  "SLEEVE-4"');
+    expect(prompt).not.toContain('앞뒤 기장 밸런스를 바꿀 수 있는 조각');
+    expect(namesOf(fit)).toContain('BACK-3');
+    expect(knownNumbersSource(fit)).not.toContain('BACK-3');
+  });
+
+  it('allows body balance and compound only if trial capability was supplied', () => {
+    const fit = { ...empty, bodyBalancePieces: ['BACK'], compoundAvailable: true };
+    expect(advertised(fit)).toContain('앞뒤 기장 밸런스 조정(change-body-balance), 묶음 수정(compound)');
+    expect(describeQuestion(fit)).toContain('"앞뒤 기장 밸런스를 바꿀 수 있는 조각": [\n  "BACK"');
+    expect(advertised({ ...empty, bodyBalancePieces: [], compoundAvailable: false })).toContain('canModify는 모두 false');
+  });
+});
+
+it('tells what cannot be changed with the reason, and the kind of each piece', () => {
+  const text = describeQuestion({
+    ...context, pieceNames: ['FRONT', 'LEG'], pieceKinds: ['앞판', null],
+    refusedChanges: [{ changes: ['어깨 경사'], pieces: ['FRONT'], reason: '해당 조각에서 어깨선과 암홀을 구분할 수 없습니다.' }],
+  });
+  expect(text).toMatch(/"이름": "FRONT",\s*"종류": "앞판"/);
+  expect(text).toMatch(/"이름": "LEG",\s*"종류": "모름"/);
+  expect(text).toContain('"할 수 없는 수정과 이유"');
+  expect(text).toContain('해당 조각에서 어깨선과 암홀을 구분할 수 없습니다.');
+  expect(ANALYSIS_SYSTEM).toContain('할 수 없는 수정과 이유');
+});
+
+it('gathers a requested number of solutions into one card and does not argue against the number', () => {
+  expect(ANALYSIS_SYSTEM).toContain('개수를 말하거나 한 번에, 또는 여러 개를 비교');
+  expect(ANALYSIS_SYSTEM).toContain('카드 하나에 모은다');
+  expect(ANALYSIS_SYSTEM).toContain('개수를 사양하거나');
+  expect(SOLUTION_SYSTEM).toContain('모든 원인');
+  expect(SOLUTION_SYSTEM).toContain('단독 수정, 묶음 수정, 방향이 반대인 안');
+  expect(SOLUTION_SYSTEM).toContain('모자랄 때만 조정량을 달리한');
+  expect(SOLUTION_SYSTEM).toContain('어느 원인일 때 맞는지');
+  expect(SOLUTION_SYSTEM).toContain('CAD에서 직접');
+});
+
+it('keeps first fitting amounts small, puts the first thing to try first and judges the balance by the hems', () => {
+  expect(SOLUTION_SYSTEM).toContain('3~5mm');
+  expect(SOLUTION_SYSTEM).toContain('묶음 안도 단계마다 5mm 이하');
+  expect(SOLUTION_SYSTEM).toContain('첫 가봉에서 먼저 해 볼 안');
+  expect(SOLUTION_SYSTEM).toContain('본재단에 쓰지 말라는 말은 되풀이하지 않는다');
+  expect(loadPatternRules()).toContain('앞밑단과 뒷밑단 중 어느 쪽이 들리는지');
+  expect(loadPatternRules()).toContain('뒤 상부를 늘리는 안과 줄이는 안을 함께');
 });

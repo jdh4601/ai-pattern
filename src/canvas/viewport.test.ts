@@ -16,6 +16,7 @@ import {
   panViewport,
   screenToSheet,
   sheetToScreen,
+  shouldFitAfterApply,
   zoomViewportAt,
 } from './viewport';
 import { createSampleSession } from './test-fixture';
@@ -196,5 +197,32 @@ describe('viewport math', () => {
     expect(negFiveTick?.major).toBe(true);
     expect(negFiveTick?.label).toBe('-5');
     expect(negFiveTick?.positionPx).toBeCloseTo(82.8 - 54, 4);
+  });
+
+  it('keeps viewport on apply when the new pattern remains in view, and refits only when it escapes view', () => {
+    const session = createSampleSession();
+    const fitted = fitPatternViewport(session.pattern, 958, 750);
+
+    // 1. Both before and after fit cleanly inside viewport -> keep viewport
+    expect(shouldFitAfterApply(session.pattern, session.pattern, fitted, 958, 750)).toBe(false);
+
+    // 2. Zoomed in on front neck (before already overflows viewport, after still intersects) -> keep viewport
+    const zoomedIn = zoomViewportAt(fitted, { x: 200, y: 120 }, 3);
+    expect(shouldFitAfterApply(session.pattern, session.pattern, zoomedIn, 958, 750)).toBe(false);
+
+    // 3. Pattern was fitted inside viewport, then a huge lengthening pushes it past the bottom -> refit
+    const muchLonger = {
+      ...session.pattern,
+      pieces: session.pattern.pieces.map((p) =>
+        p.id === 'front'
+          ? { ...p, outline: p.outline.map((pt) => (pt.y > 500 ? { ...pt, y: pt.y + 200 } : pt)) }
+          : p,
+      ),
+    };
+    expect(shouldFitAfterApply(session.pattern, muchLonger, fitted, 958, 750)).toBe(true);
+
+    // 4. User panned completely away from the pattern -> refit
+    const pannedAway = panViewport(fitted, 3000, 3000);
+    expect(shouldFitAfterApply(session.pattern, session.pattern, pannedAway, 958, 750)).toBe(true);
   });
 });

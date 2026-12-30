@@ -23,6 +23,7 @@ const setUp = (isTrusted = true) => {
     openTemplateFolder: jest.fn(async () => ok(undefined)),
     suggestExportName: jest.fn(async () => 'a_v2.dxf'),
     saveDxf: jest.fn(async () => ok({ fileName: 'a_v2.dxf', originalFileName: 'a.dxf' })),
+    saveDirections: jest.fn(async () => undefined),
     pickAttachments: jest.fn(async () => ok([])),
     attachDropped: jest.fn(async () => ok([])),
     removeAttachment: jest.fn(async () => undefined),
@@ -45,7 +46,7 @@ const setUp = (isTrusted = true) => {
 };
 
 const VALID: Readonly<Record<keyof DesktopHandlers, readonly unknown[]>> = {
-  openDxf: [], listTemplates: [], openTemplateFolder: [], suggestExportName: [ID], saveDxf: [ID, 'a.dxf', 'text'], pickAttachments: ['files'], attachDropped: [['/files/a.png']], removeAttachment: [ID],
+  openDxf: [], listTemplates: [], openTemplateFolder: [], suggestExportName: [ID], saveDxf: [ID, 'a.dxf', 'text'], saveDirections: [ID, { Front_M: 'down' }], pickAttachments: ['files'], attachDropped: [['/files/a.png']], removeAttachment: [ID],
   analyze: ['r1', context], propose: ['r1', solutionRequest], cancelAi: ['r1'], hasApiKey: [], setApiKey: ['key'],
   clearApiKey: [], listConversations: [], loadConversation: [ID], saveConversation: [record],
   loadVersionHistory: [ID, scope], appendVersion: [ID, scope, version],
@@ -100,7 +101,7 @@ it.each<[keyof DesktopHandlers, readonly unknown[]]>([
   ['hasApiKey', ['extra']],
   ['cancelAi', ['r1', 'extra']],
   ['loadConversation', ['../secret']],
-  ['loadVersionHistory', [ID, { size: 'M', units: 'cm' }]],
+  ['loadVersionHistory', [ID, { size: 'M', units: 'feet' }]],
 ])('%s does not act on wrong arguments', async (name, args) => {
   const { invoke, handlers } = setUp();
   await invoke(name, ...args);
@@ -192,6 +193,18 @@ it('propose accepts a pattern whose length alone can be changed', async () => {
 });
 
 
+it.each([[ID, { Front_M: 'sideways' }], [ID, { ['a'.repeat(1001)]: 'up' }], [ID]])('a direction with wrong arguments is refused: %j', async (...args) => {
+  const { invoke, handlers } = setUp();
+  await expect(invoke('saveDirections', ...args)).rejects.toThrow('확인한 방향을 저장하지 못했습니다.');
+  expect(handlers.saveDirections).not.toHaveBeenCalled();
+});
+
+it('tells the window when a direction could not be remembered', async () => {
+  const { invoke, handlers } = setUp();
+  handlers.saveDirections.mockRejectedValueOnce(new Error('/Users/x/secret'));
+  await expect(invoke('saveDirections', ID, { Front_M: 'down' })).rejects.toThrow('확인한 방향을 저장하지 못했습니다.');
+});
+
 it('version persistence rejects bad kinds and ids, and strips drawing data from metadata', async () => {
   const { invoke, handlers } = setUp();
   await expect(invoke('appendVersion', ID, scope, { ...version, id: '../secret' })).rejects.toThrow('수정 이력을 저장하지 못했습니다.');
@@ -199,4 +212,32 @@ it('version persistence rejects bad kinds and ids, and strips drawing data from 
   expect(handlers.appendVersion).not.toHaveBeenCalled();
   await invoke('appendVersion', ID, scope, { ...version, source: 'ignored', adjustment: { ...version.adjustment, points: [1, 2] } });
   expect(handlers.appendVersion).toHaveBeenCalledWith(ID, scope, version);
+});
+
+it('validates context usage returned to the renderer and strips invalid usage without breaking the reply', async () => {
+  const { invoke, handlers } = setUp();
+  handlers.analyze.mockResolvedValueOnce(ok({
+    ...analysisReply,
+    usage: { model: 'gpt-6.2-sol', usedTokens: 12_920, contextWindow: 258_400, secret: 'drop-me' } as never,
+  }));
+  expect(await invoke('analyze', 'r1', context)).toEqual(ok({
+    ...analysisReply,
+    usage: { model: 'gpt-6.2-sol', usedTokens: 12_920, contextWindow: 258_400 },
+  }));
+
+  handlers.analyze.mockResolvedValueOnce(ok({
+    ...analysisReply,
+    usage: { model: 'gpt-6.2-sol', usedTokens: -1, contextWindow: 0 } as never,
+  }));
+  expect(await invoke('analyze', 'r2', context)).toEqual(ok(analysisReply));
+
+  handlers.propose.mockResolvedValueOnce(ok({
+    summary: '요약',
+    proposals: [],
+    evidence: [],
+    usage: { model: '', usedTokens: Number.NaN, contextWindow: null } as never,
+  }));
+  expect(await invoke('propose', 'r3', solutionRequest)).toEqual(ok({
+    summary: '요약', proposals: [], evidence: [],
+  }));
 });

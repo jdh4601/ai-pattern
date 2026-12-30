@@ -201,3 +201,49 @@
   stroke-linejoin: round;
   pointer-events: none;
 }
+
+.previewDiffFill {
+  fill: rgba(255, 159, 10, 0.12);
+  stroke: none;
+  pointer-events: none;
+}
+
+.previewAfterInternal {
+  fill: none;
+  stroke: var(--change);
+  stroke-width: 1.7;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.previewAfterGrainline {
+  fill: none;
+  stroke: var(--change);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.previewAfterNotch {
+  fill: none;
+  stroke: var(--change);
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.up,
+.unknownUp {
+  fill: var(--secondary);
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.unknownUp {
+  fill: var(--change);
+  font-weight: 600;
+}

@@ -157,6 +157,44 @@ export function computePrimaryPatternBounds(pattern: Pattern): Rect | null {
   return boundsForPieces(targets, piecePlacementMap(pattern));
 }
 
+function screenRect(bounds: Rect, viewport: Viewport) {
+  const topLeft = sheetToScreen({ x: bounds.x, y: bounds.y }, viewport);
+  const bottomRight = sheetToScreen({ x: bounds.x + bounds.width, y: bounds.y + bounds.height }, viewport);
+  return { left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y };
+}
+
+function boundsFitsInViewport(bounds: Rect, viewport: Viewport, width: number, height: number): boolean {
+  const rect = screenRect(bounds, viewport);
+  return rect.left >= 0 && rect.top >= 0 && rect.right <= width && rect.bottom <= height;
+}
+
+function boundsIntersectsViewport(bounds: Rect, viewport: Viewport, width: number, height: number): boolean {
+  const rect = screenRect(bounds, viewport);
+  return rect.right > 0 && rect.left < width && rect.bottom > 0 && rect.top < height;
+}
+
+export function shouldFitAfterApply(
+  beforePattern: Pattern,
+  afterPattern: Pattern,
+  viewport: Viewport,
+  width: number,
+  height: number,
+): boolean {
+  if (width <= 0 || height <= 0) return false;
+  const afterBounds = computePrimaryPatternBounds(afterPattern);
+  if (!afterBounds) return false;
+  if (!boundsIntersectsViewport(afterBounds, viewport, width, height)) return true;
+  const beforeBounds = computePrimaryPatternBounds(beforePattern);
+  if (
+    beforeBounds &&
+    boundsFitsInViewport(beforeBounds, viewport, width, height) &&
+    !boundsFitsInViewport(afterBounds, viewport, width, height)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function fitPatternViewport(
   pattern: Pattern,
   width: number,

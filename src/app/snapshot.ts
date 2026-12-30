@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { COLLAR_RATIO } from '../shared/collar';
+import type { Adjustment } from '../shared/pattern';
 import type { ReadCard } from '../shared/ui';
 
 const edges = z.array(z.object({ pieceId: z.string(), edgeId: z.string() }));
@@ -11,9 +13,11 @@ const hasUniqueIds = (items: readonly { id: string }[]): boolean =>
 const neckAdjustments = [
   z.object({ kind: z.literal('raise-front-neck'), mm: amount }),
   z.object({ kind: z.literal('narrow-neck'), mm: amount }),
-  z.object({ kind: z.literal('match-collar') }),
+  z.object({ kind: z.literal('match-collar'), ratio: z.number().min(COLLAR_RATIO.min).max(COLLAR_RATIO.max).optional() }),
 ] as const;
-const adjustment = z.discriminatedUnion('kind', [
+const fitAmount = z.number().refine((mm) => mm !== 0);
+const fitPieces = z.array(z.string()).min(1);
+const individualAdjustment = z.discriminatedUnion('kind', [
   ...neckAdjustments,
   z.object({ kind: z.literal('change-length'), mm: z.number().refine((mm) => mm !== 0), pieceNames: z.array(z.string()).min(1) }),
   z.object({ kind: z.literal('change-armhole'), basis: z.enum(['depth', 'girth']), mm: z.number().refine((mm) => mm !== 0) }),
@@ -22,7 +26,18 @@ const adjustment = z.discriminatedUnion('kind', [
     mm: z.number().refine((mm) => mm !== 0),
     pieces: z.array(z.object({ pieceName: z.string(), copies: z.number().int().positive() })).min(1),
   }),
+  z.object({ kind: z.literal('change-shoulder-slope'), mm: fitAmount, pieceNames: fitPieces }),
+  z.object({ kind: z.literal('shift-shoulder-seam'), mm: fitAmount, pieceNames: fitPieces.length(2) }),
+  z.object({ kind: z.literal('change-body-balance'), mm: fitAmount, pieceNames: fitPieces }),
+  z.object({ kind: z.literal('change-sleeve-cap'), mm: fitAmount, pieceNames: fitPieces }),
 ]);
+const adjustment = z.union([
+  individualAdjustment,
+  z.object({ kind: z.literal('compound'), steps: z.array(individualAdjustment).min(2).max(4) }),
+]);
+
+/** Copies the adjustment into the validated, mutable saved form. */
+export const toSavedAdjustment = (change: Adjustment) => adjustment.parse(change);
 /** The kinds that existed when only the kind was saved. */
 const kind = z.enum(['raise-front-neck', 'narrow-neck', 'match-collar']);
 
@@ -74,7 +89,7 @@ const card = z.object({
   preview: z.object({
     measurementsBefore: measurements,
     measurementsAfter: measurements,
-    pieceLengths: z.array(comparison.extend({ name: z.string() })),
+    pieceLengths: z.array(comparison.extend({ name: z.string(), sideSeams: z.array(comparison).optional() })),
     armhole: z.object({
       girth: comparison, sleeveCap: comparison.nullable(),
       pieces: z.array(z.object({ name: z.string(), depth: comparison.nullable(), curve: comparison })),
@@ -89,6 +104,7 @@ const card = z.object({
 const question = z.object({
   text: z.string(),
   selectionLabels: z.array(z.string()),
+  selectionCount: z.number().int().min(0).optional(),
   attachments: z.array(z.object({
     id: z.string(), name: z.string(), kind: z.enum(['image', 'pdf', 'text', 'dxf']), bytes: z.number(), thumbnail: z.string().optional(),
   })),

@@ -8,10 +8,11 @@ import type { Draft, PanelProps } from '../shared/ui';
 import { AttachMenu } from './AttachMenu';
 import { AttachmentChips } from './AttachmentChips';
 import styles from './Composer.module.css';
+import { ContextGauge } from './ContextGauge';
 import { isComposing } from './isComposing';
 import { selectionLabel, useSelectionInset } from './selectionLayout';
 
-type ComposerProps = Pick<PanelProps, 'draft' | 'focusRequest' | 'onDraftTextChange' | 'onRemoveSelection' | 'onAttach' | 'onRemoveAttachment' | 'onSend'> & {
+type ComposerProps = Pick<PanelProps, 'draft' | 'focusRequest' | 'contextUsage' | 'onDraftTextChange' | 'onRemoveSelection' | 'onAttach' | 'onRemoveAttachment' | 'onSend'> & {
   isPending: boolean;
   /** True before the first question of a conversation. */
   isFirstQuestion: boolean;
@@ -90,10 +91,13 @@ export function Composer(props: ComposerProps) {
           <AttachMenu onAttach={props.onAttach} />
           <span className={styles.hint}>{hintFor(draft, props.isDraggingFiles)}</span>
         </div>
-        <button type="button" className={canSend ? `${styles.send} ${styles.sendActive}` : styles.send} aria-label="보내기"
-          disabled={!canSend} onClick={onSend}>
-          <img src={canSend ? sendActiveIcon : sendInactiveIcon} alt="" />
-        </button>
+        <div className={styles.footerEnd}>
+          {props.contextUsage && <ContextGauge usage={props.contextUsage} />}
+          <button type="button" className={canSend ? `${styles.send} ${styles.sendActive}` : styles.send} aria-label="보내기"
+            disabled={!canSend} onClick={onSend}>
+            <img src={canSend ? sendActiveIcon : sendInactiveIcon} alt="" />
+          </button>
+        </div>
       </div>
     </div>
   );

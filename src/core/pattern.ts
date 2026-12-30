@@ -1,31 +1,25 @@
 import type { Block, DxfDocument } from './dxf/document';
-import type { OpenOptions, Pattern, PatternError, PatternPiece, PieceRole, PiecePlacement } from '../shared/pattern';
+import type { OpenOptions, Pattern, PatternError, PatternPiece, PieceKind, PieceRole, PiecePlacement } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { contour, dot, factorFor, last, notchLayers, paths, splitEdges } from './geometry';
-import { canChangeLength } from './hem';
+import { lengthProblem } from './hem';
 import { recognize, upDirection } from './neck';
+import { orient } from './orientation';
+import { directionsFor, withCategory } from './other-sizes';
+import { kindsOf } from './piece-kind';
 
-const SECONDARY_PART = /(?:^|[\s_-])(?:sleeves?|pocket|cuff|placket|yoke|facing|panel|tab|hood|stand)(?:$|[\s_-])/i;
+const roleOf = (kind: PieceKind | null): PieceRole | null => kind === 'front' || kind === 'back' || kind === 'collar' ? kind : null;
 
-function identify(name: string): PieceRole | null {
-  const base = name.trim().replace(/(?:[\s_-]self(?:fabric)?)(?:[\s_-]\d+)?$/i, '');
-  if (SECONDARY_PART.test(base)) return null;
-  if (/(?:(?:^|[\s_\d-]|\d[A-Z])FR|(?:^|[\s_-])(?:FRONT(?:[\s_-](?:BODY|BODICE))?|앞판|앞몸판))$/i.test(base)) return 'front';
-  if (/(?:(?:^|[\s_\d-]|\d[A-Z])BK|(?:^|[\s_-])(?:BACK(?:[\s_-](?:BODY|BODICE))?|뒤판|뒤몸판))$/i.test(base)) return 'back';
-  if (/(?:(?:^|[\s_\d-]|\d[A-Z])CO|(?:^|[\s_-])(?:COLLAR|카라|칼라|에리))$/i.test(base)) return 'collar';
-  return null;
-}
-
-function pieceRoles(blocks: Block[], options: OpenOptions) {
+function pieceRoles(blocks: Block[], kinds: readonly (PieceKind | null)[], options: OpenOptions) {
   const manual = blocks.map(b => options.pieceRoles?.[b.id]);
-  const guess = blocks.map((b, i) => manual[i] ?? identify(b.name));
+  const guess = blocks.map((_, i) => manual[i] ?? roleOf(kinds[i]!));
   const roles = guess.map((role, i) =>
     manual[i] ?? (guess.indexOf(role) === guess.lastIndexOf(role) ? role : null));
   const complete = roles.includes('front') && roles.includes('back') && roles.includes('collar');
   return roles.map(role => role ?? (complete ? 'other' : null));
 }
 
-function makePiece(block: Block, role: PieceRole | null, factor: number): PatternPiece | null {
+function makePiece(block: Block, role: PieceRole | null, kind: PieceKind | null, factor: number): PatternPiece | null {
   const outline = contour(block, 1, factor);
   if (!outline) return null;
   const grain = paths(block, 7, factor)[0];
@@ -37,7 +31,7 @@ function makePiece(block: Block, role: PieceRole | null, factor: number): Patter
     points, id: 'seam-' + i, role: 'other' as const,
   }));
   return {
-    id: block.id, name: block.name, role, outline, edges,
+    id: block.id, name: block.name, role, kind, outline, edges,
     grainline: grain && grain.length >= 2 ? [grain[0]!, last(grain)] : null,
     internalLines: [...(internal.length ? internal : paths(block, 85, factor)), ...seams],
     notches: notchLayers.flatMap(layer => paths(block, layer, factor).flat()),
@@ -79,6 +73,22 @@ function place(pieces: PatternPiece[]): PiecePlacement[] {
   });
 }
 
+/** No garment has only pieces shorter than this, in millimetres. */
+const SMALLEST_GARMENT = 150;
+
+function longestSide({ outline }: PatternPiece): number {
+  const xs = outline.map(({ x }) => x), ys = outline.map(({ y }) => y);
+  return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+}
+
+/** METRIC should mean millimetres, but some programs write centimetres under the same label. */
+const unitsInDoubt = (longest: number) => err({ code: 'unknown-units',
+  message: `밀리미터로 읽으면 가장 큰 조각의 길이가 ${longest.toFixed(0)}mm밖에 되지 않습니다. 파일의 실제 단위를 선택해 주세요. ` +
+    `cm이면 ${(longest * factorFor('cm')).toFixed(0)}mm, 인치이면 ${(longest * factorFor('inch')).toFixed(0)}mm입니다.` } as const);
+
+const OPEN_OUTLINE = '외곽선이 끊어져 있거나 닫혀 있지 않아 도면에 표시하지 않았습니다. 원본 CAD에서 외곽선을 이어 주세요.';
+const REPEATED = '같은 이름의 조각이 둘 이상 있어 구분할 수 없습니다. 원본 CAD에서 이름을 다르게 바꿔 주세요.';
+
 export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result<Pattern, PatternError> {
   const units = options.units ?? ({ METRIC: 'mm', MM: 'mm', ENGLISH: 'inch', INCH: 'inch' } as
     Record<string, Pattern['units']>)[doc.units];
@@ -88,21 +98,35 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
   if (!size) return err({ code: 'size-required', message: '열 사이즈를 선택해 주세요.', sizes });
   const blocks = doc.blocks.filter(b => b.size === size);
   if (!blocks.length) return err({ code: 'size-not-found', message: '해당 사이즈가 없습니다.', sizes });
-  const roles = pieceRoles(blocks, options);
+  const kinds = kindsOf(blocks.map((block) => withCategory(block, doc)));
+  const roles = pieceRoles(blocks, kinds, options);
   const pieces: PatternPiece[] = [];
+  const unreadable = new Map<string, string>();
+  const sources: Block[] = [];
   const invalid = (block: Block) => err({ code: 'invalid-geometry',
     message: '조각 ‘' + block.name + '’의 이름이나 외곽선 연결을 확인해 주세요.' } as const);
   for (const [i, block] of blocks.entries()) {
     const role = roles[i]!;
-    const piece = makePiece(block, role, factorFor(units));
-    if (!piece || blocks.some(b => b !== block && b.id === block.id)) {
+    const piece = makePiece(block, role, kinds[i]!, factorFor(units));
+    const isRepeated = blocks.some(b => b !== block && b.id === block.id);
+    if (!piece || isRepeated) {
       if (role && role !== 'other') return invalid(block);
+      // A block without any outline holds notes and is no piece.
+      if (block.paths.some(({ layer }) => layer === 1)) unreadable.set(block.name, isRepeated ? REPEATED : OPEN_OUTLINE);
       continue;
     }
     const recognized = block.paths.some(p => p.layer === 14)
       ? piece : recognize(piece, paths(block, 6, factorFor(units)), options);
-    pieces.push(canChangeLength(recognized, block) ? { ...recognized, canChangeLength: true } : recognized);
+    pieces.push(recognized);
+    sources.push(block);
   }
   if (!pieces.length) return invalid(blocks[0]!);
-  return ok({ styleName: doc.styleName, units, sizes, size, pieces, placements: place(pieces) });
+  const longest = Math.max(...pieces.map(longestSide));
+  if (!options.units && doc.units === 'METRIC' && longest < SMALLEST_GARMENT) return unitsInDoubt(longest);
+  const oriented = orient(pieces, directionsFor(blocks, doc, options)).map((piece, i): PatternPiece => {
+    const blocked = lengthProblem(piece, sources[i]!); // one source was kept for every piece
+    return blocked ? { ...piece, blocked } : { ...piece, canChangeLength: true };
+  });
+  return ok({ styleName: doc.styleName, units, sizes, size, pieces: oriented, placements: place(oriented),
+    ...(unreadable.size ? { unreadable: [...unreadable].map(([name, message]) => ({ name, message })) } : {}) });
 }

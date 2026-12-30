@@ -50,18 +50,24 @@ API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol
 | 치수를 계산할 수 없는 패턴의 질문 | `src/app/lines.ts`가 선의 위치, 모양, 길이를 AI에 전달한다. 이런 패턴에서는 목과 카라를 수정할 수 없다 |
 | 도면마다 AI가 제안할 수 있는 수정 | `src/app/abilities.ts`가 작은 조정을 시험해 되는 것만 알리고, `src/ai/prompt.ts`의 `possibleChanges`가 목록을 만든다. 수정 종류를 추가하면 `src/shared/pattern.ts`의 `Adjustment`, `contract.ts`, `electron/ipc-schemas.ts`, `src/app/snapshot.ts`도 함께 고친다 |
 | 암홀, 품, 소매통 수정 | `src/core/armhole*.ts`, `src/core/width*.ts` |
-| 기장 수정 | `src/core/hem.ts`. 다트와 노치를 피한 높이에서 도면을 늘리거나 줄인다. 식서가 세로인 조각만 지원한다 |
+| 기장 수정 | `src/core/hem.ts`. 다트와 노치를 피한 높이에서 도면을 늘리거나 줄인다. 바꿀 수 없는 이유는 `lengthProblem`이 정한다 |
+| 조각의 위아래 방향 | `src/core/orientation.ts`. 가로로 그린 도면도 좌표를 돌리지 않고 위쪽 방향(`up`)만 정한다. 이름이나 `CATEGORY`로 종류를 아는 조각만 모양으로 확정한다. 그 밖에는 사용자가 `src/app/PieceStatusDialog.tsx`에서 확인하기 전까지 수정하지 않는다. 식서선의 시작과 끝만 보고 위를 정하지 않는다. 다른 조각을 근거로 추정한 방향(`convention`)도 화면에서 한 번에 확인받은 뒤에만 수정을 허용한다. 근거가 자기 모양이나 식서선뿐이면 `upHint`에 적는다. 같은 조각의 다른 사이즈에서 받은 답과 `CATEGORY`는 `other-sizes.ts`가 이어 쓴다 |
+| 파일마다 사용자가 확인한 내용 저장 | `electron/file-notes.ts`. DXF에는 쓰지 않고, 파일 내용의 해시로 앱 데이터에 저장한다. 내보낸 파일의 해시에도 복사한다. 버전 번호가 있으며 모르는 항목은 지우지 않는다 |
+| 조각 종류 판별(앞판, 소매, 바지, 부속) | `src/core/piece-kind.ts`. 이름과 `CATEGORY`가 다르면 정하지 않는다 |
+| 파일 단위(mm, cm, inch) | `src/core/pattern.ts`의 `unitsInDoubt`. METRIC인데 가장 큰 조각이 150mm보다 작으면 묻는다 |
 | 수정 이력과 실행 취소·다시 실행 | `src/app/versions.ts`, `src/app/state.ts`, `src/app/hooks/useVersionHistory.ts`. 화면은 `src/history/VersionHistoryPanel.tsx`, 파일 저장은 `electron/version-history.ts` |
 | 저장된 대화의 형식 변경 | `src/app/snapshot.ts`. 버전을 올리고 이전 버전을 변환한다. 모든 답변을 `log`에 저장하며, DXF가 없거나 다른 파일이 열려 있으면 `conversation.ts`가 읽기 전용으로 연다 |
 | 답변 방식 수정 | `src/ai/prompt.ts`의 `ANALYSIS_SYSTEM`. 답변은 자유로운 글로 쓰고, 카드는 누를 수 있는 항목(도면 수정, 되묻기)에만 쓴다. `advisor.ts`의 `withoutDeadEnds`가 나머지를 본문으로 옮긴다 |
 | 답변의 마크다운 표시(굵게, 목록, 표) | `src/panel/Markdown.tsx`. 링크, 이미지, HTML은 일부러 표시하지 않는다. 수치 검사에서 마크다운 구조를 지키는 코드는 `src/ai/reason.ts`의 `keepSentences` |
-| 도면에서 여러 영역 선택(Shift + 드래그) | `src/canvas/selection.ts`의 `resolveDragSelection`, 공통 함수는 `src/shared/selection.ts`. 입력창의 표시와 줄바꿈은 `src/panel/selectionLayout.ts` |
+| 도면에서 여러 영역 선택(Shift + 드래그) | `src/canvas/selection.ts`의 `resolveDragSelection`, 공통 함수는 `src/shared/selection.ts`. 입력창의 표시와 줄바꿈은 `src/panel/selectionLayout.ts`, 보낸 말풍선은 `src/panel/QuestionBubble.tsx` |
+| 여러 해결안 비교 | `src/canvas/CompareView.tsx`, `compare-layout.ts`. 조각별 같은 배율과 위치에서 수정 전후를 비교하고 선택한 안으로 돌아간다 |
 | 이전 대화 표시 | `src/app/view.ts`의 `toPastBlocks`, `src/panel/PastConversation.tsx` |
 | 프롬프트와 패턴 규칙 수정 | `src/ai/prompt.ts`, `src/ai/pattern-rules.md` |
 | AI에게 지식 추가(용어, 현장 관행) | `src/ai/knowledge/`에 `# 제목`으로 시작하는 md 파일을 넣는다. 매 질문에 모두 전달되므로 짧게 쓴다. 반드시 지켜야 하는 규칙은 `pattern-rules.md`에 쓴다 |
 | AI 응답 형식 검사 | `src/ai/contract.ts` |
 | AI가 쓴 수치 검사 | `src/ai/check-numbers.ts`, `evidence.ts`, `quantities.ts`. 앱의 치수, 질문, 첨부에 없는 수치는 화면에 표시하지 않는다 |
 | 답변을 쓰는 동안 화면에 표시(스트리밍) | `src/ai/draft.ts`가 완성되지 않은 JSON에서 본문을 읽고, `advisor.ts`의 `createDraftReader`가 수치 검사를 통과한 문장만 내보낸다. 화면은 `src/panel/StreamingAnswer.tsx`, 타자 효과는 `typedText.ts` |
+| 모델 컨텍스트 사용량 표시 | `src/ai/usage.ts`가 Codex·Gemini·Claude 응답의 보고된 토큰 사용량을 읽고, `electron/ipc-schemas.ts`의 `contextUsage`로 검사해 화면에 넘긴다. 화면은 `src/panel/ContextGauge.tsx` |
 | CLI 실행, 시간 제한, 취소 | `src/ai/cli-process.ts`. Codex는 `cli.ts`(스트리밍은 `codex-server.ts`), Gemini는 `agy-cli.ts`, 전환 조건은 `fallback.ts` |
 | CLI 오류 문구 | `src/ai/cli-result.ts`와 `agy-cli.ts`의 오류 표 |
 

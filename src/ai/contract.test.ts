@@ -51,10 +51,19 @@ describe('evidence', () => {
 });
 
 describe('parseAdvice', () => {
-  it('accepts 0 to 3 unique proposals in any order', () => {
+  it('accepts zero, one, three, or ten unique proposals without capping the count', () => {
     expect(parseAdvice(json(adviceReply), [])).toEqual({ ok: true, value: adviceReply });
     expect(parseAdvice(json({ ...adviceReply, proposals: [] }), []).ok).toBe(true);
     expect(parseAdvice(json({ ...adviceReply, proposals: [adviceReply.proposals[2]!] }), []).ok).toBe(true);
+
+    const ten = Array.from({ length: 10 }, (_, i) => ({
+      ...adviceReply.proposals[0]!,
+      adjustment: { kind: 'raise-front-neck' as const, mm: i + 1 },
+      title: `수정안 ${i + 1}`,
+    }));
+    const parsed = parseAdvice(json({ ...adviceReply, proposals: ten }), []);
+    expect(parsed.ok && parsed.value.proposals).toHaveLength(10);
+    expect(parsed.ok && parsed.value.proposals.map(({ title }) => title)).toEqual(ten.map(({ title }) => title));
   });
 
   it.each([0.1, 7, 500])('accepts positive mm amount %s', (mm) => {
@@ -82,16 +91,26 @@ describe('a usable reply that offers too much', () => {
 
   it('may offer one kind with different amounts, to compare them', () => {
     expect(adjustmentsOf(withAmount(3), withAmount(2), match)).toEqual([
-      { kind: 'narrow-neck', mm: 3 }, { kind: 'narrow-neck', mm: 2 }, { kind: 'match-collar' },
+      { kind: 'narrow-neck', mm: 3 }, { kind: 'narrow-neck', mm: 2 }, { kind: 'match-collar', ratio: 1 },
     ]);
   });
 
   it('drops a proposal that repeats an earlier one', () => {
-    expect(adjustmentsOf(withAmount(3), match, withAmount(3), match)).toEqual([{ kind: 'narrow-neck', mm: 3 }, { kind: 'match-collar' }]);
+    expect(adjustmentsOf(withAmount(3), match, withAmount(3), match)).toEqual([{ kind: 'narrow-neck', mm: 3 }, { kind: 'match-collar', ratio: 1 }]);
   });
 
-  it('keeps the best three solutions and the best five diagnoses', () => {
-    expect(adjustmentsOf(raise, narrow, match, withAmount(2))).toEqual([raise, narrow, match].map(({ adjustment }) => adjustment));
+  it('drops repeated proposals across more than three options while keeping every unique proposal', () => {
+    const distinct = [
+      match,
+      ...([1, 2, 3, 4, 5].map((mm) => ({ ...raise, adjustment: { kind: 'raise-front-neck' as const, mm } }))),
+      ...([1, 2, 3, 4].map((mm) => withAmount(mm))),
+    ];
+    const withDupes = [...distinct, withAmount(2), match, { ...raise, adjustment: { kind: 'raise-front-neck' as const, mm: 3 } }];
+    expect(adjustmentsOf(...withDupes)).toEqual(distinct.map(({ adjustment }) => adjustment));
+  });
+
+  it('keeps all distinct solutions without an upper limit while keeping the best five diagnoses', () => {
+    expect(adjustmentsOf(raise, narrow, match, withAmount(2))).toEqual([raise, narrow, match, withAmount(2)].map(({ adjustment }) => adjustment));
     const symptoms = Array.from({ length: 7 }, (_, i) => ({ ...analysisReply.symptoms[0]!, id: `s-${i}` }));
     const reply = parseAnalysis(json({ ...analysisReply, symptoms }), []);
     expect(reply.ok && reply.value.symptoms.map(({ id }) => id)).toEqual(['s-0', 's-1', 's-2', 's-3', 's-4']);
@@ -173,4 +192,35 @@ describe('armhole and width proposals', () => {
     { kind: 'change-armhole', basis: 'depth', mm: 0 }, { kind: 'change-armhole', mm: 5 },
     { ...width, pieces: [] }, { ...width, pieces: [...width.pieces, ...width.pieces] }, { ...width, pieces: [{ pieceName: 'Body_Front', copies: 0.5 }] },
   ])('refuses an incomplete change %#', (adjustment) => { expect(reply(adjustment).ok).toBe(false); });
+});
+
+it('discards invented evidence when there were no attachments, keeping the valid reply', () => {
+  const evidence = [{ attachmentId: 'imaginary', note: '사진이 있습니다.' }];
+  expect(parseAnalysis(json({ ...analysisReply, evidence }), [])).toEqual({ ok: true, value: analysisReply });
+  expect(parseAdvice(json({ ...adviceReply, evidence }), [])).toEqual({ ok: true, value: adviceReply });
+  expect(parseAdvice(json({ ...adviceReply, evidence }), ['real']).ok).toBe(false);
+});
+
+describe('fit and compound proposals', () => {
+  const proposal = { ...adviceReply.proposals[0]! };
+  const read = (adjustment: object) => parseAdvice(json({ ...adviceReply, proposals: [{ ...proposal, adjustment }] }), []);
+  const slope = { kind: 'change-shoulder-slope', mm: -4, pieceNames: ['FRONT'] };
+  const shift = { kind: 'shift-shoulder-seam', mm: 5, pieceNames: ['FRONT', 'BACK'] };
+  const balance = { kind: 'change-body-balance', mm: 7, pieceNames: ['BACK'] };
+  const cap = { kind: 'change-sleeve-cap', mm: -3, pieceNames: ['SLEEVE'] };
+
+  it.each([slope, shift, balance, cap, { kind: 'compound', steps: [slope, shift, balance, cap] }])('accepts $kind', (adjustment) => {
+    expect(read(adjustment)).toMatchObject({ ok: true, value: { proposals: [{ adjustment }] } });
+  });
+
+  it.each([
+    { ...slope, mm: 0 }, { ...slope, pieceNames: [] }, { ...slope, pieceNames: ['FRONT', 'FRONT'] },
+    { ...shift, pieceNames: ['FRONT'] }, { ...shift, pieceNames: ['FRONT', 'BACK', 'SIDE'] },
+    { ...balance, pieceNames: [''] }, { ...cap, mm: '3' },
+    { kind: 'compound', steps: [slope] }, { kind: 'compound', steps: [slope, shift, balance, cap, slope] },
+    { kind: 'compound', steps: [slope, { kind: 'compound', steps: [balance, cap] }] },
+    { kind: 'compound', steps: [slope, { ...cap, mm: 0 }] },
+  ])('rejects an invalid change %#', (adjustment) => {
+    expect(read(adjustment).ok).toBe(false);
+  });
 });

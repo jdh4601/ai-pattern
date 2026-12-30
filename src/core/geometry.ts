@@ -1,7 +1,8 @@
 import type { Point, Pattern, PatternEdge } from '../shared/pattern';
 import type { Block, DxfDocument } from './dxf/document';
 
-export const factorFor = (units: Pattern['units']) => units === 'inch' ? 25.4 : 1;
+const MM_PER_UNIT: Readonly<Record<Pattern['units'], number>> = { mm: 1, cm: 10, inch: 25.4 };
+export const factorFor = (units: Pattern['units']) => MM_PER_UNIT[units];
 
 export function blockFor(doc: DxfDocument, pattern: Pattern, id: string) {
   return doc.blocks.find(b => b.id === id && b.size === pattern.size);
@@ -104,4 +105,15 @@ export function splitEdges(outline: readonly Point[]): PatternEdge[] {
     const points = end > start ? ring.slice(start, end + 1) : ring.slice(start).concat(ring.slice(0, end + 1));
     return { id: String(start), role: 'other', points };
   });
+}
+
+/** Corners of the smallest convex shape around the points, counterclockwise. */
+export function convexHull(points: readonly Point[]): Point[] {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const chain = (line: readonly Point[]) => line.reduce<Point[]>((kept, p) => {
+    while (kept.length > 1 && cross(sub(last(kept), kept[kept.length - 2]!), sub(p, last(kept))) <= 0) kept.pop();
+    kept.push(p);
+    return kept;
+  }, []).slice(0, -1);
+  return [...chain(sorted), ...chain([...sorted].reverse())];
 }

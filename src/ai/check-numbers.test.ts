@@ -114,3 +114,19 @@ it('knows the whole and the single amount of a width change', () => {
   expect(amountsOf({ kind: 'change-width', part: 'body', basis: 'piece', mm: -10, pieces })).toBe('10mm 40mm');
   expect(amountsOf({ kind: 'change-armhole', basis: 'girth', mm: -20 })).toBe('20mm');
 });
+
+it('accepts the amounts of each fit step without inventing a sum', () => {
+  const adjustment = {
+    kind: 'compound' as const,
+    steps: [
+      { kind: 'change-shoulder-slope' as const, mm: -4, pieceNames: ['FRONT'] },
+      { kind: 'shift-shoulder-seam' as const, mm: 5, pieceNames: ['FRONT', 'BACK'] },
+      { kind: 'change-body-balance' as const, mm: 7, pieceNames: ['BACK'] },
+      { kind: 'change-sleeve-cap' as const, mm: -3, pieceNames: ['SLEEVE'] },
+    ],
+  };
+  expect(amountsOf(adjustment)).toBe('4mm 5mm 7mm 3mm');
+  const guide = '앞 어깨를 4mm 내리고 어깨선을 5mm 앞으로 이동합니다.';
+  const { proposals } = checkAdvice({ ...advice, proposals: [{ ...proposal, adjustment, guide, description: ['모두 19mm 바꿉니다.', '뒤 기장은 7mm, 소매산은 3mm 조정합니다.'] }] }, known);
+  expect(proposals[0]).toMatchObject({ guide, description: ['뒤 기장은 7mm, 소매산은 3mm 조정합니다.'] });
+});

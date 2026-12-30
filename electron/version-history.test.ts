@@ -30,6 +30,7 @@ it('stores only validated version metadata and keeps both branches in append ord
   expect(saved).toEqual([record(1), record(2, id(1)), record(3, id(1))]);
   expect(await reopened.load(HASH, { size: 'L', units: 'mm' })).toEqual([]);
   expect(await reopened.load(HASH, { size: 'M', units: 'inch' })).toEqual([]);
+  expect(await reopened.load(HASH, { size: 'M', units: 'cm' })).toEqual([]);
   expect(await reopened.load('b'.repeat(64), scope)).toEqual([]);
 });
 

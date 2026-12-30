@@ -17,6 +17,8 @@ interface SolutionViewProps {
   attachments: readonly AttachmentInfo[];
   renderDrawing(preview: SolutionPreview): ReactNode;
   onIndexChange(index: number): void;
+  isComparing: boolean;
+  onCompare(): void;
 }
 
 function Pager({ index, count, onIndexChange }: { index: number; count: number; onIndexChange(index: number): void }) {
@@ -94,7 +96,7 @@ export function PastSolutions({ summary, cards }: { summary: string; cards: read
   );
 }
 
-export function SolutionView({ summary, cards, index, evidence, attachments, renderDrawing, onIndexChange }: SolutionViewProps) {
+export function SolutionView({ summary, cards, index, evidence, attachments, renderDrawing, onIndexChange, isComparing, onCompare }: SolutionViewProps) {
   const card = cards[index];
   if (!card) {
     return (
@@ -113,6 +115,7 @@ export function SolutionView({ summary, cards, index, evidence, attachments, ren
         <SolutionLabel guide={card.guide} />
         <Pager index={index} count={cards.length} onIndexChange={onIndexChange} />
       </div>
+      {cards.length > 1 && <button type="button" className={styles.compare} aria-expanded={isComparing} onClick={event => { event.currentTarget.focus(); onCompare(); }}>모두 비교</button>}
       <div className={styles.drawing}>{renderDrawing(card.preview)}</div>
       <SolutionBody card={card} />
       <div className={styles.evidenceWrap}>
@@ -122,13 +125,13 @@ export function SolutionView({ summary, cards, index, evidence, attachments, ren
   );
 }
 
-interface SolutionActionsProps { canApply: boolean; onBack(): void; onApply(): void }
+interface SolutionActionsProps { canApply: boolean; isComparing: boolean; onBack(): void; onApply(): void }
 
-export function SolutionActions({ canApply, onBack, onApply }: SolutionActionsProps) {
+export function SolutionActions({ canApply, isComparing, onBack, onApply }: SolutionActionsProps) {
   return (
     <div className={styles.footer}>
       <button type="button" className={styles.back} onClick={onBack}>돌아가기</button>
-      {canApply && <button type="button" className={styles.apply} onClick={onApply}>적용하기</button>}
+      {canApply && <button type="button" className={styles.apply} disabled={isComparing} onClick={onApply}>적용하기</button>}
     </div>
   );
 }

@@ -1,10 +1,12 @@
 import { z } from 'zod';
 
-import type { AiError } from '../shared/ai';
+import type { AiError, ContextUsage } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
 import type { ProcessEnd } from './cli-process';
+import { MODEL } from './codex-options';
 import { aiError } from './errors';
+import { readCodexExecUsage } from './usage';
 
 /** The parts of the Codex JSONL stream that decide the outcome. */
 export interface CliOutcome {
@@ -13,6 +15,7 @@ export interface CliOutcome {
   completed: boolean;
   failed: boolean;
   errorMessage: string | null;
+  usage: ContextUsage | null;
 }
 
 export const EMPTY_OUTCOME: CliOutcome = {
@@ -21,6 +24,7 @@ export const EMPTY_OUTCOME: CliOutcome = {
   completed: false,
   failed: false,
   errorMessage: null,
+  usage: null,
 };
 
 const parseLine = (line: string): unknown => {
@@ -58,7 +62,10 @@ export const readLine = (outcome: CliOutcome, line: string): CliOutcome => {
 
   const agent = agentMessageEvent.safeParse(message);
   if (agent.success) return withAgentMessage(outcome, agent.data.item.text, agent.data.item.phase);
-  if (turnCompletedEvent.safeParse(message).success) return { ...outcome, completed: true };
+  if (turnCompletedEvent.safeParse(message).success) {
+    const usage = readCodexExecUsage(message, MODEL) ?? outcome.usage;
+    return { ...outcome, completed: true, usage };
+  }
 
   const failed = turnFailedEvent.safeParse(message);
   if (failed.success) return { ...outcome, failed: true, errorMessage: failed.data.error.message };

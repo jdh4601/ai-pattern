@@ -16,9 +16,10 @@ The demo shortens a sample jacket by 3 cm, makes the armhole 1 cm shallower, and
 - **Start from a template.** Pick a pattern by its drawing from **원형** (template) in the toolbar. The app comes with 11 templates, and you can add the DXF files you use often.
 - **Point at a part.** Drag over the drawing, and the measurements of that part go along with your question.
 - **Attach references.** Drop a technical sketch or a work order on the chat panel. It reads images, PDF, text and DXF files.
-- **Compare before applying.** Changed lines are shown in orange, and measurements as `76.7 → 73.7`.
+- **Compare before applying.** Changed lines are shown in orange, and measurements as `76.7 → 73.7`. With two or more solutions, click **모두 비교** (compare all) to see their drawings, changed measurements, and warning counts side by side. Pick a solution, then apply it.
 - **Go back to any version.** Applied changes are listed in the history, which opens on the left when you click **수정 이력** (history) in the toolbar. They are still there when you open the file again.
 - **Use workshop terms.** It knows the Korean sewing-room vocabulary, such as 사이바 (side panel), 미까시 (facing) and 이세 (ease).
+- **See context usage.** Next to the send button, the app shows how much of the model's context window the last reply used when reported (or only the token count when the total size is not reported). Hover or focus it for details.
 
 ### What the AI can change by itself
 
@@ -71,7 +72,8 @@ To build an app, run `npm run package`. It creates `release/mac-arm64/AI Pattern
 
 ## Limitations
 
-- The app often cannot change pieces with a horizontal grainline, pieces whose name does not tell which part they are, or pieces with internal lines that touch the line to be changed.
+- When the shape of a piece does not show which end is up, the length can be changed only after you confirm the direction with **방향 확인** (confirm direction) in the status bar.
+- The app often cannot change pieces whose name does not tell which part they are, or pieces with internal lines that touch the line to be changed.
 - With a two-piece sleeve, you need to match the sleeve cap by hand after changing the armhole.
 - Drawing lines and curves, slashing, editing notches and seam allowances, and grading are not supported.
 - Always check seam allowances, notches and matching seams yourself before cutting.

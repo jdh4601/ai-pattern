@@ -26,6 +26,8 @@ export interface PatternContext {
   styleName: string;
   size: string;
   pieceNames: readonly string[];
+  /** The kind of each piece in the order of `pieceNames`, as Korean copy. null: not known. */
+  pieceKinds?: readonly (string | null)[];
   selection: readonly { label: string; mm: number }[];
   /** null when the neck and collar cannot be measured. Then neck-dependent adjustments cannot be calculated. */
   measurements: Measurements | null;
@@ -38,9 +40,21 @@ export interface PatternContext {
   /** The pieces whose width can be changed, with their present width. */
   bodyWidthPieces?: readonly { label: string; mm: number }[];
   sleeveWidthPieces?: readonly { label: string; mm: number }[];
+  shoulderSlopePieces?: readonly string[];
+  /** Front and back names, in that order, tested together. */
+  shoulderSeamPairs?: readonly (readonly string[])[];
+  bodyBalancePieces?: readonly string[];
+  sleeveCapPieces?: readonly string[];
+  /** A combination of different adjustments has passed a trial. */
+  compoundAvailable?: boolean;
+  /** Changes of the shoulder and balance that the engine refused on a trial. */
+  refusedChanges?: readonly RefusedChange[];
   attachmentIds: readonly string[];
   history?: readonly ConversationTurn[];
 }
+
+/** Pieces that cannot be changed in these ways for the same reason. The reason is the message of the engine. */
+export interface RefusedChange { changes: readonly string[]; pieces: readonly string[]; reason: string }
 
 /** How the model used each attachment. Every attachment appears exactly once. */
 /** `note` is empty when every sentence quoted a number that the attached text does not contain. */
@@ -48,6 +62,16 @@ export interface AttachmentEvidence { attachmentId: string; note: string }
 
 /** `options` holds two to four answers that the user can pick. */
 export interface Clarification { question: string; options: readonly string[] }
+
+/** Token usage reported by the model for the last completed reply. */
+export interface ContextUsage {
+  /** Model identifier reported by the service or requested by the app. */
+  model: string;
+  /** Tokens used in the last reply. Always a positive integer. */
+  usedTokens: number;
+  /** Context window reported by the service, or null when not reported. */
+  contextWindow: number | null;
+}
 
 export interface DiagnosedSymptom {
   id: string;
@@ -67,6 +91,8 @@ export interface SymptomAnalysis {
   /** Dynamic diagnoses tailored to the question and DXF measurements, most relevant first. */
   symptoms: readonly DiagnosedSymptom[];
   evidence: readonly AttachmentEvidence[];
+  /** Token usage reported by the model for this reply, if available. */
+  usage?: ContextUsage;
 }
 
 export interface SolutionRequest extends PatternContext { symptomId: SymptomId; analysis: SymptomAnalysis }
@@ -86,6 +112,8 @@ export interface SolutionAdvice {
   /** Zero to three applicable adjustments, best first. */
   proposals: readonly SolutionProposal[];
   evidence: readonly AttachmentEvidence[];
+  /** Token usage reported by the model for this reply, if available. */
+  usage?: ContextUsage;
 }
 
 export type AiErrorCode =

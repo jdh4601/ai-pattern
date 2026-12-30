@@ -18,6 +18,7 @@ import { createAttachmentStore } from './attachment-store';
 import { createConversationStore } from './conversations';
 import type { Dialogs } from './dialogs';
 import { createDxfFiles } from './dxf-files';
+import { createFileNotes, withDirections } from './file-notes';
 import { versionRecord, type DesktopHandlers } from './ipc-schemas';
 import { createVersionStore } from './version-history';
 
@@ -60,6 +61,7 @@ export const createServices = (dialogs: Dialogs, onDraft?: AiServiceOptions['onD
     templates,
     exports: app.getPath('documents'),
   });
+  const notes = createFileNotes(path.join(userData, 'file-notes'));
   const attachments = createAttachmentStore({ dialogs, createThumbnail });
   const apiKey = createApiKeyStore({ directory: userData, encryption: keychain });
   const conversations = createConversationStore(path.join(userData, 'conversations'));
@@ -77,6 +79,7 @@ export const createServices = (dialogs: Dialogs, onDraft?: AiServiceOptions['onD
     ai,
     handlers: {
       ...files,
+      ...withDirections(files, notes),
       openTemplateFolder: async () => {
         await mkdir(templates, { recursive: true });
         const problem = await shell.openPath(templates);

@@ -1,6 +1,7 @@
 import { formatCm } from '../shared/measure';
 import type { PatternEngine, PatternSession, Point, SnapMode } from '../shared/pattern';
 import type { Tool } from '../shared/ui';
+import { distanceBetween } from './geometry';
 
 export const SNAP_RADIUS_PX = 10;
 export const EDGE_HIT_PX = 10;
@@ -63,4 +64,25 @@ export function resolveSnapPoint(
   const radiusMm = SNAP_RADIUS_PX / Math.max(scale, 0.01);
   const snapped = engine.snap(session, sheetPoint, snapMode, radiusMm);
   return snapped ? { point: snapped, snapped: true } : { point: sheetPoint, snapped: false };
+}
+
+export function resolveSnapPointInSessions(
+  sessions: readonly PatternSession[],
+  engine: Pick<PatternEngine, 'snap'>,
+  sheetPoint: Point,
+  snapMode: SnapMode,
+  scale: number,
+): SnapResolution {
+  let best: SnapResolution | null = null;
+  let bestDist = Infinity;
+  for (const session of sessions) {
+    const resolved = resolveSnapPoint(session, engine, sheetPoint, snapMode, scale);
+    if (!resolved.snapped) continue;
+    const dist = distanceBetween(sheetPoint, resolved.point);
+    if (!best || dist <= bestDist) {
+      best = resolved;
+      bestDist = dist;
+    }
+  }
+  return best ?? { point: sheetPoint, snapped: false };
 }

@@ -209,10 +209,24 @@ test('a saved length change comes back with its pieces and its direction', () =>
 test.each<Adjustment>([
   { kind: 'change-armhole', basis: 'girth', mm: -20 },
   { kind: 'change-width', part: 'body', basis: 'girth', mm: 40, pieces: [{ pieceName: 'Body_Front', copies: 2 }] },
+  { kind: 'change-shoulder-slope', mm: -5, pieceNames: ['Body_Front'] },
+  { kind: 'shift-shoulder-seam', mm: 5, pieceNames: ['Body_Front', 'Body_Back'] },
+  { kind: 'change-body-balance', mm: 5, pieceNames: ['Body_Back'] },
+  { kind: 'change-sleeve-cap', mm: -5, pieceNames: ['Sleeve'] },
+  { kind: 'compound', steps: [{ kind: 'change-body-balance', mm: 5, pieceNames: ['Body_Back'] }, { kind: 'match-collar' }] },
 ])('a saved $kind comes back as it was', (change) => {
   const shown = { ...solutions, cards: [{ ...solutions.cards[0]!, preview: { ...preview, adjustment: change } }] };
   const saved = roundTrip({ ...initialState, document, step: shown, turns: [turn] } as AppState);
   expect(readSnapshot(saved)).toMatchObject({ proposals: [{ adjustment: change }], chosen: change });
+});
+
+test('compound solutions reopen at the selected set of ordered changes', () => {
+  const card = (mm: number) => ({ ...solutions.cards[0]!, preview: { ...preview, adjustment: {
+    kind: 'compound', steps: [{ kind: 'change-length', mm, pieceNames: ['Body_Back'] }, { kind: 'match-collar' }],
+  } as const } });
+  const saved = roundTrip({ ...initialState, document, step: { ...solutions, cards: [card(10), card(20)], index: 1 } });
+  const restored = restoreConversation(calculated, document, saved);
+  expect(restored.ok && restored.value.step).toMatchObject({ name: 'solutions', index: 1 });
 });
 
 test('the same amount of depth and of girth are told apart when a conversation is reopened', () => {
@@ -241,4 +255,39 @@ test('a plain answer without diagnoses can be saved and read', () => {
   const plain = { ...analysis, symptoms: [] };
   const saved = roundTrip({ ...initialState, document, step: { name: 'symptoms', question, analysis: plain }, turns: [turn] } as AppState);
   expect(readSnapshot(saved)?.analysis).toMatchObject({ intro: analysis.intro, symptoms: [] });
+});
+
+test('selectionCount is saved and restored for both current and logged questions, while older records without it still open', () => {
+  const twoAreas = { ...question, selectionCount: 2 };
+  const loggedQuestion = { ...question, text: '이전 질문', selectionLabels: [], selectionCount: 3 };
+  const state: AppState = {
+    ...initialState,
+    document,
+    log: [{ name: 'symptoms', question: loggedQuestion, analysis }],
+    step: { name: 'symptoms', question: twoAreas, analysis },
+    turns: [turn],
+  };
+  const saved = roundTrip(state);
+  const restored = restoreConversation(engine, document, saved);
+  expect(restored.ok && restored.value).toMatchObject({
+    step: { name: 'symptoms', question: { selectionCount: 2 } },
+    log: [{ name: 'saved', question: { text: '이전 질문', selectionCount: 3 } }],
+  });
+
+  // Legacy v3 snapshot without selectionCount still restores cleanly with selectionLabels intact.
+  const legacy = JSON.parse(JSON.stringify(saved)) as { question: Record<string, unknown>; log: { question: Record<string, unknown> }[] };
+  delete legacy.question.selectionCount;
+  delete legacy.log[0]!.question.selectionCount;
+  const legacyRestored = restoreConversation(engine, document, legacy);
+  expect(legacyRestored.ok && legacyRestored.value).toMatchObject({
+    step: { name: 'symptoms', question: { selectionLabels: ['앞목둘레'] } },
+  });
+  if (legacyRestored.ok && legacyRestored.value.step.name === 'symptoms') {
+    expect(legacyRestored.value.step.question.selectionCount).toBeUndefined();
+  }
+
+  // Negative or non-integer selectionCount is rejected.
+  const damaged = JSON.parse(JSON.stringify(saved)) as { question: Record<string, unknown> };
+  damaged.question.selectionCount = -1;
+  expect(readSnapshot(damaged)).toBeNull();
 });

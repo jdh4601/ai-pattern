@@ -1,5 +1,5 @@
 import { patternEngine } from '../core';
-import { jacket, unwrap } from '../core/sample';
+import { jacket, JACKET_UP, unwrap } from '../core/sample';
 import { applyPlacement } from './viewport';
 import {
   SOLUTION_HEIGHT,
@@ -74,7 +74,7 @@ describe('solution-view helpers', () => {
 });
 
 describe('a length change', () => {
-  const session = unwrap(patternEngine.open(jacket()));
+  const session = unwrap(patternEngine.open(jacket(), JACKET_UP));
   const preview = unwrap(patternEngine.preview(session, { kind: 'change-length', mm: -30, pieceNames: ['Body_Front', 'Body_Back', 'Body_Panel'] }));
 
   it('highlights the hem of every changed piece', () => {

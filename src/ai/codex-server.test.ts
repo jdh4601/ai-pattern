@@ -6,7 +6,7 @@ import { emitting, isRunning, successEvents, waitUntil } from './cli-testing';
 import { answering, createFakeServer } from './codex-server-testing';
 import type { FakeServerOptions } from './codex-server-testing';
 import { ANALYSIS_SYSTEM } from './prompt';
-import { adviceReply, analysisReply, context, solutionRequest } from './testing';
+import { neckAdviceReply, analysisReply, context, solutionRequest } from './testing';
 
 const intro = '목둘레가 카라보다 깁니다. 카라는 9999mm입니다. 달림선을 확인하세요.';
 const reply = { ...analysisReply, intro, evidence: [] };
@@ -32,9 +32,9 @@ it('shows each checked sentence before the answer is complete', async () => {
 });
 
 it('streams the summary of the solutions', async () => {
-  const { advisor, drafts, onDraft } = await setUp({ events: answering(JSON.stringify(adviceReply)) });
-  expect(await advisor.propose(solutionRequest, undefined, onDraft)).toEqual(ok(adviceReply));
-  expect(drafts).toEqual([adviceReply.summary]);
+  const { advisor, drafts, onDraft } = await setUp({ events: answering(JSON.stringify(neckAdviceReply)) });
+  expect(await advisor.propose(solutionRequest, undefined, onDraft)).toEqual(ok(neckAdviceReply));
+  expect(drafts).toEqual([neckAdviceReply.summary]);
 });
 
 it('accepts a number that the model read in an image as soon as its note has arrived', async () => {
@@ -111,4 +111,14 @@ it('cancels while the answer is being written and leaves no process', async () =
   const { pid } = (await calls()).at(-1)!;
   await waitUntil(() => !isRunning(pid));
   expect(await commands()).not.toContain('exec');
+});
+
+it('keeps order markers in the draft and final answer, without admitting invented evidence', async () => {
+  const intro = '**3. 어깨 확인**\n**⑨ 암홀 점검**\n| 방법 | 조정 |\n|---|---|\n| ⑤ 소매 확인 | 9999mm |\n\n가봉에서 확인하세요.';
+  const checkedIntro = intro.replace('9999mm', '수치 미확인');
+  const evidence = [{ attachmentId: 'imaginary', note: '품 9999mm' }];
+  const { advisor, drafts, onDraft } = await setUp({ events: answering(JSON.stringify({ ...analysisReply, intro, evidence })) });
+  expect(await advisor.analyze(context, undefined, onDraft)).toMatchObject({ ok: true, value: { intro: checkedIntro, evidence: [] } });
+  expect(drafts.at(-1)).toBe(checkedIntro);
+  expect(drafts.every((draft) => !draft.includes('9999mm'))).toBe(true);
 });

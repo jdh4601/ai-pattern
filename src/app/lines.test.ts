@@ -1,10 +1,10 @@
 import { expect, test } from '@jest/globals';
 
 import { patternEngine } from '../core';
-import { jacket, unwrap } from '../core/sample';
+import { jacket, JACKET_UP, unwrap } from '../core/sample';
 import { describeLengthPieces, describeLines, lineLabel } from './lines';
 
-const { pattern } = unwrap(patternEngine.open(jacket()));
+const { pattern } = unwrap(patternEngine.open(jacket(), JACKET_UP));
 const front = pattern.pieces.find(({ name }) => name === 'Body_Front')!;
 
 test('each line is described by where it is on the screen and by its shape', () => {

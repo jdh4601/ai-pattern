@@ -50,7 +50,10 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
     const { labels } = describeSelection(session, edges);
     showNotice(null);
     dispatch({ type: 'send', requestId, conversationId: crypto.randomUUID(), selectionLabels: labels });
-    const question = { text: draft.text.trim(), attachments: draft.attachments, selectionLabels: labels };
+    const question = {
+      text: draft.text.trim(), attachments: draft.attachments, selectionLabels: labels,
+      selectionCount: selection.areas.length,
+    };
     const context = toPatternContext(engine, session, question, edges, contextTurns(turns, versionHistory));
     await analyze(requestId, context);
   };
@@ -97,7 +100,7 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
       dispatch({ type: 'ai-failed', requestId, error: noSolution(refusal) });
       return;
     }
-    dispatch({ type: 'proposed', requestId, summary, cards, evidence });
+    dispatch({ type: 'proposed', requestId, summary, cards, evidence, usage: result.value.usage });
     if (rejected > 0) showNotice(`도형이 성립하지 않는 해결안 ${rejected}개를 제외했습니다.`);
   };
 

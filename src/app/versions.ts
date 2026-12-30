@@ -1,4 +1,5 @@
 import type { ConversationTurn } from '../shared/ai';
+import { formatCollarRatio } from '../shared/collar';
 import { formatCm } from '../shared/measure';
 import type { Adjustment, PatternEngine, PatternSession } from '../shared/pattern';
 import { ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
@@ -145,11 +146,12 @@ export function withReplay(history: VersionHistory, result: ReplayResult): Versi
 export function historyRows(history: VersionHistory | null) {
   if (!history) return [];
   return history.entries.map(entry => {
-    if (entry.record.adjustment.kind !== 'match-collar') return entry;
+    const { adjustment } = entry.record;
+    if (adjustment.kind !== 'match-collar') return entry;
     const before = sessionOf(history, entry.record.parentId)?.measurements;
     const after = entry.session?.measurements;
     if (!before?.ok || !after?.ok) return entry;
     const delta = after.value.collarLength - before.value.collarLength;
-    return { ...entry, summary: `카라 길이 ${delta > 0 ? '+' : ''}${formatCm(delta)}cm` };
+    return { ...entry, summary: `카라 길이 ${delta > 0 ? '+' : ''}${formatCm(delta)}cm (${formatCollarRatio(adjustment.ratio)})` };
   });
 }

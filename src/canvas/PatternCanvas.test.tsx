@@ -4,7 +4,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { Rect } from '../shared/pattern';
 import type { PatternCanvasProps } from '../shared/ui';
 import { PatternCanvas } from './PatternCanvas';
-import { createNeckRaisePreview, createSampleSession } from './test-fixture';
+import { createCollarMatchPreview, createNeckRaisePreview, createSampleSession } from './test-fixture';
+import { patternEngine } from '../core';
 
 function makeProps(overrides: Partial<PatternCanvasProps> = {}): PatternCanvasProps {
   return {
@@ -122,7 +123,7 @@ describe('PatternCanvas (Task 1: drawing, grid, rulers, zoom & pan)', () => {
     expect(afterSpacePan).not.toContain('NaN');
   });
 
-  it('fits primary pieces into view when a preview is applied', () => {
+  it('preserves viewport when an applied preview remains in view, and refits when it is outside view', () => {
     const before = createSampleSession();
     const preview = createNeckRaisePreview(before);
     const props = makeProps({ session: before, preview });
@@ -131,9 +132,19 @@ describe('PatternCanvas (Task 1: drawing, grid, rulers, zoom & pan)', () => {
     const stage = container.querySelector('[data-part="viewport-stage"]');
     const beforeApplyTransform = stage?.getAttribute('transform');
 
+    // Pattern is already visible in viewport -> applying keeps zoom & position unchanged
     rerender(<PatternCanvas {...props} session={preview.after} preview={null} />);
-    const afterApplyTransform = stage?.getAttribute('transform');
-    expect(afterApplyTransform).not.toBe(beforeApplyTransform);
+    expect(stage?.getAttribute('transform')).toBe(beforeApplyTransform);
+
+    // Pan far away so pattern is completely off-screen, enter preview, then apply -> refits
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+    dispatchWheel(svg, { deltaX: 4000, deltaY: 4000, wheelDeltaY: -60, clientX: 200, clientY: 150 });
+    const pannedTransform = stage?.getAttribute('transform');
+    expect(pannedTransform).not.toBe(beforeApplyTransform);
+
+    rerender(<PatternCanvas {...props} session={before} preview={preview} />);
+    rerender(<PatternCanvas {...props} session={preview.after} preview={null} />);
+    expect(stage?.getAttribute('transform')).not.toBe(pannedTransform);
   });
 });
 
@@ -491,23 +502,147 @@ describe('PatternCanvas (Task 3: length, tape and F1~F4 snap)', () => {
   });
 });
 
-describe('PatternCanvas (Task 4: solution preview overlay)', () => {
-  it('highlights neck and collar changes while ignoring front/back role=other edges', () => {
+describe('PatternCanvas (Task 4: Cursor-style diff preview overlay)', () => {
+  it('keeps the current pattern unchanged in the base layer and overlays only changed parts in orange', () => {
     const before = createSampleSession();
     const preview = createNeckRaisePreview(before);
-    const { container } = render(<PatternCanvas {...makeProps({ session: before, preview })} />);
+    const baseProps = makeProps({ session: before, preview: null });
+    const { container, rerender } = render(<PatternCanvas {...baseProps} />);
 
-    const beforeEdges = [...container.querySelectorAll('[data-part="preview-before-edge"]')];
+    const frontOutlineBefore = container
+      .querySelector('[data-piece-id="front"] [data-part="outline"]')
+      ?.getAttribute('d');
+    const collarOutlineBefore = container
+      .querySelector('[data-piece-id="collar"] [data-part="outline"]')
+      ?.getAttribute('d');
+    expect(container.querySelector('[data-part="preview-overlay"]')).not.toBeInTheDocument();
+
+    // Enter preview: base pattern outlines stay identical to session, no dimmed before-edges, orange overlay shows changed parts
+    rerender(<PatternCanvas {...baseProps} preview={preview} />);
+    expect(
+      container.querySelector('[data-piece-id="front"] [data-part="outline"]')?.getAttribute('d'),
+    ).toBe(frontOutlineBefore);
+    expect(
+      container.querySelector('[data-piece-id="collar"] [data-part="outline"]')?.getAttribute('d'),
+    ).toBe(collarOutlineBefore);
+    expect(container.querySelectorAll('[data-part="preview-before-edge"]')).toHaveLength(0);
+
     const afterEdges = [...container.querySelectorAll('[data-part="preview-after-edge"]')];
-
-    // front-neck + 4 collar edges = 5; e-front-cf (role=other) MUST be excluded!
-    expect(beforeEdges).toHaveLength(5);
-    expect(afterEdges).toHaveLength(5);
-    expect(afterEdges.some((e) => e.getAttribute('data-edge-id') === 'e-front-neck')).toBe(true);
-    expect(afterEdges.some((e) => e.getAttribute('data-edge-id') === 'e-front-cf')).toBe(false);
-    expect(afterEdges.some((e) => e.getAttribute('data-edge-id') === 'e-collar-attach')).toBe(true);
-    expect(beforeEdges[0]).toHaveAttribute('vector-effect', 'non-scaling-stroke');
+    expect(afterEdges.length).toBeGreaterThan(0);
+    expect(afterEdges.some((e) => e.getAttribute('data-piece-id') === 'front')).toBe(true);
+    expect(afterEdges.some((e) => e.getAttribute('data-piece-id') === 'collar')).toBe(true);
+    expect(afterEdges.some((e) => e.getAttribute('data-piece-id') === 'back')).toBe(false);
     expect(afterEdges[0]).toHaveAttribute('vector-effect', 'non-scaling-stroke');
+    // Includes front CF extension (0, 80) -> (0, 75) and raised neck (40, 69)
+    const frontOverlayD = afterEdges
+      .filter((e) => e.getAttribute('data-piece-id') === 'front')
+      .map((e) => e.getAttribute('d') ?? '')
+      .join(' ');
+    expect(frontOverlayD).toContain('0 80');
+    expect(frontOverlayD).toContain('0 75');
+    expect(frontOverlayD).toContain('40 69');
+    expect(container.querySelectorAll('[data-part="preview-diff-fill"]')).toHaveLength(2);
+
+    // Switching to another solution changes only the orange overlay while base outlines stay identical
+    const collarPreview = createCollarMatchPreview(before);
+    rerender(<PatternCanvas {...baseProps} preview={collarPreview} />);
+    expect(
+      container.querySelector('[data-piece-id="front"] [data-part="outline"]')?.getAttribute('d'),
+    ).toBe(frontOutlineBefore);
+    const switchedEdges = [...container.querySelectorAll('[data-part="preview-after-edge"]')];
+    expect(switchedEdges.every((e) => e.getAttribute('data-piece-id') === 'collar')).toBe(true);
+
+    // Going back (preview -> null, same session) removes orange and keeps base pattern unchanged
+    rerender(<PatternCanvas {...baseProps} preview={null} />);
+    expect(container.querySelector('[data-part="preview-overlay"]')).not.toBeInTheDocument();
+    expect(
+      container.querySelector('[data-piece-id="front"] [data-part="outline"]')?.getAttribute('d'),
+    ).toBe(frontOutlineBefore);
+
+    // Applying replaces base pattern with preview.after and removes orange overlay
+    rerender(<PatternCanvas {...baseProps} preview={preview} />);
+    rerender(<PatternCanvas {...baseProps} session={preview.after} preview={null} />);
+    expect(container.querySelector('[data-part="preview-overlay"]')).not.toBeInTheDocument();
+    expect(
+      container.querySelector('[data-piece-id="front"] [data-part="outline"]')?.getAttribute('d'),
+    ).not.toBe(frontOutlineBefore);
+  });
+
+  it('measures both existing lines and newly overlaid preview lines accurately during preview', () => {
+    const before = createSampleSession();
+    // Create a preview where collar top shifts noticeably up to y=-11 (sheet y = 58.3 - 11 = 47.3)
+    const preview = createCollarMatchPreview(before);
+    const props = makeProps({
+      session: before,
+      preview,
+      engine: patternEngine,
+      tool: 'length',
+      snapMode: 'endpoint',
+    });
+    render(<PatternCanvas {...props} />);
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+
+    // Click the newly extended orange collar attach edge near y=-5 (sheet x=711.7, y=53.3) -> measures new 46.2 cm
+    fireEvent.mouseDown(svg, {
+      button: 0,
+      clientX: 82.8 + 711.7 * 1.08,
+      clientY: 36 + 53.3 * 1.08,
+    });
+    fireEvent.mouseUp(window, {
+      clientX: 82.8 + 711.7 * 1.08,
+      clientY: 36 + 53.3 * 1.08,
+    });
+    expect(screen.getByTestId('measure-readout')).toHaveTextContent('46.2 cm');
+
+    // Click the existing white collar top edge at sheet y=58.3 (x=681.7) -> measures 6.0 cm
+    fireEvent.mouseDown(svg, {
+      button: 0,
+      clientX: 82.8 + 681.7 * 1.08,
+      clientY: 36 + 58.3 * 1.08,
+    });
+    fireEvent.mouseUp(window, {
+      clientX: 82.8 + 681.7 * 1.08,
+      clientY: 36 + 58.3 * 1.08,
+    });
+    expect(screen.getByTestId('measure-readout')).toHaveTextContent('6.0 cm');
+  });
+
+  it('snaps tape measurements to both base and orange preview endpoints to measure the change amount', () => {
+    const before = createSampleSession();
+    const preview = createCollarMatchPreview(before);
+    const props = makeProps({
+      session: before,
+      preview,
+      engine: patternEngine,
+      tool: 'tape',
+      snapMode: 'endpoint',
+    });
+    render(<PatternCanvas {...props} />);
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+
+    // Click 3mm offset from old white collar top-right corner (sheet 711.7, 58.3) -> must snap to (711.7, 58.3)
+    fireEvent.mouseDown(svg, {
+      button: 0,
+      clientX: 82.8 + (711.7 + 3) * 1.08,
+      clientY: 36 + (58.3 + 2) * 1.08,
+    });
+    fireEvent.mouseUp(window, {
+      clientX: 82.8 + (711.7 + 3) * 1.08,
+      clientY: 36 + (58.3 + 2) * 1.08,
+    });
+
+    // Click 3mm offset from new orange collar top-right corner (sheet 711.7, 47.3) -> snaps to (711.7, 47.3) -> exactly 1.1 cm
+    fireEvent.mouseDown(svg, {
+      button: 0,
+      clientX: 82.8 + (711.7 - 2) * 1.08,
+      clientY: 36 + (47.3 - 3) * 1.08,
+    });
+    fireEvent.mouseUp(window, {
+      clientX: 82.8 + (711.7 - 2) * 1.08,
+      clientY: 36 + (47.3 - 3) * 1.08,
+    });
+
+    expect(screen.getByTestId('measure-readout')).toHaveTextContent('1.1 cm');
   });
 });
 

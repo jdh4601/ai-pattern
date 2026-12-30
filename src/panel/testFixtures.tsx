@@ -30,6 +30,8 @@ export function panelProps(overrides: Partial<PanelProps> = {}): PanelProps {
     onChooseSymptom: jest.fn(),
     onAnswerSymptom: jest.fn(),
     onSolutionIndexChange: jest.fn(),
+    isComparingSolutions: false,
+    onCompareSolutions: jest.fn(),
     onApply: jest.fn(),
     onBack: jest.fn(),
     onNewConversation: jest.fn(),

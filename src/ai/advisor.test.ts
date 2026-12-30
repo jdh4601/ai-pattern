@@ -6,7 +6,7 @@ import { createAdvisor } from './advisor';
 import type { AdvisorClient } from './advisor';
 import type { AttachmentContent, ReadAttachment } from './attachments';
 import {
-  adviceReply, analysisReply, context, createFakeClient, httpError, messageEvents, replyWith, solutionRequest,
+  adviceReply, neckAdviceReply, analysisReply, context, createFakeClient, httpError, messageEvents, replyWith, solutionRequest,
   streamErrorOf, streamOf,
 } from './testing';
 
@@ -37,9 +37,11 @@ const userContentOf = (body: Anthropic.MessageStreamParams | undefined): Anthrop
 };
 
 describe('request', () => {
+  const apiUsage = { model: 'claude-opus-5-6', usedTokens: 2, contextWindow: 1_000_000 };
+
   it('asks claude-opus-5-6 for structured output and returns the checked analysis', async () => {
     const { advisor, bodies } = setUp(replyJson(analysisReply));
-    expect(await advisor.analyze(context)).toEqual({ ok: true, value: analysisReply });
+    expect(await advisor.analyze(context)).toEqual({ ok: true, value: { ...analysisReply, usage: apiUsage } });
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).toMatchObject({ model: 'claude-opus-5-6', output_config: { format: { type: 'json_schema' } } });
   });
@@ -62,8 +64,8 @@ describe('request', () => {
   });
 
   it('sends the chosen symptom and the earlier analysis when asking for solutions', async () => {
-    const { advisor, bodies } = setUp(replyJson(adviceReply));
-    expect(await advisor.propose(solutionRequest)).toEqual({ ok: true, value: adviceReply });
+    const { advisor, bodies } = setUp(replyJson(neckAdviceReply));
+    expect(await advisor.propose(solutionRequest)).toEqual({ ok: true, value: { ...neckAdviceReply, usage: apiUsage } });
     const sent = JSON.stringify(userContentOf(bodies[0]));
     expect(sent).toContain('neck-collar-tension');
     expect(sent).toContain(analysisReply.symptoms[0]?.summary);
@@ -337,7 +339,13 @@ it('tells what cannot be pressed in the answer, and keeps the paragraphs and ste
   const reply = { ...analysisReply, intro, symptoms: [first!, { ...second!, canModify: false }] };
   const { advisor } = setUp(replyJson(reply));
   expect(await advisor.analyze(context)).toEqual({
-    ok: true, value: { ...reply, intro: `${intro}\n\n${second!.summary} ${second!.checkPoint}`, symptoms: [first] },
+    ok: true,
+    value: {
+      ...reply,
+      intro: `${intro}\n\n${second!.summary} ${second!.checkPoint}`,
+      symptoms: [first],
+      usage: { model: 'claude-opus-5-6', usedTokens: 2, contextWindow: 1_000_000 },
+    },
   });
 });
 
@@ -345,4 +353,10 @@ it('drops only the step with an unknown number and keeps the other lines apart',
   const { advisor } = setUp(replyJson({ ...analysisReply, intro: '순서입니다.\n1. 점을 올립니다.\n2. 37mm 줄입니다.\n3. 확인합니다.' }));
   const result = await advisor.analyze(context);
   expect(result.ok && result.value.intro).toBe('순서입니다.\n1. 점을 올립니다.\n3. 확인합니다.');
+});
+
+it('keeps a diagnosis when a new fit operation is the only verified ability', async () => {
+  const { advisor } = setUp(replyJson(analysisReply));
+  const result = await advisor.analyze({ ...context, measurements: null, shoulderSlopePieces: ['FRONT'], lines: [] });
+  expect(result.ok && result.value.symptoms.map(({ canModify }) => canModify)).toEqual([true, true]);
 });

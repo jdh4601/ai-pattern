@@ -2,12 +2,12 @@ import type { Adjustment, PatternPiece, PatternSession } from '../shared/pattern
 import { parseDxf } from './dxf/document';
 import { distance, length } from './geometry';
 import { patternEngine as engine } from './index';
-import { fixture, privateTest } from './private-fixtures';
-import { block, dxf, garment, jacket, line, poly, unwrap } from './sample';
+import { fixture, privateTest, openAnswered } from './private-fixtures';
+import { block, dxf, garment, jacket, JACKET_UP, line, poly, unwrap } from './sample';
 
 const BODY = ['Body_Front', 'Body_Back', 'Body_Panel'];
 const change = (mm: number, pieceNames: readonly string[] = BODY): Adjustment => ({ kind: 'change-length', mm, pieceNames });
-const open = (text = jacket()) => unwrap(engine.open(text));
+const open = (text = jacket()) => unwrap(engine.open(text, JACKET_UP));
 const piece = ({ pattern }: PatternSession, name: string): PatternPiece => pattern.pieces.find((p) => p.name === name)!;
 const heightOf = ({ outline }: PatternPiece) => Math.max(...outline.map(({ y }) => y)) - Math.min(...outline.map(({ y }) => y));
 const widthOf = ({ outline }: PatternPiece) => Math.max(...outline.map(({ x }) => x)) - Math.min(...outline.map(({ x }) => x));
@@ -98,8 +98,7 @@ test('the other sizes in the file stay as they are', () => {
 });
 
 privateTest.each(['GMX1016', 'GMX1416', 'SS17', 'MEN_CLASSIC_TEE', 'GMH1006', 'clo-', 'clo2-', 'GLX4802', 'A232'])('%s: every adjustable piece changes by the exact amount and can be saved', (prefix) => {
-  const first = engine.open(fixture(prefix));
-  const session = first.ok ? first.value : unwrap(engine.open(fixture(prefix), { size: first.error.sizes![0]! }));
+  const session = openAnswered(fixture(prefix));
   const names = session.pattern.pieces.filter((p) => p.canChangeLength).map(({ name }) => name);
   for (const name of names) {
     for (const mm of [10, -10]) {
