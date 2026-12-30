@@ -69,6 +69,11 @@ const context = z.object({
   armhole: z.array(line).max(500).optional(),
   bodyWidthPieces: z.array(line).max(2000).optional(),
   sleeveWidthPieces: z.array(line).max(2000).optional(),
+  shoulderSlopePieces: z.array(z.string().max(1000)).max(2000).optional(),
+  shoulderSeamPairs: z.array(z.array(z.string().max(1000)).length(2)).max(2000).optional(),
+  bodyBalancePieces: z.array(z.string().max(1000)).max(2000).optional(),
+  sleeveCapPieces: z.array(z.string().max(1000)).max(2000).optional(),
+  compoundAvailable: z.boolean().optional(),
   attachmentIds: z.array(id).max(200),
   history: z.array(turn).max(50).optional(),
 }) satisfies z.ZodType<PatternContext>;

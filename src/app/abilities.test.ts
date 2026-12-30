@@ -25,3 +25,18 @@ test('nothing is promised when the engine refuses every trial', () => {
   const refusing: Pick<PatternEngine, 'preview'> = { preview: () => ({ ok: false, error: { code: 'invalid-geometry', message: '' } }) };
   expect(describeAbilities(refusing, open(garment()))).toEqual({});
 });
+
+test('new fit abilities require successful trials, with both bodies in one shoulder-seam trial', () => {
+  const session = open(garment());
+  const preview = jest.fn<ReturnType<PatternEngine['preview']>, Parameters<PatternEngine['preview']>>((before, adjustment) => {
+    if (adjustment.kind === 'change-shoulder-slope' && adjustment.mm > 0 && adjustment.pieceNames[0] === 'Body FR' ||
+      adjustment.kind === 'shift-shoulder-seam' && adjustment.pieceNames.join(',') === 'Body FR,Body BK') {
+      return engine.preview(before, { kind: 'match-collar' });
+    }
+    return { ok: false, error: { code: 'invalid-geometry', message: '' } };
+  });
+  expect(describeAbilities({ preview }, session)).toEqual({
+    shoulderSlopePieces: ['Body FR'], shoulderSeamPairs: [['Body FR', 'Body BK']],
+  });
+  expect(preview).toHaveBeenCalledWith(session, expect.objectContaining({ kind: 'compound' }));
+});

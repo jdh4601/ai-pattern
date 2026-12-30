@@ -38,6 +38,13 @@ export interface PatternContext {
   /** The pieces whose width can be changed, with their present width. */
   bodyWidthPieces?: readonly { label: string; mm: number }[];
   sleeveWidthPieces?: readonly { label: string; mm: number }[];
+  shoulderSlopePieces?: readonly string[];
+  /** Front and back names, in that order, tested together. */
+  shoulderSeamPairs?: readonly (readonly string[])[];
+  bodyBalancePieces?: readonly string[];
+  sleeveCapPieces?: readonly string[];
+  /** A combination of different adjustments has passed a trial. */
+  compoundAvailable?: boolean;
   attachmentIds: readonly string[];
   history?: readonly ConversationTurn[];
 }
