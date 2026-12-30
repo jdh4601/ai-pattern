@@ -137,3 +137,32 @@ describe('checkEvidence', () => {
     expect(checkEvidence([], new Map())).toEqual([]);
   });
 });
+
+describe('numbered Markdown', () => {
+  it('keeps numbered subheadings, even when the numbers are out of order', () => {
+    const note = '**1. 어깨 확인**\n**4) 암홀 점검**\n**③ 소매 확인**\n## 9. 봉제 확인';
+    expect(hideUnsupportedNumbers(note, '메모')).toBe(note);
+  });
+
+  it('keeps the original table labels, while hiding actual unsupported measurements', () => {
+    const note = '| 방법 | 조정 |\n|---|---|\n| ③ 앞암홀 곡선 수정 | 37mm |\n| **⑨ 어깨선 조정** | 확인 |\n| 2) 소매 확인 | 7mm |';
+    expect(hideUnsupportedNumbers(note, '7mm')).toBe(note.replace('37mm', '수치 미확인'));
+  });
+
+  it.each(['③mm', '③ mm', '3mm', '3 cm', '1.5', '앞판 ③ 확인', '**3. 37mm 조정**'])('still checks %s', (note) => {
+    expect(hideUnsupportedNumbers(note, '메모')).toBe('');
+  });
+
+  it('does not exempt a number that starts a new sentence in the middle of a line', () => {
+    expect(hideUnsupportedNumbers('앞판 확인. 3. 소매 확인', '메모')).toBe('앞판 확인. 소매 확인');
+  });
+
+  it('does not allow list numbers in a prior answer to become measurement evidence', () => {
+    const source = '**3. 어깨 확인**\n| ⑨ 앞암홀 곡선 수정 | 확인 |\n8) 소매 점검';
+    for (const number of [3, 9, 8]) expect(hideUnsupportedNumbers(`${number}mm입니다.`, source)).toBe('');
+  });
+
+  it('preserves the order marker when the only sentence needs a number replaced', () => {
+    expect(withoutUnsupportedNumbers('**③ 37mm 조정**', '메모')).toBe('**③ (수치 미확인) 조정**');
+  });
+});

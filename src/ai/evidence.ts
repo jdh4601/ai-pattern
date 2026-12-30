@@ -1,7 +1,7 @@
 import type { AttachmentEvidence } from '../shared/ai';
 import { isSupported, quantitiesIn } from './quantities';
 import type { KnownQuantity, Quantity } from './quantities';
-import { keepSentences } from './reason';
+import { keepSentences, splitStructuralPrefix, withoutStructuralPrefixes } from './reason';
 
 /** NFKC turns full-width digits, points, commas and units into the usual ones, and ½ into 1⁄2. */
 const normalized = (text: string): string =>
@@ -17,7 +17,7 @@ const COMMA = /(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?=\s*(?:mm|cm|in|밀리|�
  * `names` holds texts such as the size, whose numbers are not lengths.
  */
 export const readKnownNumbers = (source: string, names = ''): KnownNumbers => {
-  const text = normalized(source);
+  const text = normalized(withoutStructuralPrefixes(source));
   return [
     ...quantitiesIn(text),
     ...quantitiesIn(text.replace(COMMA, (match) => (match === ',' ? ' ' : match))),
@@ -26,7 +26,7 @@ export const readKnownNumbers = (source: string, names = ''): KnownNumbers => {
 };
 
 const unsupportedIn = (text: string, known: KnownNumbers): readonly Quantity[] =>
-  quantitiesIn(normalized(text)).filter((quantity) => !isSupported(quantity, known));
+  quantitiesIn(normalized(text), false).filter((quantity) => !isSupported(quantity, known));
 
 /** Hides each sentence that quotes an unknown number. May return an empty string. */
 export const hideUnsupportedNumbers = (note: string, known: KnownNumbers): string =>
@@ -38,12 +38,15 @@ const UNCHECKED = '(수치 미확인)';
 export const withoutUnsupportedNumbers = (text: string, known: KnownNumbers): string => {
   const kept = hideUnsupportedNumbers(text, known);
   if (kept !== '') return kept;
-  const whole = normalized(text);
-  const found = unsupportedIn(text, known);
-  // The parts of a date share one position.
-  return found.filter(({ start }, i) => start !== found[i - 1]?.start).reduceRight(
-    (rest, { start, end }) => `${rest.slice(0, start)}${UNCHECKED}${rest.slice(end)}`, whole,
-  );
+  return text.split('\n').map((line) => {
+    const { marker, rest } = splitStructuralPrefix(line);
+    const found = unsupportedIn(rest, known);
+    // The parts of a date share one position.
+    const checked = found.filter(({ start }, i) => start !== found[i - 1]?.start).reduceRight(
+      (whole, { start, end }) => `${whole.slice(0, start)}${UNCHECKED}${whole.slice(end)}`, normalized(rest),
+    );
+    return marker + checked;
+  }).join('\n');
 };
 
 /** `sources` holds the text that was sent, by attachment id. Images and PDFs have none and cannot be checked. */

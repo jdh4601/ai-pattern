@@ -127,6 +127,7 @@ const parseReply = <T extends { evidence: { attachmentId: string }[] }>(
 ): Result<T, string> => {
   const parsed = schema.safeParse(parseJson(source));
   if (!parsed.success) return err(describeIssue(parsed.error.issues[0]));
+  if (attachmentIds.length === 0) return ok({ ...parsed.data, evidence: [] });
   const usedIds = parsed.data.evidence.map(({ attachmentId }) => attachmentId);
   if (!hasEachOnce(usedIds, attachmentIds)) return err('첨부 자료가 근거에 한 번씩 있어야 합니다');
   return ok(parsed.data);

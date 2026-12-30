@@ -193,3 +193,10 @@ describe('armhole and width proposals', () => {
     { ...width, pieces: [] }, { ...width, pieces: [...width.pieces, ...width.pieces] }, { ...width, pieces: [{ pieceName: 'Body_Front', copies: 0.5 }] },
   ])('refuses an incomplete change %#', (adjustment) => { expect(reply(adjustment).ok).toBe(false); });
 });
+
+it('discards invented evidence when there were no attachments, keeping the valid reply', () => {
+  const evidence = [{ attachmentId: 'imaginary', note: '사진이 있습니다.' }];
+  expect(parseAnalysis(json({ ...analysisReply, evidence }), [])).toEqual({ ok: true, value: analysisReply });
+  expect(parseAdvice(json({ ...adviceReply, evidence }), [])).toEqual({ ok: true, value: adviceReply });
+  expect(parseAdvice(json({ ...adviceReply, evidence }), ['real']).ok).toBe(false);
+});

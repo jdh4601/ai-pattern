@@ -50,9 +50,10 @@ interface Task<T> {
  * read in a file that cannot be compared as text, because the user can see that note.
  */
 const knownNumbersFor = (
-  { knownNumbers, names }: Pick<Task<unknown>, 'knownNumbers' | 'names'>, texts: ReadonlyMap<string, string>, evidence: readonly AttachmentEvidence[],
+  { knownNumbers, names, attachmentIds }: Pick<Task<unknown>, 'knownNumbers' | 'names' | 'attachmentIds'>,
+  texts: ReadonlyMap<string, string>, evidence: readonly AttachmentEvidence[],
 ): KnownNumbers => {
-  const notes = evidence.filter(({ attachmentId }) => !texts.has(attachmentId)).map(({ note }) => note);
+  const notes = evidence.filter(({ attachmentId }) => attachmentIds.includes(attachmentId) && !texts.has(attachmentId)).map(({ note }) => note);
   return readKnownNumbers([knownNumbers, ...texts.values(), ...notes].join('\n'), names);
 };
 

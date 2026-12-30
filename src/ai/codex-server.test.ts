@@ -112,3 +112,13 @@ it('cancels while the answer is being written and leaves no process', async () =
   await waitUntil(() => !isRunning(pid));
   expect(await commands()).not.toContain('exec');
 });
+
+it('keeps order markers in the draft and final answer, without admitting invented evidence', async () => {
+  const intro = '**3. 어깨 확인**\n**⑨ 암홀 점검**\n| 방법 | 조정 |\n|---|---|\n| ⑤ 소매 확인 | 9999mm |\n\n가봉에서 확인하세요.';
+  const checkedIntro = intro.replace('9999mm', '수치 미확인');
+  const evidence = [{ attachmentId: 'imaginary', note: '품 9999mm' }];
+  const { advisor, drafts, onDraft } = await setUp({ events: answering(JSON.stringify({ ...analysisReply, intro, evidence })) });
+  expect(await advisor.analyze(context, undefined, onDraft)).toMatchObject({ ok: true, value: { intro: checkedIntro, evidence: [] } });
+  expect(drafts.at(-1)).toBe(checkedIntro);
+  expect(drafts.every((draft) => !draft.includes('9999mm'))).toBe(true);
+});
