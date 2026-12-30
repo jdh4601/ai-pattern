@@ -1,3 +1,4 @@
+import { COLLAR_MIN_CHANGE, COLLAR_RATIO, formatCollarRatio } from '../shared/collar';
 import { formatNeckCollarDifference } from '../shared/measure';
 import type {
   Adjustment, EdgeRef, Measurements, Pattern, PatternError, PatternPiece, PatternSession, SolutionPreview,
@@ -23,7 +24,7 @@ type NeckChange = Extract<Adjustment, { kind: 'raise-front-neck' | 'narrow-neck'
 
 function adjusted(doc: DxfDocument, session: PatternSession, g: Garment,
   a: NeckChange, m: Measurements): Result<DxfDocument, PatternError> {
-  if (a.kind === 'match-collar') return ok(resizeCollar(doc, session.pattern, g, m.neckTotal));
+  if (a.kind === 'match-collar') return ok(resizeCollar(doc, session.pattern, g, m.neckTotal * (a.ratio ?? 1)));
   if (a.kind === 'narrow-neck') {
     if (a.mm >= Math.min(g.front.width, g.back.width)) return invalid;
     const front = shiftNeck(doc, session.pattern, g.front, a.mm, false);
@@ -50,7 +51,7 @@ function preserved(a: NeckChange, before: Measurements, after: Measurements, g: 
   if (!near(before.frontShoulder, after.frontShoulder) ||
       !near(before.backShoulder, after.backShoulder)) return false;
   if (a.kind === 'match-collar') {
-    return near(before.neckTotal, after.neckTotal) && near(after.neckTotal, after.collarLength);
+    return near(before.neckTotal, after.neckTotal) && near(after.neckTotal * (a.ratio ?? 1), after.collarLength);
   }
   return near(after.frontNeckDepth, before.frontNeckDepth - a.mm) &&
     near(before.neckTotal - before.collarLength, after.neckTotal - after.collarLength);
@@ -96,6 +97,20 @@ function notchesMoved(before: Pattern, after: Pattern): boolean {
 }
 
 const SEAM_NOTE = '수정한 선의 시접을 확인해 주세요.';
+const NOTCH_NOTE = '함께 이동한 노치의 위치를 확인해 주세요.';
+
+function ratioNotes(ratio: number): string[] {
+  const [low, high] = COLLAR_RATIO.usual;
+  return [`카라 길이를 ${formatCollarRatio(ratio)}로 맞췄습니다. 재단선 기준이므로 시접과 노치를 확인해 주세요.`,
+    ...(ratio < low || ratio > high ? ['카라와 목둘레의 비율이 일반적인 범위를 벗어납니다. 밴드나 특수 사양인지 확인해 주세요.'] : [])];
+}
+
+/** A ratio is always the wish of the user. Older records without one are applied as they were. */
+function ratioProblem(ratio: number, m: Measurements): string | null {
+  if (!(ratio >= COLLAR_RATIO.min && ratio <= COLLAR_RATIO.max)) return '카라 길이는 목둘레의 70~110% 안에서 정해 주세요.';
+  if (Math.abs(m.neckTotal * ratio - m.collarLength) > COLLAR_MIN_CHANGE) return null;
+  return `카라 길이가 이미 ${formatCollarRatio(ratio)}와 거의 같습니다.`;
+}
 
 function notes(
   a: NeckChange, before: Pattern, after: Pattern,
@@ -105,10 +120,11 @@ function notes(
   if (a.kind === 'raise-front-neck') {
     warnings.push('앞트임이 있는 디자인이라면 트임 길이와 위치를 확인해 주세요.');
   }
+  if (a.kind === 'match-collar' && a.ratio !== undefined) return [...warnings, ...ratioNotes(a.ratio), ...(notchesMoved(before, after) ? [NOTCH_NOTE] : [])];
   const mismatch = mismatchWarning(measurementsBefore, measurementsAfter);
   if (mismatch) warnings.push(mismatch);
   if (notchesMoved(before, after)) {
-    warnings.push('함께 이동한 노치의 위치를 확인해 주세요.');
+    warnings.push(NOTCH_NOTE);
   }
   return warnings;
 }
@@ -185,6 +201,8 @@ function change(before: PatternSession, adjustment: Adjustment): Result<Solution
   }
   if (!before.measurements.ok) return before.measurements;
   const measurementsBefore = before.measurements.value;
+  const problem = adjustment.kind === 'match-collar' && adjustment.ratio !== undefined ? ratioProblem(adjustment.ratio, measurementsBefore) : null;
+  if (problem) return err({ code: 'invalid-adjustment', message: problem });
   const doc = parseDxf(before.source);
   if (!doc.ok) return doc;
   const garment = garmentOf(before.pattern, doc.value);
@@ -220,6 +238,6 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
     const message = refusalOf(before.pattern, adjustment);
     return message ? err({ ...result.error, message }) : result;
   }
-  const report = checkSeams(before, result.value.after);
+  const report = checkSeams(before, result.value.after, adjustment.kind === 'match-collar' ? adjustment.ratio : undefined);
   return ok({ ...result.value, ...report, warnings: [...result.value.warnings, ...seamWarnings(report)] });
 }

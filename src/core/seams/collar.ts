@@ -2,7 +2,7 @@ import { formatCm } from '../../shared/measure';
 import type { SeamLengthChange } from '../../shared/pattern';
 import { statusOf, type Judgement, type Limit } from './limits';
 
-const RATIO: Limit = [1, 1.5];
+export const COLLAR: Limit = [1, 1.5];
 /** The pattern maker's signs that a collar was shortened on purpose (rounds/M0-maker-3.md). Both must hold. */
 const SHORT_RATIO = 0.98, SHORT_MM = 5;
 /** A collar that is this much longer may include the overlap for a button. */
@@ -12,9 +12,9 @@ const percent = (ratio: number) => `${(100 * ratio).toFixed(1)}%`;
 
 /** A collar need not be as long as the neck. It is compared with the ratio that the pattern had, unless it now simply fits better. */
 export function judgeCollar({ before, after, newGap }: SeamLengthChange): Judgement {
-  const status = statusOf(newGap, RATIO);
+  const status = statusOf(newGap, COLLAR);
   if (status === 'ok') return { status };
-  const isFitted = statusOf(after.difference, RATIO) === 'ok';
+  const isFitted = statusOf(after.difference, COLLAR) === 'ok';
   const isSameSide = after.difference * before.difference > 0;
   const isCloser = Math.abs(after.difference) < Math.abs(before.difference) && (isFitted || isSameSide);
   if (newGap > 0 && before.ratio <= SHORT_RATIO && before.difference <= -SHORT_MM) {

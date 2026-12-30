@@ -1,4 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
+import { formatCollarRatio } from '../shared/collar';
 import { formatCm } from '../shared/measure';
 import type { Adjustment } from '../shared/pattern';
 import { ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
@@ -45,7 +46,7 @@ export function adjustmentSummary(adjustment: Adjustment): string {
   switch (adjustment.kind) {
     case 'raise-front-neck': return `앞목 깊이 ${signed(-adjustment.mm)}`;
     case 'narrow-neck': return `목너비 ${signed(-adjustment.mm)}`;
-    case 'match-collar': return '카라 길이 맞춤';
+    case 'match-collar': return `카라 길이 ${formatCollarRatio(adjustment.ratio)}`;
     case 'change-length': return `${lengthPart(adjustment.pieceNames)}기장 ${signed(adjustment.mm)}`;
     case 'change-armhole': return `암홀 ${adjustment.basis === 'girth' ? '둘레' : '깊이'} ${signed(adjustment.mm)}`;
     case 'change-width': return `${adjustment.part === 'sleeve' ? '소매통' : '품'} ${adjustment.basis === 'girth' ? '전체 둘레' : '조각마다'} ${signed(adjustment.mm)}`;

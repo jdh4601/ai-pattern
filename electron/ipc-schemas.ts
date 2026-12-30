@@ -3,6 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import type { ContextUsage, PatternContext, SolutionRequest, SymptomAnalysis } from '../src/shared/ai';
+import { COLLAR_RATIO } from '../src/shared/collar';
 import type { DesktopApi } from '../src/shared/desktop';
 import type { Adjustment, Measurements } from '../src/shared/pattern';
 import { conversationId, conversationRecord } from './conversations';
@@ -28,7 +29,7 @@ const fitPieces = z.array(z.string().max(1000)).min(1).max(100);
 const individualAdjustment = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('raise-front-neck'), mm: positiveMm }),
   z.object({ kind: z.literal('narrow-neck'), mm: positiveMm }),
-  z.object({ kind: z.literal('match-collar') }),
+  z.object({ kind: z.literal('match-collar'), ratio: z.number().min(COLLAR_RATIO.min).max(COLLAR_RATIO.max).optional() }),
   z.object({ kind: z.literal('change-length'), mm: mm.refine((value) => value !== 0), pieceNames: z.array(z.string().max(1000)).min(1).max(100) }),
   z.object({ kind: z.literal('change-armhole'), basis: z.enum(['depth', 'girth']), mm: mm.refine((value) => value !== 0) }),
   z.object({

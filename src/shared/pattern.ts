@@ -86,7 +86,8 @@ export interface Measurements {
 export type SingleAdjustment =
   | { kind: 'raise-front-neck'; mm: number }
   | { kind: 'narrow-neck'; mm: number }
-  | { kind: 'match-collar' }
+  /** The collar becomes `ratio` times the whole neck. Only records saved by older builds have no ratio, which means 1. */
+  | { kind: 'match-collar'; ratio?: number }
   /** Positive makes the named pieces longer and negative shorter. Works without neck measurements. */
   | { kind: 'change-length'; mm: number; pieceNames: readonly string[] }
   | ArmholeAdjustment

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { COLLAR_RATIO } from '../shared/collar';
 import type { Adjustment } from '../shared/pattern';
 import type { ReadCard } from '../shared/ui';
 
@@ -12,7 +13,7 @@ const hasUniqueIds = (items: readonly { id: string }[]): boolean =>
 const neckAdjustments = [
   z.object({ kind: z.literal('raise-front-neck'), mm: amount }),
   z.object({ kind: z.literal('narrow-neck'), mm: amount }),
-  z.object({ kind: z.literal('match-collar') }),
+  z.object({ kind: z.literal('match-collar'), ratio: z.number().min(COLLAR_RATIO.min).max(COLLAR_RATIO.max).optional() }),
 ] as const;
 const fitAmount = z.number().refine((mm) => mm !== 0);
 const fitPieces = z.array(z.string()).min(1);

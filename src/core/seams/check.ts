@@ -3,7 +3,7 @@ import type {
   MeasuredSeam, Pattern, PatternSession, SeamCheck, SeamKind, SeamLength, SeamLengthChange, SeamPair, SeamPart, SeamQuestion,
 } from '../../shared/pattern';
 import { length } from '../geometry';
-import { judgeCollar } from './collar';
+import { COLLAR, judgeCollar } from './collar';
 import { jointsOf } from './kink';
 import { statusOf, worst, type Limit } from './limits';
 import { findSeams, type SeamFindings } from './pairs';
@@ -42,11 +42,15 @@ export function measureSeams(session: PatternSession): { seams: readonly Measure
 
 const changeOf = (before: SeamLength, after: SeamLength): SeamLengthChange => ({ before, after, newGap: after.difference - before.difference });
 
-function checkSeam(before: Pattern, after: Pattern, pair: SeamPair): SeamCheck | null {
+function checkSeam(before: Pattern, after: Pattern, pair: SeamPair, collarRatio?: number): SeamCheck | null {
   const next = followed(before, after, pair);
   if (!next) return null;
   const plain = changeOf(measure(pair), measure(next));
   if (pair.kind === 'neck-collar') {
+    if (collarRatio !== undefined) {
+      const newGap = plain.after.b - plain.after.a * collarRatio;
+      return { pair, ...plain, newGap, sections: [], joints: [], status: statusOf(newGap, COLLAR) };
+    }
     const seam = { ...plain, newGap: plain.after.b - plain.after.a * plain.before.ratio };
     return { pair, ...seam, sections: [], joints: [], ...judgeCollar(seam) };
   }
@@ -70,11 +74,11 @@ function changedPieces(before: Pattern, after: Pattern): ReadonlySet<string> {
 
 export interface SeamReport { seams: readonly SeamCheck[]; seamQuestions: readonly SeamQuestion[] }
 
-/** Compares the seams of two versions of one drawing. */
-export function checkSeams(before: PatternSession, after: PatternSession): SeamReport {
+/** Compares the seams of two versions of one drawing. `collarRatio` is the ratio to the neck that the user asked for. */
+export function checkSeams(before: PatternSession, after: PatternSession, collarRatio?: number): SeamReport {
   const { pairs, questions } = find(before);
   const changed = changedPieces(before.pattern, after.pattern);
-  const checked = pairs.map((pair) => ({ pair, check: checkSeam(before.pattern, after.pattern, pair) }));
+  const checked = pairs.map((pair) => ({ pair, check: checkSeam(before.pattern, after.pattern, pair, collarRatio) }));
   const lost = checked.filter(({ check }) => !check).map(({ pair: { kind, a, b } }): SeamQuestion =>
     ({ kind, reason: '수정한 뒤 봉제선을 다시 찾지 못해 길이를 비교하지 못했습니다.', candidates: [...a, ...b] }));
   return {
