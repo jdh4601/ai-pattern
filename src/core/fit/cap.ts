@@ -3,7 +3,7 @@ import { movePoints, type DxfDocument } from '../dxf/document';
 import { add, blockFor, cross, distance, dot, factorFor, last, length, notchLayers, scale, sub } from '../geometry';
 import { upDirection } from '../neck';
 import { followed, sectionsOf, walk } from '../seams/walk';
-import { applyField, smooth, type Field } from './field';
+import { applyField, pointAt, smooth, type Field } from './field';
 
 /** A cap may become higher or lower by this share. */
 const MAX_SHARE = 0.15;
@@ -56,16 +56,6 @@ export function fitCaps(doc: DxfDocument, before: Pattern, changed: Pattern, pai
     done.add(part.pieceId);
   }
   return current;
-}
-
-function pointAt(line: readonly Point[], at: number): Point {
-  let left = at;
-  for (let i = 1; i < line.length; i += 1) {
-    const size = distance(line[i - 1]!, line[i]!);
-    if (left <= size) return add(line[i - 1]!, scale(sub(line[i]!, line[i - 1]!), size ? left / size : 0));
-    left -= size;
-  }
-  return last(line);
 }
 
 const sums = (sections: readonly (readonly [a: number, b: number])[], side: 0 | 1) =>
