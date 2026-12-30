@@ -2,7 +2,7 @@ import type { Pattern, PatternPiece, SeamKind, SeamPair, SeamPart, SeamQuestion 
 import { dot, length, norm, span } from '../geometry';
 import { upDirection } from '../neck';
 import { isCollar } from '../piece-kind';
-import { readSeams, type SeamLine, type SeamShape } from './shape';
+import { readSeams, reversed, type SeamLine, type SeamShape } from './shape';
 
 export interface SeamFindings { pairs: readonly SeamPair[]; questions: readonly SeamQuestion[] }
 
@@ -98,7 +98,8 @@ const linesOfSleeve = (shape: SeamShape) => (shape.cap ? [shape.cap] : shape.arm
 
 function setInSleeve([front, back]: Bodies, sleeve: SeamShape): SeamFindings {
   const cap = partOf(sleeve, sleeve.cap!); // the caller has checked the kind of sleeve
-  const seams = front.armholes.map((line, i) => [partOf(front, line), partOf(back, facing(back.armholes)[i]!)]);
+  // Along the cap from one underarm to the other: up the front and down the back.
+  const seams = front.armholes.map((line, i) => [partOf(front, line), partOf(back, reversed(facing(back.armholes)[i]!))]);
   if (!seams.every((armhole) => within(total([cap]) / total(armhole), CAP))) {
     return ask('armhole-cap', '암홀과 소매산의 길이 차이가 커서 함께 봉제할 선인지 확인할 수 없습니다.', [...seams.flat(), cap]);
   }

@@ -29,7 +29,7 @@ const SAME_LEVEL = 0.05, HIGHEST_UNDERARM = 0.85;
 const SHORT = 0.05;
 const NOTHING = 0.5;
 
-const reversed = ({ edgeIds, points }: SeamLine): SeamLine => ({ edgeIds: [...edgeIds].reverse(), points: [...points].reverse() });
+export const reversed = ({ edgeIds, points }: SeamLine): SeamLine => ({ edgeIds: [...edgeIds].reverse(), points: [...points].reverse() });
 const joined = (lines: readonly SeamLine[]): SeamLine => ({
   edgeIds: lines.flatMap(({ edgeIds }) => edgeIds),
   points: lines.flatMap(({ points }, i) => (i ? points.slice(1) : points)),

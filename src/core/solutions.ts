@@ -10,6 +10,7 @@ import { adjustWidth } from './width';
 import { changeLength, lengthPieces, pieceLength } from './hem';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
+import { checkSeams, seamWarnings } from './seams/check';
 import { resizeCollar, shiftNeck } from './transform';
 import { agrees, brokenPieces, changedPieceError, isSimple, near, outlineError } from './validation';
 
@@ -150,7 +151,7 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   });
 }
 
-export function preview(before: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError> {
+function change(before: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError> {
   if (adjustment?.kind === 'change-width') {
     const result = adjustWidth(before, adjustment);
     if (!result.ok) return result;
@@ -203,4 +204,12 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
     changedEdges: changes(before.pattern, after.pattern),
     warnings: notes(adjustment, before.pattern, after.pattern, measurementsBefore, measurements.value),
   });
+}
+
+/** Every change ends with a check of the seams that the changed lines belong to. */
+export function preview(before: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError> {
+  const result = change(before, adjustment);
+  if (!result.ok) return result;
+  const report = checkSeams(before, result.value.after);
+  return ok({ ...result.value, ...report, warnings: [...result.value.warnings, ...seamWarnings(report)] });
 }

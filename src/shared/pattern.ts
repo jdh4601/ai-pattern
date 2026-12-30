@@ -140,6 +140,34 @@ export interface SeamQuestion {
   reason: string;
   candidates: readonly SeamPart[];
 }
+/** Lengths of the two sides of a seam in millimetres, with every copy. `difference` is b − a, and `ratio` is b ÷ a. */
+export interface SeamLength { a: number; b: number; difference: number; ratio: number }
+
+/** A seam of the drawing with the lengths between its matching notches, which are empty when none match. */
+export interface MeasuredSeam {
+  pair: SeamPair;
+  length: SeamLength;
+  sections: readonly SeamLength[];
+  /** The lines are cutting lines, so the lengths may include seam allowance. */
+  isCuttingLine: boolean;
+}
+
+export type SeamStatus = 'ok' | 'warning' | 'unresolved';
+export interface SeamLengthChange {
+  before: SeamLength;
+  after: SeamLength;
+  /** The difference that the change caused. For a collar it is measured from the first ratio to the neck. */
+  newGap: number;
+}
+
+export interface SeamCheck extends SeamLengthChange {
+  pair: SeamPair;
+  sections: readonly SeamLengthChange[];
+  status: SeamStatus;
+  /** Korean copy: what could not be compared. */
+  note?: string;
+}
+
 export interface ArmholeComparison {
   depthChange: number;
   girth: LengthComparison;
@@ -199,6 +227,10 @@ export interface SolutionPreview {
   armhole?: ArmholeComparison;
   width?: WidthComparison;
   changedEdges: readonly EdgeRef[];
+  /** Every proven seam of the garment, before and after the change. */
+  seams?: readonly SeamCheck[];
+  /** Seams at the changed pieces that could not be checked. */
+  seamQuestions?: readonly SeamQuestion[];
   /** Korean notes about notches, seam allowance or the placket. */
   warnings: readonly string[];
 }
