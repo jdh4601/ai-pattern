@@ -36,7 +36,9 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   const { document, step, draft, selection } = state;
   const shownCard = step.name === 'solutions' ? step.cards[step.index] : undefined;
   const session = document?.session ?? EMPTY_SESSION;
-  const unknownDirections = countUnknownDirections(session);
+  const unknown = countUnknownDirections(session);
+  const statusLabel = unknown.main > 0 ? `방향 확인 ${unknown.main}개`
+    : unknown.auxiliary > 0 ? `조각 상태 (부속 ${unknown.auxiliary}개 방향 미확인)` : '조각 상태';
 
   return (
     <>
@@ -75,9 +77,9 @@ export function App({ desktop }: { desktop: DesktopApi }) {
           </div>
           <StatusBar tool={tool} message={statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode}>
             {document && (
-              <button type="button" className={`${styles.pieces} ${unknownDirections > 0 ? styles.needsAnswer : ''}`}
+              <button type="button" className={`${styles.pieces} ${unknown.main > 0 ? styles.needsAnswer : ''}`}
                 disabled={isPending(step)} onClick={workspace.showPieceStatus}>
-                {unknownDirections > 0 ? `방향 확인 ${unknownDirections}개` : '조각 상태'}
+                {statusLabel}
               </button>
             )}
           </StatusBar>

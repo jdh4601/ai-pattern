@@ -19,7 +19,7 @@ test('a sideways drawing is shortened, a direction is confirmed and the file kee
     await writeFile(original, source, 'latin1');
     await answerOpenDialog(app, original);
     await clickMenu(app, 'DXF 가져오기');
-    const unknown = page.getByRole('button', { name: /^방향 확인 \d개$/ });
+    const unknown = page.getByRole('button', { name: /방향 (확인|미확인)|^조각 상태/ });
     const confirm = async (...names: string[]) => {
       await unknown.click();
       const dialog = page.getByRole('dialog', { name: '조각 상태' });
@@ -70,7 +70,7 @@ test('a real sideways pattern shows which directions are unknown and a file in c
       await clickMenu(app, 'DXF 가져오기');
     };
     await open('GMX1016S18_AAMA.DXF');
-    await page.getByRole('button', { name: '방향 확인 5개' }).click();
+    await page.getByRole('button', { name: '조각 상태 (부속 5개 방향 미확인)' }).click();
     await expect(page.getByRole('dialog', { name: '조각 상태' }).getByRole('listitem')).toHaveCount(10);
     await page.screenshot({ path: 'test-results/piece-status.png' });
     await page.getByRole('button', { name: '닫기' }).click();

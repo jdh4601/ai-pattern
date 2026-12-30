@@ -32,7 +32,7 @@ const openDialog = (name: RegExp) => { fireEvent.click(screen.getByRole('button'
 
 test('pieces whose upper end is unknown are counted, and confirming one makes it changeable', async () => {
   const { container } = await openFile(templateText('GMX1016S18_AAMA.DXF'));
-  const row = openDialog(/^방향 확인 5개$/).getByRole('listitem', { name: 'GMX1016S18YP' });
+  const row = openDialog(/^조각 상태 \(부속 5개 방향 미확인\)$/).getByRole('listitem', { name: 'GMX1016S18YP' });
   expect(row).toHaveTextContent('방향 확인 필요');
   expect(dialog().getByRole('button', { name: '적용' })).toBeDisabled();
   fireEvent.change(within(row).getByRole('combobox'), { target: { value: 'flip' } });
@@ -41,7 +41,7 @@ test('pieces whose upper end is unknown are counted, and confirming one makes it
   await act(async () => { fireEvent.click(dialog().getByRole('button', { name: '적용' })); });
   expect(screen.queryByRole('dialog', { name: '조각 상태' })).not.toBeInTheDocument();
   expect(placement()).not.toBe(before);
-  const next = openDialog(/^방향 확인 4개$/).getByRole('listitem', { name: 'GMX1016S18YP' });
+  const next = openDialog(/^조각 상태 \(부속 4개 방향 미확인\)$/).getByRole('listitem', { name: 'GMX1016S18YP' });
   expect(next).toHaveTextContent('수정 가능: 기장');
   expect(next).toHaveTextContent('직접 지정');
 });
@@ -77,11 +77,27 @@ test('the button is not there before a file is opened', () => {
 test('directions chosen by the user reach the engine with the other options', async () => {
   const open = jest.spyOn(patternEngine, 'open');
   await openFile(templateText('GMX1016S18_AAMA.DXF'));
-  const row = openDialog(/^방향 확인/).getByRole('listitem', { name: 'GMX1016S18YP' });
+  const row = openDialog(/^조각 상태/).getByRole('listitem', { name: 'GMX1016S18YP' });
   fireEvent.change(within(row).getByRole('combobox'), { target: { value: 'keep' } });
   await act(async () => { fireEvent.click(dialog().getByRole('button', { name: '적용' })); });
   const session = open.mock.results.at(-1)!.value as { value: PatternSession };
   const { id } = session.value.pattern.pieces.find(({ name }) => name === 'GMX1016S18YP')!;
   expect(open.mock.calls.at(-1)![1]).toEqual({ pieceUp: { [id]: 'right' } });
   open.mockRestore();
+});
+
+test('a main piece whose direction is unknown is asked for prominently', async () => {
+  await openFile(templateText('ORILEGWB_AAMA.DXF'));
+  expect(screen.getByRole('button', { name: '방향 확인 1개' })).toBeInTheDocument();
+});
+
+test('a piece without room for any change is not listed as changeable, and collars have no direction', async () => {
+  const { container } = await openFile(templateText('MEN_CLASSIC_TEE.DXF'));
+  expect(container.querySelectorAll('[data-part="up-mark"]')).toHaveLength(5);
+  // The pieces must be identified first, which is asked in a dialog of its own.
+  fireEvent.click(screen.getByRole('button', { name: '지정하지 않고 질문하기' }));
+  const status = openDialog(/^조각 상태$/);
+  expect(status.getByRole('listitem', { name: 'REGULAR TEESL1' })).toHaveTextContent(/수정할 수 없음.*자리가 없습니다/);
+  expect(status.getByRole('listitem', { name: 'REGULAR TEEFR' })).toHaveTextContent('수정 가능: 기장');
+  expect(status.getByRole('listitem', { name: 'REGULAR TEECO' })).toHaveTextContent('수정할 수 없음');
 });

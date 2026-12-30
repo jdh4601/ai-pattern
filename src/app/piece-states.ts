@@ -12,9 +12,17 @@ export interface PieceState {
   canTurn: boolean;
 }
 
+const NO_ROOM = '노치나 내부선을 피해 기장을 바꿀 자리가 없습니다.';
+/** Small enough to work wherever any change does. */
+const TRIAL_MM = 1;
 const NO_NECK = '목둘레를 잴 수 없어 카라를 수정할 수 없습니다.';
 const isBlockedByDirection = ({ blocked }: PatternPiece) => blocked?.kind === 'direction';
-export const countUnknownDirections = ({ pattern }: PatternSession): number => pattern.pieces.filter(isBlockedByDirection).length;
+/** Pockets, plackets and interlinings are counted apart, because the main pieces can be changed without them. */
+export function countUnknownDirections({ pattern }: PatternSession): { main: number; auxiliary: number } {
+  const unknown = pattern.pieces.filter(isBlockedByDirection);
+  const auxiliary = unknown.filter(({ kind }) => kind === 'auxiliary').length;
+  return { main: unknown.length - auxiliary, auxiliary };
+}
 
 export function pieceStates(engine: Pick<PatternEngine, 'preview'>, session: PatternSession): readonly PieceState[] {
   const { armhole = [], bodyWidthPieces = [], sleeveWidthPieces = [] } = describeAbilities(engine, session);
@@ -22,16 +30,18 @@ export function pieceStates(engine: Pick<PatternEngine, 'preview'>, session: Pat
   return session.pattern.pieces.map((piece) => {
     const { name, role, blocked, canChangeLength, upSource } = piece;
     const isIn = (rows: readonly { label: string }[]) => rows.some(({ label }) => label === name);
+    const hasRoom = canChangeLength === true && [-TRIAL_MM, TRIAL_MM].some((mm) =>
+      engine.preview(session, { kind: 'change-length', mm, pieceNames: [name] }).ok);
     const changes = [
-      ...(canChangeLength ? ['기장'] : []),
+      ...(hasRoom ? ['기장'] : []),
       ...(hasNeck && role && role !== 'other' ? ['목·카라'] : []),
       ...(armhole.some(({ label }) => label.startsWith(`${name} `)) ? ['암홀'] : []),
       ...(isIn(bodyWidthPieces) ? ['품'] : []),
       ...(isIn(sleeveWidthPieces) ? ['소매통'] : []),
     ];
-    const reason = changes.length > 0 ? null : role === 'collar' ? NO_NECK : blocked?.message ?? null;
+    const reason = changes.length > 0 ? null : role === 'collar' || piece.kind === 'collar' ? NO_NECK : blocked?.message ?? (canChangeLength ? NO_ROOM : null);
     const needsDirection = isBlockedByDirection(piece);
-    return { piece, changes, reason, needsDirection, canTurn: needsDirection || (canChangeLength === true && upSource !== 'neck') };
+    return { piece, changes, reason, needsDirection, canTurn: needsDirection || (hasRoom && upSource !== 'neck') };
   });
 }
 
