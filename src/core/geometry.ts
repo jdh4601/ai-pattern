@@ -1,7 +1,8 @@
 import type { Point, Pattern, PatternEdge } from '../shared/pattern';
 import type { Block, DxfDocument } from './dxf/document';
 
-export const factorFor = (units: Pattern['units']) => units === 'inch' ? 25.4 : 1;
+const MM_PER_UNIT: Readonly<Record<Pattern['units'], number>> = { mm: 1, cm: 10, inch: 25.4 };
+export const factorFor = (units: Pattern['units']) => MM_PER_UNIT[units];
 
 export function blockFor(doc: DxfDocument, pattern: Pattern, id: string) {
   return doc.blocks.find(b => b.id === id && b.size === pattern.size);

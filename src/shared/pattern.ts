@@ -48,9 +48,11 @@ export interface PiecePlacement {
   matrix: { a: number; b: number; c: number; d: number; e: number; f: number };
 }
 
+export type LengthUnit = 'mm' | 'cm' | 'inch';
+
 export interface Pattern {
   styleName: string;
-  units: 'mm' | 'inch';
+  units: LengthUnit;
   size: string;
   sizes: readonly string[];
   pieces: readonly PatternPiece[];
@@ -132,7 +134,7 @@ export interface PatternError { code: PatternErrorCode; message: string; sizes?:
 
 export interface OpenOptions {
   size?: string;
-  units?: 'mm' | 'inch';
+  units?: LengthUnit;
   pieceRoles?: Readonly<Record<string, PieceRole>>;
   pieceUp?: Readonly<Record<string, UpDirection>>;
   /** Keyed by `${pieceId}/${edgeId}`. */

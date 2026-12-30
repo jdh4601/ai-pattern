@@ -15,7 +15,7 @@ const openWithAssumptions = (source: string, options: OpenOptions = {}, assumpti
   if (result.ok) return ok({ session: result.value, assumptions });
   const { code, message, sizes } = result.error;
   if (code === 'unknown-units' && options.units === undefined) {
-    return openWithAssumptions(source, { ...options, units: 'mm' }, [...assumptions, '파일에 길이 단위가 없습니다.']);
+    return openWithAssumptions(source, { ...options, units: 'mm' }, [...assumptions, '파일의 길이 단위를 확인할 수 없습니다.']);
   }
   const [size] = sizes ?? [];
   if (code === 'size-required' && options.size === undefined && size !== undefined) {

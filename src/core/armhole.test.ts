@@ -5,7 +5,7 @@ import { computeSolutionView, filterHighlightedChangedEdges } from '../canvas/so
 import { measureColumns } from '../panel/measureColumns';
 import { distance } from './geometry';
 import { parseDxf } from './dxf/document';
-import { counts, fixture, privateTest } from './private-fixtures';
+import { counts, fixture, privateTest, openAnswered } from './private-fixtures';
 import { block, dxf, garment, line, point, poly, unwrap } from './sample';
 
 const change = (mm: number, basis: ArmholeAdjustment['basis'] = 'depth'): ArmholeAdjustment => ({ kind: 'change-armhole', mm, basis });
@@ -125,8 +125,7 @@ const demo = '/Users/jayden/Downloads/dxf-verifier-demo/jacket_v1.dxf';
 
 privateTest.each(Object.keys(counts))('%s: either reaches the girth target or rejects unsafe construction', prefix => {
   const source = fixture(prefix);
-  const first = engine.open(source);
-  const session = first.ok ? first.value : unwrap(engine.open(source, { size: first.error.sizes![0]! }));
+  const session = openAnswered(source);
   const result = engine.preview(session, change(5, 'girth'));
   if (!result.ok) {
     expect(['invalid-geometry', 'invalid-adjustment']).toContain(result.error.code);

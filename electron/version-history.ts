@@ -11,7 +11,7 @@ import { errorCode, logFailure } from './log';
 const MAX_BYTES = 2_000_000;
 const MAX_VERSIONS = 10_000;
 const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
-export const versionScope = z.object({ size: z.string().min(1).max(1000), units: z.enum(['mm', 'inch']) }) satisfies z.ZodType<VersionScope>;
+export const versionScope = z.object({ size: z.string().min(1).max(1000), units: z.enum(['mm', 'cm', 'inch']) }) satisfies z.ZodType<VersionScope>;
 
 /** Use the same adjustment schema as AI requests, including any newly integrated adjustment kinds. */
 export const makeVersionRecordSchema = (adjustment: z.ZodType<Adjustment>) => z.object({

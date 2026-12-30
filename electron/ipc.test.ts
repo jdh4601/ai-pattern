@@ -100,7 +100,7 @@ it.each<[keyof DesktopHandlers, readonly unknown[]]>([
   ['hasApiKey', ['extra']],
   ['cancelAi', ['r1', 'extra']],
   ['loadConversation', ['../secret']],
-  ['loadVersionHistory', [ID, { size: 'M', units: 'cm' }]],
+  ['loadVersionHistory', [ID, { size: 'M', units: 'feet' }]],
 ])('%s does not act on wrong arguments', async (name, args) => {
   const { invoke, handlers } = setUp();
   await invoke(name, ...args);

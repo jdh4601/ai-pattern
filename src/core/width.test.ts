@@ -3,7 +3,7 @@ import type { PatternSession, WidthAdjustment } from '../shared/pattern';
 import { patternEngine as engine } from './index';
 import { widthBodyShape, widthSleeveShape } from './armhole-shape';
 import { parseDxf } from './dxf/document';
-import { counts, fixture, privateTest } from './private-fixtures';
+import { counts, fixture, privateTest, openAnswered } from './private-fixtures';
 import { block, dxf, garment, jacket, line, poly, point, unwrap } from './sample';
 import { computeSolutionView, filterHighlightedChangedEdges } from '../canvas/solution-view';
 import { measureColumns } from '../panel/measureColumns';
@@ -122,8 +122,7 @@ test.each<[number, number]>([[600, 30], [30, 600]])('a strap of %d by %d mm with
 privateTest('private patterns are either changed by the exact amount or left alone', () => {
   for (const prefix of Object.keys(counts)) {
     const source = fixture(prefix);
-    const first = engine.open(source);
-    const before = first.ok ? first.value : unwrap(engine.open(source, { size: first.error.sizes![0]! }));
+    const before = openAnswered(source);
     for (const piece of before.pattern.pieces) {
       const part = widthBodyShape(piece, true) ? 'body' : widthSleeveShape(piece) ? 'sleeve' : null;
       if (!part) continue;

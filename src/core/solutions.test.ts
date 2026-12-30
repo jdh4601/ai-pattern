@@ -331,7 +331,7 @@ describe('invariant property table across garments, adjustments, and DXF export 
   };
 
   const garments: readonly [string, string][] = [
-    ['metric-standard', garment(true, 'METRIC')],
+    ['metric-standard', garment()],
     ['inch-standard', garment(true, 'ENGLISH')],
     ['reverse-long-collar', garment().replaceAll('90.0000', '120.0000').replaceAll('45.0000', '60.0000')],
     ['half-collar-fold', halfCollar()],

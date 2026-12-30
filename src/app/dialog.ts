@@ -10,8 +10,8 @@ interface OpenOptionsDialog {
   sizes: readonly string[];
   needsUnits: boolean;
 }
-/** A pattern from the template folder, read in its base size. */
-export interface Template { file: OpenedDxf; pattern: Pattern }
+/** A pattern from the template folder, read in its base size. With `needsUnits` only its shape can be trusted. */
+export interface Template { file: OpenedDxf; pattern: Pattern; needsUnits: boolean }
 export type Dialog =
   | OpenOptionsDialog
   /** `skipped` are the names of files that need more choices or cannot be read. */

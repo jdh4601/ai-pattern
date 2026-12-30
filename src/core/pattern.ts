@@ -72,6 +72,19 @@ function place(pieces: PatternPiece[]): PiecePlacement[] {
   });
 }
 
+/** No garment has only pieces shorter than this, in millimetres. */
+const SMALLEST_GARMENT = 150;
+
+function longestSide({ outline }: PatternPiece): number {
+  const xs = outline.map(({ x }) => x), ys = outline.map(({ y }) => y);
+  return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+}
+
+/** METRIC should mean millimetres, but some programs write centimetres under the same label. */
+const unitsInDoubt = (longest: number) => err({ code: 'unknown-units',
+  message: `밀리미터로 읽으면 가장 큰 조각의 길이가 ${longest.toFixed(0)}mm밖에 되지 않습니다. 파일의 실제 단위를 선택해 주세요. ` +
+    `cm이면 ${(longest * factorFor('cm')).toFixed(0)}mm, 인치이면 ${(longest * factorFor('inch')).toFixed(0)}mm입니다.` } as const);
+
 export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result<Pattern, PatternError> {
   const units = options.units ?? ({ METRIC: 'mm', MM: 'mm', ENGLISH: 'inch', INCH: 'inch' } as
     Record<string, Pattern['units']>)[doc.units];
@@ -99,5 +112,7 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
     pieces.push(canChangeLength(oriented, block) ? { ...oriented, canChangeLength: true } : oriented);
   }
   if (!pieces.length) return invalid(blocks[0]!);
+  const longest = Math.max(...pieces.map(longestSide));
+  if (!options.units && doc.units === 'METRIC' && longest < SMALLEST_GARMENT) return unitsInDoubt(longest);
   return ok({ styleName: doc.styleName, units, sizes, size, pieces, placements: place(pieces) });
 }

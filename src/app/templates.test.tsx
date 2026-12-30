@@ -66,6 +66,20 @@ test('choosing another template forgets the size of the previous one', async () 
   expect(size).toHaveValue('M');
 });
 
+test('a template whose units are in doubt is listed and asks for them before it opens', async () => {
+  const doubtful = garment(true, 'METRIC').replace('Style Name: Demo', 'Style Name: Tiny');
+  const { banner, desktop } = await openTemplates({ listTemplates: async () => ok([{ documentId: 't-tiny', fileName: 'tiny.dxf', text: doubtful }]) });
+  expect(within(dialog()).getByRole('radio', { name: /Tiny.*단위 확인 필요/ })).toBeChecked();
+  fireEvent.change(within(dialog()).getByRole('combobox', { name: '사이즈' }), { target: { value: 'L' } });
+  await start();
+  const units = screen.getByRole('combobox', { name: '길이 단위' });
+  expect(screen.getByRole('button', { name: '열기' })).toBeDisabled();
+  fireEvent.change(units, { target: { value: 'cm' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '열기' })); });
+  expect(banner.getByText('Tiny')).toBeInTheDocument();
+  expect(desktop.loadVersionHistory).toHaveBeenCalledWith('t-tiny', { size: 'L', units: 'cm' });
+});
+
 test('cancelling keeps the drawing as it was', async () => {
   const { banner } = await openTemplates();
   fireEvent.click(within(dialog()).getByRole('button', { name: '취소' }));

@@ -17,13 +17,13 @@ interface TemplateDialogProps {
 const nameOf = ({ file, pattern }: Template) => pattern.styleName || file.fileName;
 
 function TemplateCard({ template, isChosen, onChoose }: { template: Template; isChosen: boolean; onChoose(): void }) {
-  const { file, pattern } = template;
+  const { file, pattern, needsUnits } = template;
   return (
     <label className={styles.card} title={file.fileName}>
       <input type="radio" name="template" className={styles.radio} checked={isChosen} onChange={onChoose} />
       <span className={styles.drawing}><PatternPreview pattern={pattern} /></span>
       <span className={styles.name}>{nameOf(template)}</span>
-      <span className={styles.detail}>사이즈 {pattern.sizes.length}개 · 조각 {pattern.pieces.length}개</span>
+      <span className={styles.detail}>사이즈 {pattern.sizes.length}개 · 조각 {pattern.pieces.length}개{needsUnits && ' · 단위 확인 필요'}</span>
     </label>
   );
 }

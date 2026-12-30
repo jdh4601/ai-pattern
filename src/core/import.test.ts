@@ -5,7 +5,7 @@ import { isSimple } from './validation';
 const narrow = { kind: 'narrow-neck', mm: 5 } as const;
 
 test.each([
-  ['METRIC', '.', 4], ['ENGLISH', '.0', 5], ['METRIC', '.00000000', 8],
+  ['MM', '.', 4], ['ENGLISH', '.0', 5], ['MM', '.00000000', 8],
 ] as const)('changed %s coordinates retain at least the necessary precision (%s)', (units, suffix, min) => {
   const source = garment(true, units).replaceAll('.0000', suffix);
   const original = source.split('\r\n');

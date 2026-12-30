@@ -23,14 +23,14 @@ export function block(name: string, size: string, geometry: Groups) {
     ...label('SIZE: ' + size), ...geometry, 0, 'ENDBLK'];
 }
 
-export function dxf(blocks: Groups, size = 'M', units = 'METRIC') {
+export function dxf(blocks: Groups, size = 'M', units = 'MM') {
   return [0, 'SECTION', 2, 'BLOCKS', ...blocks, 0, 'ENDSEC',
     0, 'SECTION', 2, 'ENTITIES', ...label('Style Name: Demo'),
     ...label('Sample Size: ' + size), ...label('Units: ' + units), 0, 'ENDSEC', 0, 'EOF',
   ].join('\r\n');
 }
 
-export function garment(fold = true, units = 'METRIC') {
+export function garment(fold = true, units = 'MM') {
   const body: Pair[] = [[0, 100], [7, 101], [14, 105], [20, 112], [52, 105],
     [51, 95], [54, 85], [60, 81], [60, 0], [0, 0]];
   const layers = [
