@@ -10,7 +10,7 @@ import { readAttachments } from './attachments';
 import type { ReadAttachment } from './attachments';
 import { checkAdvice, checkAnalysis } from './check-numbers';
 import { sendWithCli } from './cli';
-import { withCollarTarget } from './collar';
+import { withCollarProposals, withCollarTarget } from './collar';
 import type { CliOptions } from './cli';
 import { ADVICE_FORMAT, ANALYSIS_FORMAT, parseAdvice, parseAnalysis } from './contract';
 import { readDraft } from './draft';
@@ -138,7 +138,7 @@ const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): P
     names: namesOf(request),
     draftField: 'summary',
     parse: parseAdvice,
-    check: checkAdvice,
+    check: (reply, known) => withCollarProposals(checkAdvice(reply, known), request),
   }, signal, onDraft),
 });
 

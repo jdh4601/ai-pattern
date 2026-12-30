@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { DiagnosedSymptom, SolutionAdvice, SymptomAnalysis } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
+import { COLLAR_RATIO } from '../shared/collar';
 
 const hasEachOnce = (actual: readonly string[], expected: readonly string[]): boolean =>
   actual.length === expected.length && new Set(actual).size === actual.length
@@ -61,7 +62,11 @@ const fitPieces = z.array(text)
 const singleAdjustment = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('raise-front-neck'), mm: amount }),
   z.object({ kind: z.literal('narrow-neck'), mm: amount }),
-  z.object({ kind: z.literal('match-collar') }),
+  z.object({
+    kind: z.literal('match-collar'),
+    ratio: z.number().min(COLLAR_RATIO.min).max(COLLAR_RATIO.max)
+      .describe('목표 카라 길이 ÷ 목둘레. 사용자가 말한 목표만 적는다. 96%는 0.96, 목둘레와 같게는 1이다.'),
+  }),
   z.object({
     kind: z.literal('change-length'),
     mm: signedAmount('기장 조정량'),

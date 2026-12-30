@@ -91,12 +91,12 @@ describe('a usable reply that offers too much', () => {
 
   it('may offer one kind with different amounts, to compare them', () => {
     expect(adjustmentsOf(withAmount(3), withAmount(2), match)).toEqual([
-      { kind: 'narrow-neck', mm: 3 }, { kind: 'narrow-neck', mm: 2 }, { kind: 'match-collar' },
+      { kind: 'narrow-neck', mm: 3 }, { kind: 'narrow-neck', mm: 2 }, { kind: 'match-collar', ratio: 1 },
     ]);
   });
 
   it('drops a proposal that repeats an earlier one', () => {
-    expect(adjustmentsOf(withAmount(3), match, withAmount(3), match)).toEqual([{ kind: 'narrow-neck', mm: 3 }, { kind: 'match-collar' }]);
+    expect(adjustmentsOf(withAmount(3), match, withAmount(3), match)).toEqual([{ kind: 'narrow-neck', mm: 3 }, { kind: 'match-collar', ratio: 1 }]);
   });
 
   it('drops repeated proposals across more than three options while keeping every unique proposal', () => {

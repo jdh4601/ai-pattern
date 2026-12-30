@@ -1,4 +1,5 @@
 import type { ConversationTurn, PatternContext, SolutionRequest } from '../shared/ai';
+import { formatCollarRatio } from '../shared/collar';
 import { formatCm, formatNeckCollarDifference } from '../shared/measure';
 import type { Adjustment, Measurements } from '../shared/pattern';
 import { loadKnowledge, loadPatternRules } from './rules';
@@ -42,7 +43,7 @@ export const SOLUTION_SYSTEM = `${COMMON_RULES}
 할 일: 사용자가 선택한 진단 항목에 대해, 현재 자동 수정 엔진이 지원하는 작업 중 이 패턴과 질문 조건에 실제로 적합하고 정합성에 맞는 해결안만 추천 순서대로 제안한다. 개수 상한은 없으며, 사용자가 개수를 말하면 그 수를 목표로 하고, 말하지 않으면 꼭 필요한 안만(보통 1~3개) 제안한다.
 - raise-front-neck: 앞중심 목점을 mm만큼 올린다(0 < mm < frontNeckDepth). 앞목둘레와 카라 길이가 함께 줄고, 목둘레-카라 차이·목너비·어깨선·암홀은 유지된다.
 - narrow-neck: 앞뒤 옆목점을 각각 mm만큼 안쪽으로 옮긴다(0 < mm < min(frontNeckWidth, backNeckWidth)). 목둘레가 줄고, 카라 길이·어깨 끝점·암홀은 유지된다. 앞목 깊이는 조금 달라질 수 있으므로 유지된다고 쓰지 않는다. 주의: 카라가 목둘레보다 이미 긴 패턴(차이 음수)에서는 남는 분량이 더 커지므로 차이를 줄인다고 말하거나 우선 권하지 않는다.
-- match-collar: 카라 길이를 늘리거나 줄여 목둘레에 맞춘다. 좌우가 모두 펼쳐진 카라는 양 끝이, 반쪽만 그린 골선 카라는 열린 끝만 움직인다. 몸판과 카라 폭은 유지된다. 조정량은 앱이 계산한다.
+- match-collar: 카라 길이를 목둘레 × ratio로 바꾼다. 사용자가 목표를 말했을 때("96%로", "목둘레와 똑같이", 늘어나지 않는 우븐이고 일부러 둔 차이가 아님, 되묻기의 답)에만 그 비율로 제안한다. 도면의 길이 차이, 증상, "짧아 보인다"만으로는 제안하지 않고, 파일 이름만으로 원단을 정하지 않는다. 좌우가 모두 펼쳐진 카라는 양 끝이, 반쪽만 그린 골선 카라는 열린 끝만 움직인다. 몸판과 카라 폭은 유지된다. 조정량은 앱이 계산한다.
 - change-length: pieceNames에 적은 조각의 기장을 mm만큼 바꾼다(늘리면 양수, 줄이면 음수, 가장 짧은 조각 세로 길이의 4분의 1 이내). 밑단 모양, 다트, 허리 위쪽, 목·어깨·암홀은 유지되고 그 사이의 옆선만 늘거나 준다. pieceNames에는 '기장을 바꿀 수 있는 조각'의 이름만 쓴다. 몸판 기장이면 앞판, 뒤판, 옆판처럼 밑단이 이어지는 조각을 모두, 소매 기장이면 소매 조각을 모두 적는다. 사용자가 양을 정했으면 그 양 하나만 제안한다.
 - change-armhole: 겨드랑이점을 위아래로 옮겨 암홀을 mm만큼 바꾼다(키우면 양수, 줄이면 음수). basis가 depth이면 암홀 깊이, girth이면 한쪽 암홀의 전체 둘레가 기준이다. 앞판·뒤판·옆판을 앱이 함께 옮기므로 조각 이름은 적지 않는다. 암홀을 깊게 하면 옆선이 그만큼 짧아지고, 어깨선·목둘레·품·밑단은 유지된다. '현재 암홀'에 '소매산 전체 길이'가 있으면 앱이 소매산도 같은 양만큼 맞춰 이세 분량을 유지하고, 없으면 소매산은 바뀌지 않으므로 소매를 직접 맞춰야 한다고 밝힌다. 둘레와 깊이의 조정량은 서로 다르므로 한쪽에서 다른 쪽을 계산해 쓰지 않는다.
 - change-width: part가 body이면 몸판 품, sleeve이면 소매통을 mm만큼 바꾼다(늘리면 양수, 줄이면 음수). 몸판은 옆선이 가로로 움직이고 어깨선·목둘레·앞뒤 중심은 유지되며, 암홀 둘레가 조금 달라진다. pieces에는 품 또는 소매통을 바꿀 수 있는 조각의 이름만 쓴다. "가슴둘레를 4cm 늘려"처럼 완성 둘레를 말하면 basis는 girth이고, 몸판 조각 또는 소매 조각을 모두 적으며 copies에 한 바퀴에 들어가는 장수를 적는다(좌우로 두 장을 재단하거나 골선으로 반만 그린 몸판 조각은 2, 전체를 펼쳐 그린 조각은 1, 소매는 한쪽 소매 기준이므로 보통 1). "앞판을 1cm씩 넓혀"처럼 조각마다의 양을 말하면 basis는 piece다. 장수를 추정했으면 description에서 그 가정을 밝힌다.
@@ -77,8 +78,9 @@ export const describeMeasurements = (measurements: Measurements): Record<string,
     (Object.keys(MEASUREMENT_LABELS) as (keyof Measurements)[])
       .map((key) => [MEASUREMENT_LABELS[key], formatBoth(measurements[key])]),
   ),
+  '목둘레에 대한 카라 길이 비율': `${Number((100 * measurements.collarLength / measurements.neckTotal).toFixed(1))}%`,
   '목둘레에서 카라 길이를 뺀 차이': `${formatMm(measurements.neckTotal - measurements.collarLength)} (${formatNeckCollarDifference(measurements)}cm)`,
-  '카라 길이 맞춤에서 카라 한쪽 끝이 움직이는 양': formatBoth(Math.abs(measurements.neckTotal - measurements.collarLength) / 2),
+  '카라를 목둘레와 같게 만들 때 카라 한쪽 끝이 움직이는 양': formatBoth(Math.abs(measurements.neckTotal - measurements.collarLength) / 2),
 });
 
 const ADJUSTMENT_LABELS = {
@@ -92,7 +94,7 @@ const heightAmount = (mm: number): string => `${formatMm(Math.abs(mm))} ${mm > 0
 
 const describeAdjustment = (adjustment: Adjustment): string => {
   switch (adjustment.kind) {
-    case 'match-collar': return `${ADJUSTMENT_LABELS[adjustment.kind]}(${adjustment.kind})`;
+    case 'match-collar': return `${ADJUSTMENT_LABELS[adjustment.kind]}(${adjustment.kind}) ${formatCollarRatio(adjustment.ratio)}`;
     case 'change-length': return `기장 조정(change-length) ${signedAmount(adjustment.mm)} (${adjustment.pieceNames.join(', ')})`;
     case 'change-armhole': return `암홀 조정(change-armhole) ${adjustment.basis === 'depth' ? '깊이' : '둘레'} ${signedAmount(adjustment.mm)}`;
     case 'change-width': return `${adjustment.part === 'body' ? '몸판 품' : '소매통'} 조정(change-width) ${

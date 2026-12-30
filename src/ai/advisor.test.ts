@@ -6,7 +6,7 @@ import { createAdvisor } from './advisor';
 import type { AdvisorClient } from './advisor';
 import type { AttachmentContent, ReadAttachment } from './attachments';
 import {
-  adviceReply, analysisReply, context, createFakeClient, httpError, messageEvents, replyWith, solutionRequest,
+  adviceReply, neckAdviceReply, analysisReply, context, createFakeClient, httpError, messageEvents, replyWith, solutionRequest,
   streamErrorOf, streamOf,
 } from './testing';
 
@@ -64,8 +64,8 @@ describe('request', () => {
   });
 
   it('sends the chosen symptom and the earlier analysis when asking for solutions', async () => {
-    const { advisor, bodies } = setUp(replyJson(adviceReply));
-    expect(await advisor.propose(solutionRequest)).toEqual({ ok: true, value: { ...adviceReply, usage: apiUsage } });
+    const { advisor, bodies } = setUp(replyJson(neckAdviceReply));
+    expect(await advisor.propose(solutionRequest)).toEqual({ ok: true, value: { ...neckAdviceReply, usage: apiUsage } });
     const sent = JSON.stringify(userContentOf(bodies[0]));
     expect(sent).toContain('neck-collar-tension');
     expect(sent).toContain(analysisReply.symptoms[0]?.summary);

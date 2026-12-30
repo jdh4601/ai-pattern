@@ -2,8 +2,8 @@
  * When a collar may be resized (docs/pattern-cad/rounds/collar-rule-maker.md).
  * A difference in the drawing is often designed, so only the user can set the target.
  */
-import type { Clarification, PatternContext, SymptomAnalysis } from '../shared/ai';
-import type { Measurements } from '../shared/pattern';
+import type { Clarification, PatternContext, SolutionAdvice, SolutionProposal, SymptomAnalysis } from '../shared/ai';
+import type { Adjustment, Measurements } from '../shared/pattern';
 
 type CollarLengths = Pick<Measurements, 'neckTotal' | 'collarLength'>;
 
@@ -78,3 +78,34 @@ export const withCollarTarget = (analysis: SymptomAnalysis, context: PatternCont
     return question ? { ...rest, canModify: true, clarification: question } : rest;
   }),
 });
+
+/** The reply rounds ratios, so a stated target is matched this closely. */
+const SAME_RATIO = 0.002;
+const NEEDS_TARGET = '카라 길이는 목표 길이를 알려 주시면 바꿀 수 있습니다.';
+
+const collarRatiosOf = (adjustment: Adjustment): readonly number[] => {
+  if (adjustment.kind === 'compound') return adjustment.steps.flatMap(collarRatiosOf);
+  return adjustment.kind === 'match-collar' ? [adjustment.ratio ?? 1] : [];
+};
+
+const targetLine = (ratio: number, lengths: CollarLengths): string => {
+  const { neckTotal, collarLength } = lengths;
+  const isHalf = Math.abs(ratio - 1) > SAME_RATIO && Math.abs(ratio - halfway(lengths)) <= SAME_RATIO;
+  return `목표는 목둘레의 ${percent(ratio)}입니다(카라 ${collarLength.toFixed(1)}mm → ${(neckTotal * ratio).toFixed(1)}mm). `
+    + `재단선 기준이니 시접과 노치를 확인해 주세요.${isHalf ? ' 본재단 전에 가봉으로 확인해 주세요.' : ''}`;
+};
+
+/** A card that resizes the collar is shown only for a target the user named, with the lengths the app computes. */
+export const withCollarProposals = (advice: SolutionAdvice, context: PatternContext): SolutionAdvice => {
+  const { measurements } = context;
+  if (!measurements) return advice;
+  const target = statedCollarTarget(userTextsOf(context), measurements);
+  const isNamed = (ratio: number): boolean => typeof target === 'number' && Math.abs(ratio - target) <= SAME_RATIO;
+  const proposals = advice.proposals.flatMap((proposal): SolutionProposal[] => {
+    const ratios = collarRatiosOf(proposal.adjustment);
+    if (!ratios.every(isNamed)) return [];
+    return [{ ...proposal, description: [...proposal.description, ...ratios.map((ratio) => targetLine(ratio, measurements))] }];
+  });
+  const dropped = proposals.length < advice.proposals.length;
+  return { ...advice, proposals, summary: dropped ? `${advice.summary} ${NEEDS_TARGET}` : advice.summary };
+};

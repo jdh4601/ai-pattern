@@ -22,7 +22,7 @@ describe('describeQuestion', () => {
 
   it('describes an earlier match of the collar without an amount', () => {
     const history = [{ ...turn, appliedTitle: '카라 맞춤', appliedAdjustment: { kind: 'match-collar' } as const }];
-    expect(describeQuestion({ ...context, history })).toContain('카라 길이 맞춤(match-collar)"');
+    expect(describeQuestion({ ...context, history })).toContain('카라 길이 맞춤(match-collar) 목둘레의 100.0%"');
   });
 });
 
@@ -33,7 +33,7 @@ it('never shows a negative zero', () => {
 
 it('tells how far matching moves each end of the collar, because the reply may quote that amount', () => {
   const text = describeQuestion({ ...context, measurements: { ...context.measurements, neckTotal: 462, collarLength: 440 } });
-  expect(text).toContain('"카라 길이 맞춤에서 카라 한쪽 끝이 움직이는 양": "11.0mm (1.1cm)"');
+  expect(text).toContain('"카라를 목둘레와 같게 만들 때 카라 한쪽 끝이 움직이는 양": "11.0mm (1.1cm)"');
 });
 
 describe('describeSolutionRequest', () => {

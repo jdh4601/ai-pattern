@@ -46,7 +46,7 @@ export const adviceReply: SolutionAdvice = {
       reason: '카라를 유지하고 싶을 때 적합합니다.',
     },
     {
-      adjustment: { kind: 'match-collar' },
+      adjustment: { kind: 'match-collar', ratio: 1 },
       title: '카라 길이를 목둘레에 직접 맞춤',
       guide: '몸판은 그대로 두고 카라만 조정합니다',
       description: ['몸판 치수는 유지하고 카라 길이를 늘려 맞춥니다.'],
@@ -55,6 +55,12 @@ export const adviceReply: SolutionAdvice = {
     },
   ],
   evidence: [],
+};
+
+/** A reply that passes the advisor unchanged: a collar card needs a target that the user named. */
+export const neckAdviceReply = {
+  ...adviceReply,
+  proposals: adviceReply.proposals.filter(({ adjustment }) => adjustment.kind !== 'match-collar'),
 };
 
 export const context = {

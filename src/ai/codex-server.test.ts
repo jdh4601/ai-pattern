@@ -6,7 +6,7 @@ import { emitting, isRunning, successEvents, waitUntil } from './cli-testing';
 import { answering, createFakeServer } from './codex-server-testing';
 import type { FakeServerOptions } from './codex-server-testing';
 import { ANALYSIS_SYSTEM } from './prompt';
-import { adviceReply, analysisReply, context, solutionRequest } from './testing';
+import { neckAdviceReply, analysisReply, context, solutionRequest } from './testing';
 
 const intro = '목둘레가 카라보다 깁니다. 카라는 9999mm입니다. 달림선을 확인하세요.';
 const reply = { ...analysisReply, intro, evidence: [] };
@@ -32,9 +32,9 @@ it('shows each checked sentence before the answer is complete', async () => {
 });
 
 it('streams the summary of the solutions', async () => {
-  const { advisor, drafts, onDraft } = await setUp({ events: answering(JSON.stringify(adviceReply)) });
-  expect(await advisor.propose(solutionRequest, undefined, onDraft)).toEqual(ok(adviceReply));
-  expect(drafts).toEqual([adviceReply.summary]);
+  const { advisor, drafts, onDraft } = await setUp({ events: answering(JSON.stringify(neckAdviceReply)) });
+  expect(await advisor.propose(solutionRequest, undefined, onDraft)).toEqual(ok(neckAdviceReply));
+  expect(drafts).toEqual([neckAdviceReply.summary]);
 });
 
 it('accepts a number that the model read in an image as soon as its note has arrived', async () => {

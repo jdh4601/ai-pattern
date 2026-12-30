@@ -12,7 +12,7 @@ import {
 } from './cli-testing';
 import type { FakeCli } from './cli-testing';
 import { ANALYSIS_SYSTEM } from './prompt';
-import { adviceReply, analysisReply, context, solutionRequest } from './testing';
+import { neckAdviceReply, analysisReply, context, solutionRequest } from './testing';
 
 const noAttachments: ReadAttachment = async () => err({ message: '없는 첨부입니다.' });
 const advisorFor = (cli: FakeCli, options: Partial<CliOptions> = {}, readAttachment = noAttachments) =>
@@ -52,8 +52,8 @@ describe('request', () => {
   });
 
   it('adds explicit string types to const/enum nodes in the advice schema', async () => {
-    const cli = await createFakeCli(emitting(...successEvents(adviceReply)));
-    expect(await advisorFor(cli).propose(solutionRequest)).toEqual({ ok: true, value: { ...adviceReply, usage: execUsage } });
+    const cli = await createFakeCli(emitting(...successEvents(neckAdviceReply)));
+    expect(await advisorFor(cli).propose(solutionRequest)).toEqual({ ok: true, value: { ...neckAdviceReply, usage: execUsage } });
 
     const { schema } = await cli.lastCall();
     const text = JSON.stringify(schema);
