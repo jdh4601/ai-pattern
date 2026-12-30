@@ -10,6 +10,7 @@ import { readAttachments } from './attachments';
 import type { ReadAttachment } from './attachments';
 import { checkAdvice, checkAnalysis } from './check-numbers';
 import { sendWithCli } from './cli';
+import { withCollarTarget } from './collar';
 import type { CliOptions } from './cli';
 import { ADVICE_FORMAT, ANALYSIS_FORMAT, parseAdvice, parseAnalysis } from './contract';
 import { readDraft } from './draft';
@@ -126,7 +127,7 @@ const createAdvisorWith = (send: SendRequest, readAttachment: ReadAttachment): P
     names: namesOf(context),
     draftField: 'intro',
     parse: parseAnalysis,
-    check: (reply, known) => withoutDeadEnds(withoutChanges(checkAnalysis(reply, known), context)),
+    check: (reply, known) => withoutDeadEnds(withoutChanges(withCollarTarget(checkAnalysis(reply, known), context), context)),
   }, signal, onDraft),
   propose: (request, signal, onDraft) => run(send, readAttachment, {
     system: SOLUTION_SYSTEM,

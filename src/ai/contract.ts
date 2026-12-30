@@ -34,6 +34,8 @@ const symptomItem = z.object({
   summary: text.describe('이 항목이 원인인 이유 또는 질문에 대한 전문적인 판단 1~2문장.'),
   checkPoint: text.describe('패턴사가 도면이나 가봉에서 직접 확인할 구체적인 점검 포인트.'),
   canModify: z.boolean().describe("'이 도면에서 할 수 있는 수정'에 적힌 작업으로 안전하게 수정 가능한 항목일 때만 true. clarification이 있으면 답을 들은 뒤 자동 수정할 수 있는지로 정한다."),
+  asksCollarTarget: z.boolean().default(false)
+    .describe('카라 길이 맞춤(match-collar)을 해결책으로 다루는 항목이면 true. 목표 길이를 물을지는 앱이 정하므로 clarification은 null로 둔다.'),
   clarification: z.object({
     question: text.describe('사용자에게 되묻는 한 문장. 예: 암홀의 둘레와 깊이 중 어느 치수를 줄일까요?'),
     options: z.array(text).describe('바로 고를 수 있는 서로 다른 답 2~4개. 각각 짧은 한 문장으로 쓴다.'),
@@ -152,7 +154,8 @@ const parseReply = <T extends { evidence: { attachmentId: string }[] }>(
 };
 
 /** A question without a real choice is left out, because the diagnosis itself is still useful. */
-const withUsableQuestion = ({ clarification, ...symptom }: z.infer<typeof symptomItem>): DiagnosedSymptom => {
+const withUsableQuestion = ({ clarification, asksCollarTarget, ...rest }: z.infer<typeof symptomItem>): DiagnosedSymptom => {
+  const symptom = { ...rest, ...(asksCollarTarget ? { asksCollarTarget } : {}) };
   const options = [...new Set(clarification?.options)].slice(0, MAX_OPTIONS);
   return clarification && options.length >= 2 ? { ...symptom, clarification: { question: clarification.question, options } } : symptom;
 };
