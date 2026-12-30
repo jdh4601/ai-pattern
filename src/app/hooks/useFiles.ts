@@ -1,8 +1,10 @@
 import type { DesktopApi, OpenedDxf } from '../../shared/desktop';
-import type { OpenOptions, PatternEngine, PatternSession } from '../../shared/pattern';
+import type { OpenOptions, PatternEngine, PatternSession, UpDirection } from '../../shared/pattern';
 import type { PieceDialogProps } from '../../shared/ui';
 import { describeAbilities } from '../abilities';
+import { pieceStates } from '../piece-states';
 import { isPending } from '../state';
+import { replayVersion } from '../versions';
 import type { Screen } from './useScreen';
 
 type ChosenRoles = Parameters<PieceDialogProps['onConfirm']>[0];
@@ -25,7 +27,8 @@ function describeRest(engine: PatternEngine, session: PatternSession): string {
     ...(session.pattern.pieces.some(({ canChangeLength }) => canChangeLength) ? ['기장'] : []),
     ...(armhole ? ['암홀'] : []), ...(bodyWidthPieces ? ['품'] : []), ...(sleeveWidthPieces ? ['소매통'] : []),
   ];
-  return names.length > 0 ? `목과 카라는 자동으로 수정할 수 없지만, ${names.join('·')} 수정과 진단은 AI에 요청할 수 있습니다.` : NO_CHANGES;
+  const reasons = new Set(session.pattern.pieces.flatMap(({ role, blocked }) => (blocked && role !== 'collar' ? [blocked.message] : [])));
+  return names.length > 0 ? `목과 카라는 자동으로 수정할 수 없지만, ${names.join('·')} 수정과 진단은 AI에 요청할 수 있습니다.` : [NO_CHANGES, ...reasons].join(' ');
 }
 const NO_CHANGES = '도면을 자동으로 수정할 수는 없지만, AI에 질문해 진단을 받을 수 있습니다.';
 
@@ -82,5 +85,34 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
     checkMeasurements(engine, screen, opened.value);
   };
 
-  return { open, openFile, chooseOpenOptions, assignRoles };
+  const showPieceStatus = () => {
+    const { document } = screen.latestState();
+    if (!document || screen.latestDialog()) return;
+    screen.showDialog({ name: 'piece-status', pattern: document.session.pattern, states: pieceStates(engine, document.session) });
+  };
+
+  /**
+   * Reads the original again and repeats the changes made so far, because they depend on which end is up.
+   * The dialog stays until everything is ready, so the unchanged original is never on screen in between.
+   */
+  const assignDirections = async (pieceUp: Readonly<Record<string, UpDirection>>) => {
+    const shown = screen.latestDialog();
+    const { document, versionHistory: history, step } = screen.latestState();
+    if (!shown || !document || !history || isPending(step)) return;
+    const { options } = document.session;
+    const opened = engine.open(history.root.source, { ...options, pieceUp: { ...options.pieceUp, ...pieceUp } });
+    if (!opened.ok) { screen.showDialog(null); screen.showNotice(opened.error.message); return; }
+    const root = opened.value;
+    const isCurrent = () => screen.latestDialog() === shown && screen.latestState().versionHistory === history;
+    const untouched = { ...history, root, entries: history.entries.map(({ record }) => ({ record })) };
+    const result = await replayVersion(untouched, history.currentId, engine, isCurrent);
+    if (result.cancelled || !isCurrent()) return;
+    screen.showDialog(null);
+    screen.dispatch({ type: 'reidentified', session: root });
+    screen.dispatch({ type: 'version-replayed', root, result });
+    if (result.failedId) screen.showNotice('바뀐 방향으로는 이전 수정을 다시 만들 수 없어 원본을 표시합니다.');
+    else screen.dispatch({ type: 'go-version', id: history.currentId });
+  };
+
+  return { open, openFile, chooseOpenOptions, assignRoles, showPieceStatus, assignDirections };
 }

@@ -16,3 +16,7 @@
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .actions button { padding: 6px 16px; border-radius: 8px; background: var(--control); font-weight: 500; }
 .actions button[type='submit'] { background: var(--label); color: var(--dark); }
+.pieces { flex: none; margin: 0 12px 0 auto; padding: 1px 8px; border: 1px solid var(--border); border-radius: 5px; font-size: 12px; }
+.pieces:hover { background: var(--control); }
+.pieces:disabled { opacity: 0.45; }
+.needsAnswer { border-color: var(--change); font-weight: 600; }

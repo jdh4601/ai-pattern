@@ -55,7 +55,7 @@ type Oriented = Required<Pick<PatternPiece, 'up' | 'upSource'>>;
 
 function directionOf(piece: PatternPiece, told: UpDirection | undefined): Oriented {
   const known = knownUp(piece);
-  if (known) return { up: known, upSource: 'shape' };
+  if (known) return { up: known, upSource: 'neck' };
   if (told) return { up: DIRECTIONS[told], upSource: 'user' };
   const arrow = arrowOf(piece);
   if (!arrow) return { up: DIRECTIONS.up, upSource: 'guess' };

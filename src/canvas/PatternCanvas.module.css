@@ -201,3 +201,16 @@
   stroke-linejoin: round;
   pointer-events: none;
 }
+
+.up,
+.unknownUp {
+  fill: var(--secondary);
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.unknownUp {
+  fill: var(--change);
+  font-weight: 600;
+}

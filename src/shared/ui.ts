@@ -39,7 +39,14 @@ export interface ToolbarProps {
   onOpenTemplates(): void;
 }
 /** `message` replaces the tool hint, for example while a solution is shown. */
-export interface StatusBarProps { tool: Tool; message: string | null; snapMode: SnapMode; onSnapModeChange(mode: SnapMode): void }
+export interface StatusBarProps {
+  tool: Tool;
+  message: string | null;
+  snapMode: SnapMode;
+  onSnapModeChange(mode: SnapMode): void;
+  /** Shown between the message and the snap modes. */
+  children?: ReactNode;
+}
 /** The 400x168 close-up inside a solution. Fills its container. */
 export interface SolutionDrawingProps { preview: SolutionPreview }
 

@@ -2,7 +2,7 @@ import type { Block, DxfDocument } from './dxf/document';
 import type { OpenOptions, Pattern, PatternError, PatternPiece, PieceKind, PieceRole, PiecePlacement } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { contour, dot, factorFor, last, notchLayers, paths, splitEdges } from './geometry';
-import { canChangeLength } from './hem';
+import { lengthProblem } from './hem';
 import { recognize, upDirection } from './neck';
 import { orient } from './orientation';
 import { kindsOf } from './piece-kind';
@@ -109,7 +109,8 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
     const recognized = block.paths.some(p => p.layer === 14)
       ? piece : recognize(piece, paths(block, 6, factorFor(units)), options);
     const oriented = orient(recognized, options);
-    pieces.push(canChangeLength(oriented, block) ? { ...oriented, canChangeLength: true } : oriented);
+    const blocked = lengthProblem(oriented, block);
+    pieces.push(blocked ? { ...oriented, blocked } : { ...oriented, canChangeLength: true });
   }
   if (!pieces.length) return invalid(blocks[0]!);
   const longest = Math.max(...pieces.map(longestSide));

@@ -4,6 +4,7 @@ import type { Block, DxfDocument } from './dxf/document';
 import { add, cross, dot, length, norm, scale, span, sub, unit } from './geometry';
 import { upDirection } from './neck';
 import { MAX_TILT } from './orientation';
+import { isSimple } from './outline';
 import { transform } from './transform';
 
 type LengthChange = Extract<Adjustment, { kind: 'change-length' }>;
@@ -18,11 +19,16 @@ const MAX_CHANGE = 0.25;
 /** Shortening needs more height than the amount, or lines would fold over each other. */
 const ROOM = 1.25;
 
-/** Without a grainline along the piece it is unknown which end is the hem. */
-export function canChangeLength(piece: PatternPiece, block: Block): boolean {
-  if (!piece.grainline || piece.role === 'collar' || piece.upSource === 'guess' || block.paths.some(({ layer }) => layer === 14)) return false;
-  const grain = unit(span(piece.grainline));
-  return norm(grain) > 0 && Math.abs(cross(grain, upDirection(piece))) <= MAX_TILT;
+const drawing = (message: string) => ({ kind: 'drawing', message }) as const;
+
+/** Why the hem cannot be moved, or null. */
+export function lengthProblem(piece: PatternPiece, block: Block): PatternPiece['blocked'] | null {
+  if (piece.role === 'collar') return drawing('카라는 목둘레에 맞출 때만 바뀝니다.');
+  if (block.paths.some(({ layer }) => layer === 14)) return drawing('완성선이 따로 있는 조각은 시접을 유지하며 고칠 수 없어 아직 수정하지 않습니다.');
+  if (!piece.grainline || norm(span(piece.grainline)) === 0) return drawing('식서선이 없어 밑단이 어느 쪽인지 알 수 없습니다.');
+  if (!isSimple(piece.outline)) return drawing('외곽선에 겹치거나 되돌아가는 선이 있습니다. 원본 CAD에서 외곽선을 정리해 주세요.');
+  if (Math.abs(cross(unit(span(piece.grainline)), upDirection(piece))) > MAX_TILT) return drawing('식서선이 비스듬해 기장 방향을 알 수 없습니다.');
+  return piece.upSource === 'guess' ? { kind: 'direction', message: '위아래를 확인하면 기장을 바꿀 수 있습니다.' } : null;
 }
 
 function heights(piece: PatternPiece) {
@@ -70,6 +76,8 @@ function freeRange(pieces: readonly PatternPiece[]): Range {
 export function lengthPieces(pattern: Pattern, { mm, pieceNames }: LengthChange): Result<readonly PatternPiece[], PatternError> {
   const pieces = pattern.pieces.filter(({ name }) => pieceNames.includes(name));
   const isKnown = pieceNames.every((name) => pieces.some((piece) => piece.name === name));
+  const blocked = pieces.find((piece) => piece.blocked);
+  if (blocked?.blocked) return err({ code: 'invalid-adjustment', message: `‘${blocked.name}’ 조각의 기장을 바꿀 수 없습니다. ${blocked.blocked.message}` });
   if (!Number.isFinite(mm) || mm === 0 || !pieces.length || !isKnown || pieces.some((piece) => !piece.canChangeLength)) {
     return err({ code: 'invalid-adjustment', message: '기장을 바꿀 조각과 조정량을 확인해 주세요.' });
   }

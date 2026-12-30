@@ -1,6 +1,6 @@
 import { formatNeckCollarDifference } from '../shared/measure';
 import type {
-  Adjustment, EdgeRef, Measurements, Pattern, PatternError, PatternSession, SolutionPreview,
+  Adjustment, EdgeRef, Measurements, Pattern, PatternError, PatternPiece, PatternSession, SolutionPreview,
 } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { parseDxf, serializeDxf, type DxfDocument } from './dxf/document';
@@ -110,6 +110,10 @@ function notes(
   return warnings;
 }
 
+/** The shape of these pieces does not show which end is the hem. */
+const movedEnd = ({ name, upSource }: PatternPiece): string[] => (upSource === 'user' || upSource === 'convention'
+  ? [`‘${name}’ 조각은 화면에서 아래쪽 끝을 옮겼습니다. 이쪽이 밑단이 맞는지 확인해 주세요.`] : []);
+
 function previewLength(before: PatternSession, adjustment: Extract<Adjustment, { kind: 'change-length' }>): Result<SolutionPreview, PatternError> {
   const pieces = lengthPieces(before.pattern, adjustment);
   if (!pieces.ok) return pieces;
@@ -142,7 +146,7 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
     measurementsBefore: before.measurements.ok ? before.measurements.value : null,
     measurementsAfter: measurements.ok ? measurements.value : null,
     changedEdges: changes(before.pattern, pattern.value),
-    warnings: [SEAM_NOTE, '맞물리는 옆판, 안단, 안감의 기장도 같은 양만큼 바뀌었는지 확인해 주세요.'],
+    warnings: [SEAM_NOTE, '맞물리는 옆판, 안단, 안감의 기장도 같은 양만큼 바뀌었는지 확인해 주세요.', ...pieces.value.flatMap(movedEnd)],
   });
 }
 

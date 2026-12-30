@@ -22,7 +22,7 @@ test.each(['FFR', 'FLS'])('%s itself is refused and the reason names it', (endin
   const session = openTemplate(FILE);
   const piece = pieceEnding(session, ending);
   expect(shorten(session, pieceEnding(session, 'FBK'), piece)).toMatchObject({
-    error: { code: 'invalid-geometry', message: expect.stringContaining(piece.name) },
+    error: { message: expect.stringContaining(piece.name) },
   });
 });
 

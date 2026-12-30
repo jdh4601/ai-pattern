@@ -1,5 +1,6 @@
 import { ApiKeyDialog, ExportDialog, ExportDoneDialog, PieceDialog } from '../panel';
 import { OpenOptionsDialog } from './OpenOptionsDialog';
+import { PieceStatusDialog } from './PieceStatusDialog';
 import { TemplateDialog } from './TemplateDialog';
 import { lineLabel } from './lines';
 import type { useWorkspace } from './useWorkspace';
@@ -25,6 +26,9 @@ export function Dialogs({ workspace }: { workspace: ReturnType<typeof useWorkspa
   if (dialog.name === 'templates') {
     return <TemplateDialog templates={dialog.templates} skipped={dialog.skipped} onCancel={closeDialog}
       onOpenFolder={() => void workspace.openTemplateFolder()} onStart={workspace.startTemplate} />;
+  }
+  if (dialog.name === 'piece-status') {
+    return <PieceStatusDialog pattern={dialog.pattern} states={dialog.states} onCancel={closeDialog} onConfirm={(pieceUp) => void workspace.assignDirections(pieceUp)} />;
   }
   if (!document) return null;
   const { pattern, measurements } = document.session;

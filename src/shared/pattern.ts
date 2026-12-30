@@ -36,10 +36,15 @@ export interface PatternPiece {
   notches: readonly Point[];
   /** Points from the hem to the neck, waist or sleeve cap. */
   up?: Point;
-  /** `convention`: drawn upright. `guess`: the user must confirm it before the piece is changed. */
-  upSource?: 'shape' | 'user' | 'convention' | 'guess';
-  /** Set when the grainline shows which way is down, so that the hem can be moved. */
+  /**
+   * `neck`: proven by the collar seam, or the neck and shoulder, and not up to the user. `shape`: has a hem at one end.
+   * `convention`: drawn upright. `guess`: the user must confirm it before the piece is changed.
+   */
+  upSource?: 'neck' | 'shape' | 'user' | 'convention' | 'guess';
+  /** Set when it is known which way is down, so that the hem can be moved. Otherwise `blocked` says why not. */
   canChangeLength?: true;
+  /** `direction`: can be changed once the user has said which end is up. `message` is Korean copy. */
+  blocked?: { kind: 'direction' | 'drawing'; message: string };
 }
 
 /** Maps file points to the sheet: x' = a*x + c*y + e, y' = b*x + d*y + f. Sheet y grows down. */

@@ -14,6 +14,7 @@ import {
 import { MeasureReadoutBadge, MeasureSvgLayer, SnapMarker } from './MeasureOverlay';
 import { PatternLayer } from './PatternLayer';
 import { PreviewOverlay } from './PreviewOverlay';
+import { UpMarks } from './UpMarks';
 import { HorizontalRuler, VerticalRuler } from './Rulers';
 import {
   buildSheetDragRect,
@@ -278,6 +279,7 @@ export function PatternCanvas({
               />
             )}
           </g>
+          <UpMarks pattern={activeSession.pattern} viewport={viewport} />
           {isMeasureTool(tool) && hoverSnap?.snapped && (
             <SnapMarker point={hoverSnap.point} mode={snapMode} viewport={viewport} />
           )}

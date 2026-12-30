@@ -50,7 +50,10 @@ API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol
 | 치수를 계산할 수 없는 패턴의 질문 | `src/app/lines.ts`가 선의 위치, 모양, 길이를 AI에 전달한다. 이런 패턴에서는 목과 카라를 수정할 수 없다 |
 | 도면마다 AI가 제안할 수 있는 수정 | `src/app/abilities.ts`가 작은 조정을 시험해 되는 것만 알리고, `src/ai/prompt.ts`의 `possibleChanges`가 목록을 만든다. 수정 종류를 추가하면 `src/shared/pattern.ts`의 `Adjustment`, `contract.ts`, `electron/ipc-schemas.ts`, `src/app/snapshot.ts`도 함께 고친다 |
 | 암홀, 품, 소매통 수정 | `src/core/armhole*.ts`, `src/core/width*.ts` |
-| 기장 수정 | `src/core/hem.ts`. 다트와 노치를 피한 높이에서 도면을 늘리거나 줄인다. 식서가 세로인 조각만 지원한다 |
+| 기장 수정 | `src/core/hem.ts`. 다트와 노치를 피한 높이에서 도면을 늘리거나 줄인다. 바꿀 수 없는 이유는 `lengthProblem`이 정한다 |
+| 조각의 위아래 방향 | `src/core/orientation.ts`. 가로로 그린 도면도 좌표를 돌리지 않고 위쪽 방향(`up`)만 정한다. 모양으로 증명되지 않으면 사용자가 `src/app/PieceStatusDialog.tsx`에서 확인하기 전까지 수정하지 않는다. 식서선의 시작과 끝만 보고 위를 정하지 않는다 |
+| 조각 종류 판별(앞판, 소매, 바지, 부속) | `src/core/piece-kind.ts`. 이름과 `CATEGORY`가 다르면 정하지 않는다 |
+| 파일 단위(mm, cm, inch) | `src/core/pattern.ts`의 `unitsInDoubt`. METRIC인데 가장 큰 조각이 150mm보다 작으면 묻는다 |
 | 수정 이력과 실행 취소·다시 실행 | `src/app/versions.ts`, `src/app/state.ts`, `src/app/hooks/useVersionHistory.ts`. 화면은 `src/history/VersionHistoryPanel.tsx`, 파일 저장은 `electron/version-history.ts` |
 | 저장된 대화의 형식 변경 | `src/app/snapshot.ts`. 버전을 올리고 이전 버전을 변환한다. 모든 답변을 `log`에 저장하며, DXF가 없거나 다른 파일이 열려 있으면 `conversation.ts`가 읽기 전용으로 연다 |
 | 답변 방식 수정 | `src/ai/prompt.ts`의 `ANALYSIS_SYSTEM`. 답변은 자유로운 글로 쓰고, 카드는 누를 수 있는 항목(도면 수정, 되묻기)에만 쓴다. `advisor.ts`의 `withoutDeadEnds`가 나머지를 본문으로 옮긴다 |

@@ -71,7 +71,8 @@ To build an app, run `npm run package`. It creates `release/mac-arm64/AI Pattern
 
 ## Limitations
 
-- The app often cannot change pieces with a horizontal grainline, pieces whose name does not tell which part they are, or pieces with internal lines that touch the line to be changed.
+- When the shape of a piece does not show which end is up, the length can be changed only after you confirm the direction with **방향 확인** (confirm direction) in the status bar.
+- The app often cannot change pieces whose name does not tell which part they are, or pieces with internal lines that touch the line to be changed.
 - With a two-piece sleeve, you need to match the sleeve cap by hand after changing the armhole.
 - Drawing lines and curves, slashing, editing notches and seam allowances, and grading are not supported.
 - Always check seam allowances, notches and matching seams yourself before cutting.

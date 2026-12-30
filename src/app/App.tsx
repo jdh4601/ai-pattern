@@ -12,6 +12,7 @@ import type { PatternSession, SnapMode } from '../shared/pattern';
 import { err } from '../shared/result';
 import type { Tool } from '../shared/ui';
 import { Dialogs } from './Dialogs';
+import { countUnknownDirections } from './piece-states';
 import { useWorkspace } from './useWorkspace';
 import { statusMessage, toPanelView, toPastBlocks } from './view';
 
@@ -35,6 +36,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   const { document, step, draft, selection } = state;
   const shownCard = step.name === 'solutions' ? step.cards[step.index] : undefined;
   const session = document?.session ?? EMPTY_SESSION;
+  const unknownDirections = countUnknownDirections(session);
 
   return (
     <>
@@ -71,7 +73,14 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               />
             </div>
           </div>
-          <StatusBar tool={tool} message={statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode} />
+          <StatusBar tool={tool} message={statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode}>
+            {document && (
+              <button type="button" className={`${styles.pieces} ${unknownDirections > 0 ? styles.needsAnswer : ''}`}
+                disabled={isPending(step)} onClick={workspace.showPieceStatus}>
+                {unknownDirections > 0 ? `방향 확인 ${unknownDirections}개` : '조각 상태'}
+              </button>
+            )}
+          </StatusBar>
         </section>
         {isPanelOpen ? (
           <div className={styles.panel} style={{ width: panelWidth }}>

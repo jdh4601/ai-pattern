@@ -1,0 +1,7 @@
+.dialog { width: 620px; max-width: calc(100vw - 80px); }
+.list { max-height: calc(100vh - 260px); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.row { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-top: 1px solid var(--border); }
+.drawing { flex: none; width: 56px; height: 56px; padding: 4px; border-radius: 6px; background: var(--canvas); pointer-events: none; }
+.text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.detail { color: var(--secondary); font-size: 11px; }
+.dialog .row select { flex: none; width: 176px; }

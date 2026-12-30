@@ -28,14 +28,14 @@ test.each(PROVEN)('%s: the shapes prove that %j point to the right, and the rest
   for (const piece of pieces.filter(({ kind }) => kind !== 'collar')) {
     const isProven = endings.some((ending) => piece.name.endsWith(ending));
     expect([piece.name, isUp(piece.up, { x: 1, y: 0 }), piece.upSource, piece.canChangeLength])
-      .toEqual([piece.name, true, isProven ? 'shape' : 'guess', isProven ? true : undefined]);
+      .toEqual([piece.name, true, isProven ? expect.stringMatching(/^(neck|shape)$/) : 'guess', isProven && !piece.blocked ? true : undefined]);
   }
 });
 
 test.each([['clo-pattern.dxf', ['11', '7', '36', '37', '38', '39']], ['A232F4ORU001.dxf', ['SL_selffabric_3', 'SL_selffabric_1', 'FR_selffabric_1', 'BK_selffabric_1']]] as const)(
   '%s: the upright pieces are still up', (file, endings) => {
     const session = openTemplate(file);
-    for (const ending of endings) expect(session.pattern.pieces.find(({ name }) => name.endsWith(ending))).toMatchObject({ up: { x: 0, y: 1 }, upSource: 'shape' });
+    for (const ending of endings) expect(session.pattern.pieces.find(({ name }) => name.endsWith(ending))).toMatchObject({ up: { x: 0, y: 1 }, upSource: expect.stringMatching(/^(neck|shape)$/) });
   });
 
 test.each(EDITABLE)('%s: shortening %s moves the hem and keeps the upper part', (file, ending) => {
@@ -91,4 +91,25 @@ test('a sideways rectangle on its own needs the user to say which end is up', ()
   expect(told.pattern.pieces[0]).toMatchObject({ up: { x: -1, y: 0 }, upSource: 'user' });
   const { after } = unwrap(shorten(told, told.pattern.pieces[0]!));
   expect(Math.max(...after.pattern.pieces[0]!.outline.map(({ x }) => x))).toBeCloseTo(380, 2);
+});
+
+test('the user can turn a piece over although its shape seemed clear, but not one with a measured neck', () => {
+  const trousers = openTemplate('GLX4802S19_AAMA.DXF');
+  const leg = pieceEnding(trousers, 'SLO');
+  const turned = unwrap(engine.open(trousers.source, { pieceUp: { [leg.id]: 'left' } }));
+  expect(pieceEnding(turned, 'SLO')).toMatchObject({ up: { x: -1, y: 0 }, upSource: 'user' });
+  const polo = openTemplate('SS17_M_POLO_REG_ASTM.DXF');
+  const front = pieceEnding(polo, 'FR');
+  expect(front.upSource).toBe('neck');
+  const kept = unwrap(engine.open(polo.source, { pieceUp: { [front.id]: 'left' } }));
+  expect(pieceEnding(kept, 'FR')).toMatchObject({ up: front.up, upSource: 'neck' });
+});
+
+test('a change that relies on the user for the direction says which end moved', () => {
+  const box: Pair[] = [[0, 0], [400, 0], [400, 60], [0, 60]];
+  const { source } = drawing([[100, 30], [300, 30]], box, 'Loop');
+  const told = unwrap(engine.open(source, { pieceUp: { Loop_M: 'right' } }));
+  expect(unwrap(shorten(told, told.pattern.pieces[0]!)).warnings.join()).toContain('‘Loop’ 조각은 화면에서 아래쪽 끝을 옮겼습니다');
+  const trousers = openTemplate('GLX4802S19_AAMA.DXF');
+  expect(unwrap(shorten(trousers, pieceEnding(trousers, 'SLO'))).warnings.join()).not.toContain('아래쪽 끝');
 });
