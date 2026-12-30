@@ -13,7 +13,7 @@ The demo shortens a sample jacket by 3 cm, makes the armhole 1 cm shallower, and
 ## What it does
 
 - **Change a pattern in plain words.** Write something like "몸판 기장을 3cm 줄여 주세요" (shorten the body by 3 cm). If the request is unclear, the AI asks back.
-- **Start from a template.** Keep the DXF files you use often in the template folder, then pick one by its drawing from **원형** (template) in the toolbar.
+- **Start from a template.** Pick a pattern by its drawing from **원형** (template) in the toolbar. The app comes with 11 templates, and you can add the DXF files you use often.
 - **Point at a part.** Drag over the drawing, and the measurements of that part go along with your question.
 - **Attach references.** Drop a technical sketch or a work order on the chat panel. It reads images, PDF, text and DXF files.
 - **Compare before applying.** Changed lines are shown in orange, and measurements as `76.7 → 73.7`.
@@ -55,7 +55,7 @@ To build an app, run `npm run package`. It creates `release/mac-arm64/AI Pattern
 
 ### Use
 
-1. Press `⌘O` and open a DXF, or click **원형** (template) and pick one. There are no templates at first: add files with **원형 폴더 열기** (open the template folder) in the same window.
+1. Press `⌘O` and open a DXF, or click **원형** (template) and pick one. Add your own files with **원형 폴더 열기** (open the template folder) in the same window.
 2. Write what you want to change. If it helps, drag over the drawing or drop a file.
 3. Click **수정안 보기** (show the change), check the shape and measurements, and click **적용하기** (apply).
 4. Press `⌘E` to save a new DXF.

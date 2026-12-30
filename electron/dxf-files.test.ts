@@ -67,9 +67,10 @@ describe('openDxf', () => {
 describe('listTemplates', () => {
   const withTemplates = async () => {
     const templates = path.join(await makeDirectory(), 'templates');
+    const bundled = await makeDirectory();
     const exports = await makeDirectory();
     const dialogs = createFakeDialogs();
-    return { templates, exports, dialogs, files: createDxfFiles(dialogs, { templates, exports }) };
+    return { templates, bundled, exports, dialogs, files: createDxfFiles(dialogs, { templates, bundled, exports }) };
   };
 
   it('is empty until the folder exists', async () => {
@@ -85,6 +86,15 @@ describe('listTemplates', () => {
     const listed = await files.listTemplates();
     expect(listed).toMatchObject({ ok: true, value: [{ fileName: 'a.dxf', text: 'a.dxf' }, { fileName: 'b9.dxf' }, { fileName: 'b10.DXF' }] });
     expect(JSON.stringify(listed)).not.toContain(templates);
+  });
+
+  it('lists the templates that come with the app together with those of the user', async () => {
+    const { files, templates, bundled } = await withTemplates();
+    await writeFile(path.join(bundled, 'b.dxf'), 'BUNDLED');
+    expect(await files.listTemplates()).toMatchObject({ ok: true, value: [{ text: 'BUNDLED' }] });
+    await mkdir(templates);
+    await writeFile(path.join(templates, 'a.dxf'), 'OWN');
+    expect(await files.listTemplates()).toMatchObject({ ok: true, value: [{ text: 'OWN' }, { text: 'BUNDLED' }] });
   });
 
   it('exports a template to the export folder and never over the template', async () => {
