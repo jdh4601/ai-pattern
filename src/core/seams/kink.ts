@@ -1,4 +1,4 @@
-import type { Pattern, PatternPiece, Point, SeamJoint, SeamKind, SeamPair, SeamPart } from '../../shared/pattern';
+import type { Pattern, PatternPiece, Point, SeamJoint, SeamKind, SeamPair, SeamPart, SeamStatus } from '../../shared/pattern';
 import { add, cross, distance, dot, last, norm, scale, sub } from '../geometry';
 import { statusOf, type Limit } from './limits';
 
@@ -50,6 +50,14 @@ function angleAt(pattern: Pattern, parts: readonly SeamPart[], end: 0 | 1): numb
   return angles.reduce<number | null>((sum, angle) => (sum === null || angle === null ? null : sum + angle), 0);
 }
 
+export const isStraighter = ({ before, after }: Pick<SeamJoint, 'before' | 'after'>): boolean => Math.abs(after - 180) < Math.abs(before - 180);
+
+/** A joint that gets smoother is mentioned, but it is no new kink. */
+export function judgeJoint(before: number, after: number): SeamStatus {
+  const status = statusOf(after - before, JOINT);
+  return status === 'unresolved' && isStraighter({ before, after }) ? 'warning' : status;
+}
+
 /** The angles of the two sewn pieces together, at both ends of their seam. 180° means a smooth line across it. */
 export function jointsOf(before: Pattern, after: Pattern, pair: SeamPair, next: SeamPair): SeamJoint[] {
   const names = ENDS[pair.kind];
@@ -57,6 +65,6 @@ export function jointsOf(before: Pattern, after: Pattern, pair: SeamPair, next: 
   return names.flatMap((at, i) => {
     const end = i ? 1 : 0;
     const old = angleAt(before, [...pair.a, ...pair.b], end), now = angleAt(after, [...next.a, ...next.b], end);
-    return old === null || now === null ? [] : [{ at, before: old, after: now, change: now - old, status: statusOf(now - old, JOINT) }];
+    return old === null || now === null ? [] : [{ at, before: old, after: now, change: now - old, status: judgeJoint(old, now) }];
   });
 }

@@ -2,6 +2,7 @@ import type { Adjustment, PatternPiece, PatternSession, Point } from '../../shar
 import { patternEngine as engine } from '../index';
 import { unwrap } from '../sample';
 import { openTemplate, pieceEnding } from '../testing-templates';
+import { judgeJoint } from './kink';
 import { checkSeams, measureSeams, seamWarnings } from './check';
 
 const POLO = 'SS17_M_POLO_REG_ASTM.DXF';
@@ -54,6 +55,9 @@ test('shortening a tapered sleeve reports the new kink inside its side seam', ()
   const { warnings } = unwrap(engine.preview(before, { kind: 'change-length', mm: -30, pieceNames: [sleeve.name] }));
   expect(warnings.join(' ')).toMatch(/소매 옆선 안에 3\.2° 꺾임/);
 });
+
+test.each([[192.4, 180, 'warning'], [192.4, 190, 'ok'], [180, 192.4, 'unresolved'], [176, 186, 'unresolved'], [168, 178, 'warning']])(
+  'a joint from %d to %d degrees is %s', (before, after, status) => expect(judgeJoint(before, after)).toBe(status));
 
 test('a tapered sleeve distinguishes the vertical reduction from its actual sewn side lengths', () => {
   const before = openTemplate('clo-pattern.dxf');

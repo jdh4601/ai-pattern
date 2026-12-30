@@ -4,7 +4,7 @@ import type {
 } from '../../shared/pattern';
 import { length } from '../geometry';
 import { COLLAR, judgeCollar } from './collar';
-import { jointsOf } from './kink';
+import { isStraighter, jointsOf } from './kink';
 import { statusOf, worst, type Limit } from './limits';
 import { findSeams, type SeamFindings } from './pairs';
 import { followed, sectionsOf, walk } from './walk';
@@ -101,7 +101,8 @@ function lengthWarning({ pair, newGap, sections, note }: SeamCheck, where: strin
 /** What no longer fits. Both sides of a garment give the same sentence, which is said once. */
 export const seamWarnings = ({ seams }: SeamReport): string[] => [...new Set(seams.filter(({ status }) => status !== 'ok').flatMap((seam) => {
   const where = `${SEAM_NAMES[seam.pair.kind]}(${namesOf(seam.pair.a)}와 ${namesOf(seam.pair.b)})`;
-  const kinks = seam.joints.filter(({ status }) => status !== 'ok').map(({ at, change }) =>
-    `${where}: 봉제했을 때 ${at}에 ${Math.abs(change).toFixed(1)}° 꺾임이 새로 생깁니다. 이음선을 자연스럽게 다듬어 주세요.`);
+  const kinks = seam.joints.filter(({ status }) => status !== 'ok').map(({ at, change, ...angles }) => isStraighter(angles)
+    ? `${where}: ${at}의 이음각이 ${angles.before.toFixed(1)}°에서 ${angles.after.toFixed(1)}°로 바뀌어 더 완만해집니다. 의도한 모양인지 확인해 주세요.`
+    : `${where}: 봉제했을 때 ${at}에 ${Math.abs(change).toFixed(1)}° 꺾임이 새로 생깁니다. 이음선을 자연스럽게 다듬어 주세요.`);
   return [lengthWarning(seam, where) ?? [], kinks].flat();
 }))];
