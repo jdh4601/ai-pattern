@@ -12,6 +12,7 @@ import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
 import { refusalOf } from './refusals';
 import { checkSeams, seamWarnings } from './seams/check';
+import { checkLengthSides } from './seams/length';
 import { resizeCollar, shiftNeck } from './transform';
 import { agrees, brokenPieces, changedPieceError, isSimple, near, outlineError } from './validation';
 
@@ -131,9 +132,13 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   const afterError = outlineError(changed.value, pattern.value, broken);
   if (afterError) return err({ code: 'invalid-geometry', message: afterError });
   const measurements = measureGarment(pattern.value, changed.value);
-  const pieceLengths = pieces.value.flatMap((piece) => {
+  const checked = pieces.value.flatMap((piece) => {
     const next = pattern.value.pieces.find(({ id }) => id === piece.id);
-    return next && isSimple(next.outline) ? [{ name: piece.name, before: pieceLength(piece), after: pieceLength(next) }] : [];
+    return next && isSimple(next.outline) ? [{ piece, next, sides: checkLengthSides(piece, next) }] : [];
+  });
+  const pieceLengths = checked.map(({ piece, next, sides }) => {
+    return { name: piece.name, before: pieceLength(piece), after: pieceLength(next),
+      ...(sides.lengths.length ? { sideSeams: sides.lengths } : {}) };
   });
   const isKept = before.measurements.ok
     ? measurements.ok && agrees(before.measurements.value, measurements.value) : !measurements.ok;
@@ -148,7 +153,8 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
     measurementsBefore: before.measurements.ok ? before.measurements.value : null,
     measurementsAfter: measurements.ok ? measurements.value : null,
     changedEdges: changes(before.pattern, pattern.value),
-    warnings: [SEAM_NOTE, '맞물리는 옆판, 안단, 안감의 기장도 같은 양만큼 바뀌었는지 확인해 주세요.', ...pieces.value.flatMap(movedEnd)],
+    warnings: [SEAM_NOTE, '맞물리는 옆판, 안단, 안감의 기장도 같은 양만큼 바뀌었는지 확인해 주세요.', ...pieces.value.flatMap(movedEnd),
+      ...checked.flatMap(({ sides }) => sides.warning ?? [])],
   });
 }
 

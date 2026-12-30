@@ -88,7 +88,7 @@ const card = z.object({
   preview: z.object({
     measurementsBefore: measurements,
     measurementsAfter: measurements,
-    pieceLengths: z.array(comparison.extend({ name: z.string() })),
+    pieceLengths: z.array(comparison.extend({ name: z.string(), sideSeams: z.array(comparison).optional() })),
     armhole: z.object({
       girth: comparison, sleeveCap: comparison.nullable(),
       pieces: z.array(z.object({ name: z.string(), depth: comparison.nullable(), curve: comparison })),

@@ -132,6 +132,12 @@ export interface WidthAdjustment {
 
 export interface LengthComparison { before: number; after: number }
 
+export interface PieceLengthComparison extends LengthComparison {
+  name: string;
+  /** Actual sewn side lengths, distinct from the vertical height. Absent when their shape is unknown. */
+  sideSeams?: readonly LengthComparison[];
+}
+
 /** `underarm`: the two edges of a one-piece sleeve. `inseam` and `outseam` belong to trousers. */
 export type SeamKind = 'side' | 'shoulder' | 'armhole-cap' | 'neck-collar' | 'underarm' | 'inseam' | 'outseam';
 
@@ -254,7 +260,7 @@ export interface SolutionPreview {
   measurementsBefore: Measurements | null;
   measurementsAfter: Measurements | null;
   /** The pieces of a length change in millimetres, and empty for every other change. */
-  pieceLengths: readonly { name: string; before: number; after: number }[];
+  pieceLengths: readonly PieceLengthComparison[];
   /** Independent armhole measurements, even if the garment neck cannot be measured. */
   armhole?: ArmholeComparison;
   width?: WidthComparison;

@@ -47,3 +47,19 @@ test('shortening front and back alike keeps every joint', () => {
   const { seams } = unwrap(engine.preview(before, adjustment));
   expect(seams!.flatMap(({ joints }) => joints).every(({ status }) => status === 'ok')).toBe(true);
 });
+
+test('shortening a tapered sleeve reports the new kink inside its side seam', () => {
+  const before = openTemplate('A232F4ORU001.dxf');
+  const sleeve = before.pattern.pieces.find(({ kind }) => kind === 'sleeve')!;
+  const { warnings } = unwrap(engine.preview(before, { kind: 'change-length', mm: -30, pieceNames: [sleeve.name] }));
+  expect(warnings.join(' ')).toMatch(/소매 옆선 안에 3\.2° 꺾임/);
+});
+
+test('a tapered sleeve distinguishes the vertical reduction from its actual sewn side lengths', () => {
+  const before = openTemplate('clo-pattern.dxf');
+  const result = unwrap(engine.preview(before, { kind: 'change-length', mm: -30, pieceNames: ['36'] }));
+  const row = result.pieceLengths[0]!;
+  expect(row.after - row.before).toBeCloseTo(-30, 1);
+  expect(row.sideSeams).toHaveLength(2);
+  for (const side of row.sideSeams!) expect(side.after - side.before).toBeCloseTo(-27.7, 1);
+});
