@@ -93,7 +93,7 @@ export function adjustWidth(before: PatternSession, adjustment: WidthAdjustment)
   let doc = parsed.value;
   for (const warp of warps) {
     const next = applyWarp(doc, before.pattern, warp);
-    if (!next) return cannotMove;
+    if (typeof next === 'string') return err({ code: 'invalid-geometry', message: `‘${warp.piece.name}’ 조각: ${next}` });
     doc = next;
   }
   const pattern = readPattern(doc, before.options);

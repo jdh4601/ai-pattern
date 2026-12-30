@@ -47,7 +47,8 @@ test.each([5, -5])('measured front and back depth changes by %d mm and other mea
   expect(unwrap(engine.exportDxf(result.after))).toBe(result.after.source);
 });
 
-test.each([8, -8])('girth change computes a depth and reaches the requested total %d mm', mm => {
+// The sample armhole is 55 mm long, and one fitting may change it by 5%.
+test.each([2.5, -2.5])('girth change computes a depth and reaches the requested total %d mm', mm => {
   const before = unwrap(engine.open(garment()));
   const result = unwrap(engine.preview(before, change(mm, 'girth')));
   expect(result.armhole!.girth.after - result.armhole!.girth.before).toBeCloseTo(mm, 1);
@@ -62,6 +63,10 @@ test('body, side panel and sleeve work without neck measurements, with unchanged
   expect(details.pieces).toHaveLength(3);
   expect(details.sleeveCap).not.toBeNull();
   expect(details.sleeveCap!.after - details.sleeveCap!.before).toBeCloseTo(details.girth.after - details.girth.before, 1);
+  const oldSleeve = piece(before, 'Sleeve'), nextSleeve = piece(result.after, 'Sleeve');
+  expect(Math.max(...nextSleeve.outline.map(p => p.y))).toBeCloseTo(Math.max(...oldSleeve.outline.map(p => p.y)), 3);
+  oldSleeve.outline.forEach((p, i) => { if (p.y === 0) expect(nextSleeve.outline[i]).toEqual(p); });
+  expect(distance(nextSleeve.outline[2]!, nextSleeve.outline[8]!)).toBeGreaterThan(distance(oldSleeve.outline[2]!, oldSleeve.outline[8]!));
   expect(details.pieces.flatMap(p => p.sideSeams).every(s => Math.abs(s.after - s.before + 5) < 0.1)).toBe(true);
   for (const name of ['Body_Front', 'Body_Back', 'Side_Panel']) {
     const old = piece(before, name), next = piece(result.after, name);

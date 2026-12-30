@@ -1,8 +1,9 @@
 import type { Pattern, PatternPiece, Point } from '../shared/pattern';
 import { movePoints, type DxfDocument, type Path } from './dxf/document';
-import { add, blockFor, contour, cross, distance, dot, factorFor, last, length, notchLayers, scale, sub } from './geometry';
+import { add, blockFor, contour, cross, distance, dot, factorFor, last, length, norm, notchLayers, scale, sub, unit } from './geometry';
 import type { ArmholeShape } from './armhole-shape';
 import { depthOf } from './armhole-shape';
+import { ATTACHED, gapTo, smooth } from './fit/field';
 import { segmentIndex } from './segments';
 import { connectedCopies, isSimple } from './validation';
 
@@ -18,20 +19,30 @@ export interface Warp extends OutlineWarp {
   sides: readonly (readonly Point[])[];
 }
 
-const smooth = (t: number) => t * t * (3 - 2 * t);
-
 function fractions(points: readonly Point[]): number[] {
   const distances = [0];
   for (let i = 1; i < points.length; i++) distances.push(last(distances) + distance(points[i]!, points[i - 1]!));
   return distances.map(d => d / last(distances));
 }
 
-function withWeights(points: readonly Point[], weights: readonly number[], up: Point, amount: number) {
-  return points.map((p, i) => add(p, scale(up, amount * weights[i]!)));
-}
+/** The part of the armhole above the underarm that follows it, as a share of the depth. Above it the shoulder is out of reach. */
+const FOLLOWING = 0.6;
+/** The part of the side seam below the underarm that follows it. A notch or line further down than `KEPT` stays, and so does all below it. */
+const SIDE_SHARE = 0.4, KEPT = 100;
 
-function bodyWeights(shape: ArmholeShape) {
-  return shape.panel ? shape.curve.map(() => 1) : fractions(shape.curve).map(smooth);
+/** How much of the movement of the underarm a point takes, by its height above or below. */
+function bodyWeights(shape: ArmholeShape): Map<Point, number> {
+  const { up, curve, sides, piece } = shape, weights = new Map<Point, number>();
+  const reach = FOLLOWING * depthOf(shape);
+  for (const p of curve) weights.set(p, shape.panel ? 1 : 1 - smooth(Math.max(0, dot(sub(p, last(curve)), up)) / reach));
+  const marks = [...piece.notches, ...piece.internalLines.flatMap(line => line.length ? [line[0]!, last(line)] : [])];
+  for (const side of sides) {
+    const below = (p: Point) => dot(sub(side[0]!, p), up);
+    const kept = marks.map(below).filter(level => level > KEPT);
+    const end = Math.min(SIDE_SHARE * below(last(side)), ...kept);
+    for (const p of side) weights.set(p, 1 - smooth(Math.min(1, Math.max(0, below(p)) / end)));
+  }
+  return weights;
 }
 
 function capHeights(shape: ArmholeShape): number[] | null {
@@ -52,25 +63,36 @@ export function capHeight(shape: ArmholeShape) {
   return heights ? Math.max(...heights) : 0;
 }
 
-function capWeights(shape: ArmholeShape): number[] | null {
+/** The cap below this share of its height moves with the underarm, so that its shape and the way to the notches stay. */
+const SPREAD_FROM = 0.5;
+
+/** Moves the underarms of a sleeve sideways. The height of the cap, the cuff and the middle of the sleeve stay. */
+function capShifts(shape: ArmholeShape): Map<Point, Point> | null {
   const heights = capHeights(shape);
   if (!heights) return null;
-  const height = Math.max(...heights);
-  return heights.map(h => Math.max(0, h / height));
+  const height = Math.max(...heights), top = shape.curve[heights.indexOf(height)]!;
+  const right = { x: shape.up.y, y: -shape.up.x };
+  const outwards = (p: Point) => scale(right, Math.sign(dot(sub(p, top), right)));
+  const shifts = new Map(shape.curve.map((p, i): [Point, Point] => [p, scale(outwards(p), 1 - smooth((heights[i]! / height - SPREAD_FROM) / (1 - SPREAD_FROM)))]));
+  // A straight underarm seam stays straight down to the cuff.
+  for (const side of shape.sides) fractions(side).forEach((t, i) => shifts.set(side[i]!, scale(outwards(side[0]!), 1 - t)));
+  return shifts;
 }
 
-export function curveAt(shape: ArmholeShape, amount: number, cap = false): readonly Point[] | null {
-  const weights = cap ? capWeights(shape) : bodyWeights(shape);
-  return weights ? withWeights(shape.curve, weights, shape.up, cap ? amount : -amount) : null;
+/** How far each point moves for a movement of one millimetre: down for a body, outwards for a sleeve. */
+function shiftsOf(shape: ArmholeShape, isCap: boolean): Map<Point, Point> | null {
+  if (isCap) return capShifts(shape);
+  return new Map([...bodyWeights(shape)].map(([p, weight]) => [p, scale(shape.up, -weight)]));
 }
+
+const moved = (points: readonly Point[], shifts: ReadonlyMap<Point, Point>, amount: number) =>
+  points.map(p => { const shift = shifts.get(p); return shift ? add(p, scale(shift, amount)) : p; });
 
 /** Solve on the actual sampled curve lengths rather than estimating girth from height. */
 export function amountFor(shapes: readonly ArmholeShape[], mm: number, limit: number, cap = false): number | null {
-  const original = shapes.reduce((sum, shape) => sum + length(shape.curve), 0);
-  const changeAt = (amount: number) => shapes.reduce((sum, shape) => {
-    const curve = curveAt(shape, amount, cap);
-    return sum + (curve ? length(curve) : NaN);
-  }, -original);
+  const parts = shapes.map(({ curve }, i) => ({ curve, shifts: shiftsOf(shapes[i]!, cap) }));
+  const changeAt = (amount: number) => parts.reduce((sum, { curve, shifts }) =>
+    sum + (shifts ? length(moved(curve, shifts, amount)) : NaN) - length(curve), 0);
   const sign = Math.sign(mm);
   let low = 0, high = limit;
   if (!(limit > 0) || !(sign * changeAt(sign * high) >= Math.abs(mm))) return null;
@@ -84,36 +106,16 @@ export function amountFor(shapes: readonly ArmholeShape[], mm: number, limit: nu
   return null;
 }
 
+/** The most for one fitting, set by the pattern maker in rounds/fit-rules-maker.md. A short side seam or armhole allows less. */
+export const MAX_DEPTH = 10, MAX_GIRTH = 20, MAX_GIRTH_SHARE = 0.05, MAX_CAP_SHIFT = 10;
 export function depthLimit(shapes: readonly ArmholeShape[], mm: number) {
-  return Math.min(...shapes.flatMap(shape => [
+  return Math.min(MAX_DEPTH, ...shapes.flatMap(shape => [
     ...shape.sides.map(side => Math.abs(dot(spanOf(side), shape.up)) * 0.45),
     ...(!shape.panel && mm < 0 ? [depthOf(shape) * 0.75] : []),
   ]));
 }
 
 const spanOf = (points: readonly Point[]) => sub(last(points), points[0]!);
-
-function sideWeights(side: readonly Point[], up: Point, mm: number): readonly number[] | null {
-  const along = fractions(side);
-  const delta = (weights: readonly number[]) => length(withWeights(side, weights, up, -mm)) - length(side);
-  const straight = along.map(t => 1 - smooth(t));
-  if (Math.abs(delta(straight) + mm) <= 0.04) return straight;
-  // Shifting the transition along a waisted seam can equalise its sewn length with the other panels.
-  for (const power of [2, 3, 0.5, 0.33, 5, 0.2]) {
-    const weights = along.map(t => 1 - smooth(t ** power));
-    if (Math.abs(delta(weights) + mm) <= 0.04) return weights;
-    if ((delta(weights) + mm) * (delta(straight) + mm) >= 0) continue;
-    let low = 0, high = 1;
-    for (let i = 0; i < 30; i++) {
-      const t = (low + high) / 2;
-      const blended = straight.map((w, j) => w + t * (weights[j]! - w));
-      const error = delta(blended) + mm;
-      if (Math.abs(error) <= 0.005) return blended;
-      if (error * (delta(straight) + mm) > 0) low = t; else high = t;
-    }
-  }
-  return null;
-}
 
 function projectOnto(outline: readonly Point[]) {
   const search = segmentIndex(outline);
@@ -142,21 +144,12 @@ export function projectedShift(outline: readonly Point[], changed: readonly Poin
 }
 
 export function makeWarp(shape: ArmholeShape, mm: number, cap = false): Warp | null {
-  const weights = cap ? capWeights(shape) : bodyWeights(shape);
-  if (!weights || (cap && mm <= -capHeight(shape))) return null;
-  const byPoint = new Map<Point, number>(shape.curve.map((p, i) => [p, weights[i]!]));
-  for (const side of cap ? [] : shape.sides) {
-    const sideValues = sideWeights(side, shape.up, mm);
-    if (!sideValues) return null;
-    side.forEach((p, i) => byPoint.set(p, sideValues[i]!));
-  }
-  const amount = cap ? mm : -mm;
-  const moveVertex = (p: Point) => add(p, scale(shape.up, amount * (byPoint.get(p) ?? 0)));
-  const original = shape.piece.outline;
-  const outline = original.map(moveVertex);
+  const shifts = shiftsOf(shape, cap);
+  if (!shifts) return null;
+  const move = (points: readonly Point[]) => moved(points, shifts, mm);
+  const original = shape.piece.outline, outline = move(original);
   if (!isSimple(outline) || area(original) * area(outline) <= 0) return null;
-  const move = projectedShift(original, outline);
-  return { shape, piece: shape.piece, outline, curve: shape.curve.map(moveVertex), sides: shape.sides.map(side => side.map(moveVertex)), move };
+  return { shape, piece: shape.piece, outline, curve: move(shape.curve), sides: shape.sides.map(move), move: projectedShift(original, outline) };
 }
 
 export function area(points: readonly Point[]) {
@@ -208,6 +201,53 @@ function anchoredMark(points: readonly Point[], warp: OutlineWarp, project: Proj
   return points.map(p => add(p, delta));
 }
 
+/** A line may end this much further from the outline than before. */
+const LOOSE = 0.5;
+
+/** Ends that lie on the outline are left out, since rounding decides on which side of it they are. */
+function crossesNewly(before: readonly Point[], after: readonly Point[], warp: OutlineWarp): boolean {
+  const trimmed = (line: readonly Point[], i: number): [Point, Point] => {
+    const a = line[i]!, b = line[i + 1]!, step = scale(unit(sub(b, a)), Math.min(LOOSE * 2, distance(a, b) / 3));
+    return [add(a, step), sub(b, step)];
+  };
+  return after.slice(1).some((_, i) => crosses(...trimmed(after, i), warp.outline) && !crosses(...trimmed(before, i), warp.piece.outline));
+}
+
+/** The new points of an internal line whose ends lie on or beside the outline. */
+function followEnds(line: readonly Point[], warp: OutlineWarp, project: Projection): readonly Point[] | null {
+  const ends = [line[0]!, last(line)], span = spanOf(line);
+  const shifts = ends.map(p => project(p, ATTACHED) ? sub(warp.move(p, ATTACHED), p) : { x: 0, y: 0 });
+  const largest = norm(shifts[0]!) > norm(shifts[1]!) ? shifts[0]! : shifts[1]!;
+  if (norm(largest) < 0.001) return line;
+  // A line with a free end inside or outside the piece may be a dart, pocket or alternate outline; moving one end breaks it.
+  if (!ends.every(p => project(p, ATTACHED))) return null;
+  const isStraight = norm(span) > 0.999 * length(line);
+  if (!isStraight) return null;
+  if (Math.abs(dot(unit(span), unit(largest))) > 0.9) {
+    return line.map((p, i) => i === 0 ? add(p, shifts[0]!) : i === line.length - 1 ? add(p, shifts[1]!) : p);
+  }
+  return line.map(p => add(p, largest));
+}
+
+/**
+ * An internal line that ends on a moving part follows it: in one piece, or, when it runs in the direction of the
+ * movement, with that end only. Null when its other end would come off the outline, because its purpose is unknown.
+ */
+function followedLine(line: readonly Point[], warp: OutlineWarp, project: Projection): readonly Point[] | null {
+  const next = followEnds(line, warp, project);
+  if (!next || crossesNewly(line, next, warp)) return null;
+  const isLoose = [0, line.length - 1].some(i => {
+    const gap = gapTo(warp.piece.outline, line[i]!);
+    return gap <= ATTACHED && gapTo(warp.outline, next[i]!) > gap + LOOSE;
+  });
+  const isOutside = next.some((p, i) => inside(line[i]!, warp.piece.outline) && !inside(p, warp.outline) && gapTo(warp.outline, p) > LOOSE);
+  return isLoose || isOutside ? null : next;
+}
+
+const UNKNOWN_LINE = '수정하는 선에 닿은 내부선의 용도를 알 수 없어 함께 옮길 수 없습니다. 원본 CAD에서 확인해 주세요.';
+const LOOSE_NOTCH = '수정하는 선에 붙은 노치의 모양을 유지할 수 없습니다. 원본 CAD에서 노치를 확인해 주세요.';
+const FIXED_LINE = '골선이나 식서선이 함께 바뀌어 수정할 수 없습니다.';
+
 function constructionPlan(paths: readonly Path[], warp: OutlineWarp, factor: number) {
   const plan = new Map<Path, readonly Point[]>();
   const project = projectOnto(warp.piece.outline);
@@ -217,7 +257,7 @@ function constructionPlan(paths: readonly Path[], warp: OutlineWarp, factor: num
     const line = path.closed && points.length ? [...points, points[0]!] : points;
     if (marks.has(path.layer)) {
       const next = anchoredMark(points, warp, project);
-      if (!next) return null;
+      if (!next) return LOOSE_NOTCH;
       plan.set(path, next);
       continue;
     }
@@ -227,38 +267,50 @@ function constructionPlan(paths: readonly Path[], warp: OutlineWarp, factor: num
       plan.set(path, points.map(p => warp.move(p, 0.1)));
     } else if (internal && length(line) <= 4 && line.every(p => project(p, 2))) {
       const next = anchoredMark(points, warp, project);
-      if (!next) return null;
+      if (!next) return UNKNOWN_LINE;
       plan.set(path, next);
-    } else if (!fixedLine(line, warp)) return null;
+    } else if (internal && !path.closed && line.length > 1) {
+      const next = followedLine(line, warp, project);
+      if (!next) return UNKNOWN_LINE;
+      plan.set(path, next);
+    } else if (!fixedLine(line, warp)) return internal ? UNKNOWN_LINE : FIXED_LINE;
   }
   return plan;
 }
 
-function consistentCopy(doc: DxfDocument, pattern: Pattern, warp: OutlineWarp, factor: number) {
+const COPIES = '외곽선의 검증용 사본이 외곽선과 달라 함께 고칠 수 없습니다. 원본 CAD에서 확인해 주세요.';
+
+/** How far a copy may lie beside the outline, in millimetres. */
+const COPY_REACH = 1;
+
+function consistentCopy(original: DxfDocument, doc: DxfDocument, pattern: Pattern, warp: OutlineWarp, factor: number) {
   const block = blockFor(doc, pattern, warp.piece.id);
   if (!block || !connectedCopies(block, factor)) return false;
   if (!block.paths.some(path => path.layer === 84)) return true;
-  const copy = contour(block, 84, factor);
-  if (!copy || !isSimple(copy)) return false;
-  const main = projectOnto(warp.outline), other = projectOnto(copy);
-  return copy.every(p => main(p, 0.1)) && warp.outline.every(p => other(p, 0.1));
+  const copy = contour(block, 84, factor), old = contour(blockFor(original, pattern, warp.piece.id)!, 84, factor);
+  if (!copy || !old || !isSimple(copy)) return false;
+  // Some files draw the copy as a finer curve beside the outline. It may not lie further away than before.
+  const furthest = (points: readonly Point[], from: readonly Point[]) => Math.max(...points.map(p => gapTo(from, p)));
+  return furthest(copy, warp.outline) <= Math.min(COPY_REACH, furthest(old, warp.piece.outline)) + 0.1 &&
+    furthest(warp.outline, copy) <= Math.min(COPY_REACH, furthest(warp.piece.outline, old)) + 0.1;
 }
 
-export function applyWarp(doc: DxfDocument, pattern: Pattern, warp: OutlineWarp): DxfDocument | null {
+/** The changed document, or the reason in Korean. */
+export function applyWarp(doc: DxfDocument, pattern: Pattern, warp: OutlineWarp): DxfDocument | string {
   const block = blockFor(doc, pattern, warp.piece.id);
-  if (!block) return null;
+  if (!block) return COPIES;
   const factor = factorFor(pattern.units);
   const plan = constructionPlan(block.paths, warp, factor);
-  if (!plan) return null;
+  if (typeof plan === 'string') return plan;
   const editable = new Set([1, 84, 2, 3]);
   const changed = movePoints(doc, block, (p, path, index) => {
     const planned = plan.get(path);
     if (planned) return scale(planned[index]!, 1 / factor);
     if (!editable.has(path.layer)) return p;
     const point = scale(p, factor);
-    return scale(warp.move(point, path.layer === 1 ? 0.01 : path.layer === 84 ? 0.1 : 2), 1 / factor);
+    return scale(warp.move(point, path.layer === 1 ? 0.01 : path.layer === 84 ? COPY_REACH : 2), 1 / factor);
   }, pattern.units === 'inch' ? 5 : 4);
-  return consistentCopy(changed, pattern, warp, factor) ? changed : null;
+  return consistentCopy(doc, changed, pattern, warp, factor) ? changed : COPIES;
 }
 
 export function matchesWarp(warp: OutlineWarp, piece: PatternPiece) {

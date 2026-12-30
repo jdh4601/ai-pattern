@@ -2,7 +2,7 @@ import { formatCollarRatio } from '../shared/collar';
 import { formatCm, formatNeckCollarDifference } from '../shared/measure';
 import type { Measurements, PatternSession } from '../shared/pattern';
 import { gapNotes } from './fit/seam-notes';
-import { length } from './geometry';
+import { distance, last, length } from './geometry';
 import { checkLengthSides } from './seams/length';
 import { readSeams } from './seams/shape';
 import { followed } from './seams/walk';
@@ -12,7 +12,7 @@ import { followed } from './seams/walk';
  * drawing, because the measurements between two steps of a compound are of no use to anyone.
  */
 export type Measured =
-  | { kind: 'cap-left' | 'cap-fitted' | 'line-gap' | 'side-kink'; pieceNames: readonly string[] }
+  | { kind: 'cap-left' | 'cap-fitted' | 'cap-widened' | 'line-gap' | 'side-kink'; pieceNames: readonly string[] }
   | { kind: 'neck' }
   | { kind: 'collar-ratio'; ratio: number };
 
@@ -56,20 +56,32 @@ function capNote(first: PatternSession, final: PatternSession, names: readonly s
     return next ? [{ name: piece.name, before: formatCm(length(line.points)), after: formatCm(length(next.points)) }] : [];
   });
   if (isPartly) return `소매산은 일부 수정에서만 함께 고쳤습니다. 마지막 암홀 길이(${changes.map(({ name, after }) => `‘${name}’ ${after}cm`).join(', ')})에 소매산과 노치를 맞춰 주세요.`;
+  if (!changes.length) return '소매산은 함께 고치지 못했습니다. 바뀐 암홀 길이에 소매산과 노치를 손으로 맞춰 주세요.';
   const changed = changes.filter(({ before, after }) => before !== after);
   if (!changed.length) return '소매산은 함께 고치지 못했습니다. 암홀 길이는 거의 그대로이지만 모양이 바뀌었습니다. 소매산과 노치를 맞춰 확인해 주세요.';
-  return `소매산은 함께 고치지 못했습니다. 바뀐 암홀 길이(${changed.map(({ name, before, after }) => `‘${name}’ ${before}cm → ${after}cm`).join(', ')})에 소매산과 노치를 맞춰 주세요.`;
+  return `소매산은 함께 고치지 못했습니다. 바뀐 암홀 길이(${changed.map(({ name, before, after }) => `‘${name}’ ${before}cm → ${after}cm`).join(', ')})에 소매산과 노치를 손으로 맞춰 주세요.`;
 }
 
 const CAP_FITTED = '바뀐 암홀 길이만큼 소매산 높이를 고치고, 몸판 노치에 맞춰 소매산 노치를 옮겼습니다. 가봉에서 소매 방향을 확인하고, 소매 안감이 있으면 같이 맞춰 주세요.';
+
+/** The width of the sleeve between the underarms. */
+function widthNote(first: PatternSession, final: PatternSession, names: readonly string[]): string {
+  const widths = first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
+    const cap = readSeams(piece)?.cap?.points, next = final.pattern.pieces.find(({ id }) => id === piece.id);
+    const ends = cap && [cap[0]!, last(cap)].map((p) => next?.outline[piece.outline.indexOf(p)]);
+    return cap && ends?.[0] && ends[1] ? [`‘${piece.name}’ ${formatCm(distance(cap[0]!, last(cap)))}cm → ${formatCm(distance(ends[0], ends[1]))}cm`] : [];
+  });
+  return `소매산 높이와 소매부리는 그대로 두고 소매통${widths.length ? `(${widths.join(', ')})` : ''}을 바꿔 소매산을 새 암홀 길이에 맞췄습니다. 팔둘레의 여유와 소매 안감을 확인해 주세요.`;
+}
 
 /** Every sentence with a measurement, each once. */
 export function measuredNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
   const named = (kind: Measured['kind']) => [...new Set(measured.flatMap((item) => (item.kind === kind && 'pieceNames' in item ? item.pieceNames : [])))];
   const left = named('cap-left'), fitted = named('cap-fitted'), gaps = named('line-gap'), sides = named('side-kink');
-  const pieces = first.pattern.pieces;
+  const widened = named('cap-widened'), pieces = first.pattern.pieces;
   return [
-    ...(left.length ? [capNote(first, final, left, fitted.length > 0)] : fitted.length ? [CAP_FITTED] : []),
+    ...(left.length ? [capNote(first, final, left, fitted.length + widened.length > 0)] : fitted.length ? [CAP_FITTED] : []),
+    ...(widened.length ? [widthNote(first, final, widened)] : []),
     ...gapNotes(pieces.filter(({ name }) => gaps.includes(name)), final.pattern),
     ...neckNotes(first, final, measured),
     ...pieces.filter(({ name }) => sides.includes(name)).flatMap((piece) => {

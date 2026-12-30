@@ -176,8 +176,8 @@ function change(before: PatternSession, adjustment: Adjustment): Result<Draft, P
   if (adjustment?.kind === 'change-armhole') {
     const result = adjustArmhole(before, adjustment);
     if (!result.ok) return result;
-    const { after, armhole, warnings } = result.value;
-    return ok({ adjustment, before, after, armhole, warnings, pieceLengths: [],
+    const { after, armhole, warnings, measured } = result.value;
+    return ok({ adjustment, before, after, armhole, warnings, measured, pieceLengths: [],
       measurementsBefore: before.measurements.ok ? before.measurements.value : null,
       measurementsAfter: after.measurements.ok ? after.measurements.value : null,
       changedEdges: changes(before.pattern, after.pattern) });

@@ -3,6 +3,7 @@ import type { DxfDocument } from './dxf/document';
 import { blockFor, cross, dot, last, length, norm, scale, span, sub, unit } from './geometry';
 import { upDirection } from './neck';
 import { isUnconfirmed } from './piece-kind';
+import { readSeams } from './seams/shape';
 import { isSimple } from './validation';
 
 export interface ArmholeShape {
@@ -180,12 +181,38 @@ export function bodyArmholes(pattern: Pattern, doc: DxfDocument, a: ArmholeAdjus
   return shapes;
 }
 
+/** A short sleeve has too little side seam for `detected`, but its cap can still be read from the whole outline. */
+function readCap(piece: PatternPiece): ArmholeShape | null {
+  const up = axis(piece), seams = readSeams(piece), cap = seams?.cap;
+  if (!up || !cap || seams.sides.length !== 2) return null;
+  const sides = [cap.points[0]!, last(cap.points)].map((underarm) => {
+    const side = seams.sides.find(({ points }) => points[0] === underarm || last(points) === underarm);
+    return side && (side.points[0] === underarm ? side.points : [...side.points].reverse());
+  });
+  if (!sides[0] || !sides[1]) return null;
+  return { piece, up, curve: cap.points, edges: piece.edges.filter(({ id }) => cap.edgeIds.includes(id)), sides: [sides[0], sides[1]], panel: true };
+}
+
 export function sleeveCaps(pattern: Pattern, doc: DxfDocument, a: ArmholeAdjustment): ArmholeShape[] | null {
   const required = pattern.pieces.filter(isSleeve);
   const shapes = a.sleeveCaps ? specified(pattern, doc, a.sleeveCaps, true) : required.flatMap(piece =>
-    safePiece(doc, pattern, piece) ? detected(piece, 'sleeve') ?? [] : []);
+    safePiece(doc, pattern, piece) ? detected(piece, 'sleeve') ?? readCap(piece) ?? [] : []);
   if (!shapes?.length || required.some(p => !shapes.some(s => s.piece.id === p.id))) return null;
   return shapes;
+}
+
+/** Why no armhole can be changed, in Korean. */
+export function armholeProblem(pattern: Pattern, doc: DxfDocument): string | null {
+  const bodies = pattern.pieces.filter(({ kind, role }) => [kind, role].some(is => is === 'front' || is === 'back'));
+  if (!bodies.length) return pattern.pieces.some(({ kind }) => kind === 'lower' || kind === 'skirt') ? '하의에는 암홀이 없습니다.'
+    : '이름이나 분류로 앞판과 뒤판을 찾을 수 없습니다. 어느 조각의 어느 선이 암홀인지 알려 주세요.';
+  for (const piece of bodies) {
+    if (blockFor(doc, pattern, piece.id)?.paths.some(({ layer }) => layer === 14)) return `‘${piece.name}’에 완성선이 따로 있어 수정할 수 없습니다. 시접을 다시 그려야 합니다.`;
+    if (!isSimple(piece.outline)) return `‘${piece.name}’의 외곽선이 스스로 겹쳐 수정할 수 없습니다. 원본 CAD에서 확인해 주세요.`;
+    const seams = readSeams(piece);
+    if (seams?.part === 'body' && !seams.shoulders.length) return `‘${piece.name}’는 어깨선이 없는 래글런 몸판입니다. 소매의 절개선도 함께 바꿔야 해서 아직 수정할 수 없습니다.`;
+  }
+  return null;
 }
 
 export const depthOf = (shape: ArmholeShape) => dot(sub(shape.curve[0]!, last(shape.curve)), shape.up);

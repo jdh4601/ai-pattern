@@ -144,3 +144,15 @@ test('a whole girth names the piece that is missing', () => {
   const result = engine.preview(before, { kind: 'change-width', part: 'body', basis: 'girth', mm: 20, pieces: once(['Body_Front', 'Body_Back'], 2) });
   expect(!result.ok && result.error.message).toContain('‘Body_Panel’도 함께');
 });
+
+test('width refuses an internal line with only one end on the moving outline', () => {
+  const source = dxf(block('Upper_Sleeve', 'M', [
+    ...poly(1, sleeve), ...line(7, [40, 20], [40, 80]),
+    ...line(8, [0, 50], [25, 50]),
+  ]));
+  const before = unwrap(engine.open(source));
+  for (const mm of [5, -5]) {
+    const result = engine.preview(before, change(mm, ['Upper_Sleeve'], 'sleeve'));
+    expect(!result.ok && result.error.message).toMatch(/내부선의 용도/);
+  }
+});
