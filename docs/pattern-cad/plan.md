@@ -1,7 +1,7 @@
 # 패턴 CAD 보완 구현 계획
 
 - 목표와 완료 기준: `docs/pattern-cad/acceptance.md`. 이 문서는 그 기준을 어떤 순서와 방법으로 채울지 정한다.
-- 상태: 계획만 작성했다. 코드는 바꾸지 않았다.
+- 상태: M0 구현 중. 패턴사의 검토는 `rounds/plan-maker.md`에 있고, 반영한 내용은 8절에 있다.
 - 표시: **[측정]** 은 2026-12-30에 실제로 실행해 확인한 값이고, **[예상]** 은 아직 확인하지 않은 판단이다. 실험은 저장소 밖의 사본에서 했다.
 
 ## 1. 지금 상태에서 새로 확인한 점 [측정]
@@ -34,8 +34,11 @@ POLO에서 봉제선을 재면 옆선은 498.6/498.7mm, 어깨는 146.5/145.8mm,
 핵심 계산은 이미 `up` 벡터를 기준으로 쓰여 있어 돌릴 이유가 없다. 남는 문제는 식서만으로는 어느 끝이 위인지 모른다는 점이다. 다음 순서로 정한다.
 1. 사용자가 지정한 방향
 2. 목·어깨로 증명된 방향(지금의 `body(piece).up`)
-3. 식서의 시작점에서 끝점으로 가는 방향. 증명된 4개 조각에서 모두 일치했지만 **파일 형식이 보장하는 규칙은 아니다**. 그래서 화면에 "위" 화살표를 그리고, 이 방향으로 기장을 바꿀 때는 카드에 어느 끝이 움직이는지 적는다.
-4. 위의 근거가 서로 다르거나 식서가 비스듬하면 수정하지 않고 묻는다.
+3. 모양으로 증명된 방향. 식서가 가리키는 쪽의 반대 끝에만 곧은 밑단이 있으면 그 방향을 위로 본다.
+4. 세로로 그린 조각은 도면의 위쪽을 위로 본다(지금까지의 동작).
+5. 가로로 그렸고 모양으로 알 수 없거나 식서와 모양이 어긋나면 수정하지 않고 묻는다. 식서 방향은 파일 형식이 보장하지 않으므로 그것만으로는 믿지 않는다(패턴사 검토 `rounds/plan-maker.md`의 `막힘` 1번).
+
+목·어깨로 증명된 방향은 사용자 지정보다 먼저 쓴다. 목 계산이 같은 방향을 써야 하기 때문이다.
 
 ## 3. 공통 타입 변경 (`src/shared/pattern.ts`)
 
@@ -43,7 +46,7 @@ POLO에서 봉제선을 재면 옆선은 498.6/498.7mm, 어깨는 146.5/145.8mm,
 
 | 단계 | 변경 |
 |---|---|
-| M0 | `PatternPiece.up: Point \| null`, `upSource: 'user' \| 'shape' \| 'grain'`, `category?: string`, `blockedReason?: string`. `Pattern.units`와 `OpenOptions.units`에 `'cm'`. `OpenOptions.pieceUp?: Record<string, Point>` |
+| M0 | `PatternPiece.up: Point \| null`, `upSource: 'user' \| 'shape' \| 'convention' \| 'guess'`, `category?: string`, `blockedReason?: string`. `Pattern.units`와 `OpenOptions.units`에 `'cm'`. `OpenOptions.pieceUp?: Record<string, UpDirection>` |
 | M1 | `SeamPair { id; kind: 'side' \| 'shoulder' \| 'armhole-cap' \| 'neck-collar'; a: SeamSide; b: SeamSide; source: 'detected' \| 'user' }`, `SeamSide { pieceId; edgeIds; copies }`, `SeamCheck { pair; before; after; newGap; kink; status: 'ok' \| 'fixed' \| 'unresolved' }`. `SolutionPreview.seams?: readonly SeamCheck[]`, `OpenOptions.seamPairs?` |
 | M2 | `PatternPiece.stitch?: readonly PatternEdge[]`, `OpenOptions.seamAllowance?: 'included' \| 'excluded'` |
 | M3 | `PatternPiece.quantity: { left: number; right: number } \| number \| null`, `SolutionPreview.sizes?: readonly SizeResult[]`, `PatternError.size?` |
@@ -135,3 +138,13 @@ POLO에서 봉제선을 재면 옆선은 498.6/498.7mm, 어깨는 146.5/145.8mm,
 3. **시접 포함 여부:** 재단선만 있는 파일에서 포함 여부를 모를 때, 수정을 막아야 하나요, 아니면 경고하고 진행해도 되나요? 현장에서는 무엇을 보고 판단하나요?
 4. **모든 사이즈 적용:** 앞목이나 기장은 모든 사이즈에 같은 mm를 적용하면 되나요? 카라를 목둘레에 맞추면 POLO는 사이즈마다 18.9~22.5mm로 달라져 카라 편차가 바뀝니다. 사이즈마다 맞출까요, 기준 사이즈의 양을 똑같이 적용할까요?
 5. **품과 소매:** 가슴둘레를 4cm 늘릴 때 앞뒤 옆선에 1cm씩 나누는 것이 기본인가요? 늘어난 암홀은 소매통을 넓혀 맞추나요, 소매산 높이로 맞추나요?
+
+## 8. 패턴사 검토에서 정해진 점 (`rounds/plan-maker.md`)
+
+| 단계 | 정해진 점 |
+|---|---|
+| M0 | 식서 방향만으로 위를 정하지 않는다(2절에 반영) |
+| M1 | 허용 차이와 꺾임 각도는 1번 답을 쓴다. 암홀을 깊게 할 때 소매산이 높아지는 문제는 M4-3이 아니라 M1에서 고친다 |
+| M2 | 열린 선 네 개로 그린 포켓·로고, 플라켓, 어깨 테이프선, 외곽선 밖의 선은 늘이지 않는다. GMH2446은 골선 고정, 모서리 각도, 19.5mm 떨어진 노치의 처리를 먼저 정하고, 안 되면 거절한다 |
+| M3 | 기장과 앞목은 모든 사이즈에 같은 mm를 적용한다. 카라는 사이즈마다 원래 비율을 유지하고, 목둘레와 같은 길이로 늘리지 않는다 |
+| M4 | 품은 앞뒤 옆선에 똑같이 나눈다. 늘어난 암홀은 소매통을 넓혀 맞추고 소매부리는 유지한다 |
