@@ -111,6 +111,35 @@ export interface WidthAdjustment {
 }
 
 export interface LengthComparison { before: number; after: number }
+
+/** `underarm`: the two edges of a one-piece sleeve. `inseam` and `outseam` belong to trousers. */
+export type SeamKind = 'side' | 'shoulder' | 'armhole-cap' | 'neck-collar' | 'underarm' | 'inseam' | 'outseam';
+
+/** One line of a piece that is sewn. `points` is only a part of the edges when the file draws two seams as one edge. */
+export interface SeamPart {
+  pieceId: string;
+  pieceName: string;
+  edgeIds: readonly string[];
+  points: readonly Point[];
+  /** How often the line occurs in the whole seam, such as 2 for the neck of a half front. */
+  copies: number;
+}
+
+/** Lines that are sewn together. The parts of one side follow each other along the seam. */
+export interface SeamPair {
+  id: string;
+  kind: SeamKind;
+  a: readonly SeamPart[];
+  b: readonly SeamPart[];
+}
+
+/** A seam that the file does not prove. The user must choose, and no value may be made up for it. */
+export interface SeamQuestion {
+  kind: SeamKind;
+  /** Korean copy. */
+  reason: string;
+  candidates: readonly SeamPart[];
+}
 export interface ArmholeComparison {
   depthChange: number;
   girth: LengthComparison;
