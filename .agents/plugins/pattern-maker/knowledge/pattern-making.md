@@ -84,7 +84,7 @@
   - 허리밴드·플라이·벨트루프 등 부속은 본판의 밑위·인심·허리선이 검증된 뒤에 제도한다.
 - **수치 기준**:
   - **보트넥** `[출처 간 상이]`: `boat-neck-pattern`은 목-어깨 교차점 기준 앞 깊이 4–6 cm, 뒤 깊이는 앞보다 0.5–1.5 cm 얕게, **어깨 끝에서 남기는 어깨 여유(Shoulder Reserve) 최소 2 cm(1.5–3 cm, 무거운 원단·고신축 니트는 3–4 cm)**로 정의. 반면 `neckline-collar-types`는 기본 목둘레 기준 앞 파임 1–2 cm, 뒤 0.5–1 cm, 어깨선 확장 3–4 cm로 표현(기준점 혼동 주의).
-  - **니트 넥바인딩·리브 길이**: 목둘레보다 보통 10–15% 짧게 재단(원단 신축률에 따라 조정), 폭이 넓은 우븐 바인딩·안단은 3–4 cm 폭 + 심지 보강 `[단일 출처]`.
+  - **니트 넥바인딩·리브 길이** `[출처 간 상이]`: 중·저신축(30–40%) 저지·인터록 자체 원단은 목둘레 완성선의 **85–90%**(`Threads by Caroline`, `MPattern` 일치), 고신축(60–70%+) 리브는 출처에 따라 **70–80%**(`Sie Macht`) 또는 **75%**(`Threads by Caroline`)로 갈리므로 원단 실측 필수. 앞목이 뒤목보다 길어 단순 4등분 대신 앞·뒤 길이 비율에 맞춰 노치를 잡는다(`Dart`). 폭이 넓은 우븐 바인딩·안단은 3–4 cm 폭 + 심지 보강 `[단일 출처]`.
   - **셔츠 칼라** `[단일 출처]`: 완성 목둘레 + 단추 여밈 2–3 cm; 스탠드 높이 2.5–3.5 cm(목 짧은 체형 2.5 cm), 폴 높이 3.5–4.5 cm. 라펠 고지 각도 45°(캐주얼)–60°(테일러드).
   - **바지 밑위 및 부속** `[단일 출처]`: 앉은 밑위 깊이에 여유 1–2 cm 추가; 뒤 밑위가 앞 밑위보다 보통 6–10 cm 길고 곡선이 깊음; 앞 밑위 연장 2.5–3.5 cm, 뒤 4–6 cm; 허리밴드 완성폭 3–4 cm(여밈 연장 2–3 cm, 허리-엉덩이 차가 크면 커브 밴드 사용); 플라이 페이싱 폭 3–4 cm, 쉴드 폭 4–5 cm, 지퍼 18–20 cm; 벨트루프 5–7개(식서 세로 재단).
 - **흔한 실수**:
@@ -106,7 +106,7 @@
 - **수치 기준** `[출처 간 상이]`:
   - **산업용 우븐 가변 시접** (`Threads Magazine` — Laurel Hoffmann): 목둘레·안단 봉입선 **1/4"(6 mm)**, 암홀 **3/8"(1 cm)**, 어깨·옆선 **1/2"(1.27 cm)**.
   - **유럽 산업 표준 vs 영미권 가정/맞춤**: `mpattern` 내에서도 `base-pattern-vs-fashion-pattern` 등은 유럽 산업 기본 **1 cm**, 영미권 가정/전통 **1.5 cm(5/8")**로 설명하며, `how-to-make-a-clothing-pattern`·`professional-seam-types`는 우븐 기본 **1.5 cm**로 제시. 맞춤 가봉용 옆선은 2–4 cm 여유를 두기도 함.
-  - **니트/오버록 시접**: **6–8 mm(1/4–5/16")** (일부 10 mm까지, 칼날 트리밍분 고려).
+  - **니트/오버록 시접**: 산업용 3·4실 오버록 **6 mm(1/4")**(`In the Folds`, `The Last Stitch`, `MPattern` 일치; 공장·기종 사양에 따라 6–10 mm, 가정용 재봉 10 mm).
   - **밑단(Hem)**: 일반 의류 **2–3 cm**, 바지·재킷 **3–4 cm**.
   - **노치 규칙**: 앞판=싱글 노치(1개), 뒤판=더블 노치(2개), 특수/지퍼 끝=트리플 노치(3개). 원단 가위집(Snip) 깊이는 **2–3 mm**(시접을 넘지 않음), 카드 패턴 노처 펀치 깊이는 약 6 mm(`fabrics-store`). 올 풀림이 심한 원단은 안쪽 가위집 대신 바깥 삼각 노치 사용.
   - **봉제 규격(ISO 4916 / 4915)** `[단일 출처]`: 본봉(1.01.01/301), 쌈솔(2.04.06), 통솔(1.06.03, 1차 4–5 mm→2 mm 트리밍→2차 6–7 mm). 땀수(SPI) 기준: 얇은 원단 14–18, 중량 우븐 10–12, 데님 등 후물 7–9. 니트 차동 이송(Differential Feed): 인터록 1:1, 싱글 저지 1.3:1–1.5:1, 고신축 2:1.
@@ -211,4 +211,8 @@
   8. In the Folds — Notes on Notching Patterns (`https://inthefolds.com/blog/2017/1/9/notes-on-notching-patterns`)
   9. Fabrics-Store — Sewing Essentials: A Simple Guide to Notches (`https://blog.fabrics-store.com/2026/03/01/sewing-essentials-a-simple-guide-to-notches/`)
   10. Closet Core Patterns — Jean Fitting Adjustments (`https://blog.closetcorepatterns.com/jean-fitting-adjustments-best-fitting-jeans/`)
-  11. Dart — Muslin Fitting Guide (`https://dartsewing.com/muslin`)
+  11. Dart — Muslin Fitting Guide (`https://dartsewing.com/muslin`) & T-Shirt Neckband (`https://dartsewing.com/tshirt/neckband`)
+  12. Threads by Caroline — Sewing a Neckline with Neckband (`https://sv.threadsbycaroline.com/en/blogs/news/sewing-a-neckline-with-neckband`)
+  13. Sie Macht — How to Sew a Knit Neckband (`https://siemachtsewingblog.com/2020/12/how-to-sew-a-knit-neckband/`)
+  14. In the Folds — Sewing Knits: Industrial vs Domestic (`https://inthefolds.com/q-a-series/2023/sewing-knits-industrial-vs-domestic-techniques`)
+  15. The Last Stitch — How I Do Seam Allowance for Knits (`https://www.thelaststitch.com/how-i-do-seam-allowance-knits/`)
