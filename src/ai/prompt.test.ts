@@ -199,3 +199,12 @@ it('gathers a requested number of solutions into one card and does not argue aga
   expect(SOLUTION_SYSTEM).toContain('어느 원인일 때 맞는지');
   expect(SOLUTION_SYSTEM).toContain('CAD에서 직접');
 });
+
+it('keeps first fitting amounts small, puts the first thing to try first and judges the balance by the hems', () => {
+  expect(SOLUTION_SYSTEM).toContain('3~5mm');
+  expect(SOLUTION_SYSTEM).toContain('묶음 안도 단계마다 5mm 이하');
+  expect(SOLUTION_SYSTEM).toContain('첫 가봉에서 먼저 해 볼 안');
+  expect(SOLUTION_SYSTEM).toContain('본재단에 쓰지 말라는 말은 되풀이하지 않는다');
+  expect(loadPatternRules()).toContain('앞밑단과 뒷밑단 중 어느 쪽이 들리는지');
+  expect(loadPatternRules()).toContain('뒤 상부를 늘리는 안과 줄이는 안을 함께');
+});
