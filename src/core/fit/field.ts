@@ -12,7 +12,8 @@ export const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); re
 export const ATTACHED = 4;
 const NOTCHES: ReadonlySet<number> = new Set(notchLayers);
 const INTERNAL: ReadonlySet<number> = new Set([8, 85]);
-const OUTLINES: ReadonlySet<number> = new Set([1, 84, 2, 3]);
+/** With the copies and the fold line, whose ends lie on the outline. */
+const OUTLINES: ReadonlySet<number> = new Set([1, 84, 2, 3, 6]);
 
 export function gapTo(outline: readonly Point[], p: Point): number {
   return outline.slice(1).reduce((best, end, i) => {
