@@ -1,0 +1,2 @@
+# Keep the exact bytes: the app compares and restores DXF files byte for byte.
+*.[dD][xX][fF] -text

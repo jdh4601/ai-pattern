@@ -15,14 +15,15 @@ test('a pattern is started from a template, changed and exported without touchin
   const picker = page.getByRole('dialog', { name: '원형으로 시작' });
   try {
     await bar.getByRole('button', { name: '원형' }).click();
-    await expect(picker).toContainText('아직 원형이 없습니다');
+    await expect(picker.getByRole('radio').first()).toBeVisible();
+    const bundled = await picker.getByRole('radio').count();
     await picker.getByRole('button', { name: '취소' }).click();
 
     await mkdir(templates, { recursive: true });
     await writeFile(join(templates, 'a-tee.dxf'), garment().replace('Style Name: Demo', 'Style Name: Tee'), 'latin1');
     await writeFile(join(templates, 'b-jacket.dxf'), jacket().replace('Style Name: Demo', 'Style Name: Jacket'), 'latin1');
     await bar.getByRole('button', { name: '원형' }).click();
-    await expect(picker.getByRole('radio')).toHaveCount(2);
+    await expect(picker.getByRole('radio')).toHaveCount(bundled + 2);
     await picker.getByText('Jacket', { exact: true }).click();
     await picker.getByRole('button', { name: '시작하기' }).click();
     await expect(picker).toHaveCount(0);

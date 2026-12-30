@@ -54,7 +54,12 @@ export interface Services { handlers: DesktopHandlers; ai: AiService }
 export const createServices = (dialogs: Dialogs, onDraft?: AiServiceOptions['onDraft']): Services => {
   const userData = app.getPath('userData');
   const templates = path.join(userData, 'templates');
-  const files = createDxfFiles(dialogs, { templates, exports: app.getPath('documents') });
+  const files = createDxfFiles(dialogs, {
+    // electron-builder.yml copies the folder next to the program.
+    bundled: path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'templates'),
+    templates,
+    exports: app.getPath('documents'),
+  });
   const attachments = createAttachmentStore({ dialogs, createThumbnail });
   const apiKey = createApiKeyStore({ directory: userData, encryption: keychain });
   const conversations = createConversationStore(path.join(userData, 'conversations'));

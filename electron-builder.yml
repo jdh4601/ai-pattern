@@ -9,6 +9,9 @@ files:
   - dist-electron/**
   - package.json
   - "!node_modules/**"
+# Kept outside the archive, so that they are read like any other file.
+extraResources:
+  - templates
 npmRebuild: false
 mac:
   # Drawn in build/icon.svg.

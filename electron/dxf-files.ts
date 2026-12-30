@@ -12,8 +12,8 @@ import { logFailure } from './log';
 
 interface FileIdentity { dev: bigint; ino: bigint }
 interface OpenDocument { file: string; fileName: string; identity: FileIdentity; fingerprint: string; exportDirectory: string }
-/** Exports of a template go to `exports`, so that they do not become templates themselves. */
-export interface TemplateFolders { templates: string; exports: string }
+/** `bundled` comes with the app and `templates` is the user's own. Exports go to `exports`, so that they do not become templates themselves. */
+export interface TemplateFolders { bundled: string; templates: string; exports: string }
 
 const FILTERS = [{ name: 'DXF', extensions: ['dxf'] }];
 export const FALLBACK_NAME = '패턴_v2.dxf';
@@ -95,18 +95,27 @@ const open = async (dialogs: Dialogs, documents: Map<string, OpenDocument>): Pro
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
 
+const dxfPathsIn = async (folder: string): Promise<readonly string[]> => {
+  try {
+    const entries = await readdir(folder, { withFileTypes: true });
+    return entries.filter((entry) => !entry.isDirectory() && !entry.name.startsWith('.') && isDxf(entry.name))
+      .map(({ name }) => path.join(folder, name));
+  } catch (error) {
+    if (isMissing(error)) return []; // The user has not added a template yet.
+    throw error;
+  }
+};
+
 const listTemplates = async (
-  { templates, exports }: TemplateFolders, documents: Map<string, OpenDocument>,
+  { bundled, templates, exports }: TemplateFolders, documents: Map<string, OpenDocument>,
 ): Promise<Result<readonly OpenedDxf[], FileError>> => {
   try {
-    const entries = await readdir(templates, { withFileTypes: true });
-    const names = entries.filter((entry) => !entry.isDirectory() && !entry.name.startsWith('.') && isDxf(entry.name)).map(({ name }) => name)
-      .sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
-    const files = await Promise.all(names.map((name) => read(path.join(templates, name), documents, exports)));
+    const paths = (await Promise.all([bundled, templates].map(dxfPathsIn))).flat()
+      .sort((a, b) => path.basename(a).localeCompare(path.basename(b), 'ko', { numeric: true }));
+    const files = await Promise.all(paths.map((file) => read(file, documents, exports)));
     // One damaged file must not hide the others. `read` has logged why it is missing.
     return ok(files.flatMap((file) => (file.ok ? [file.value] : [])));
   } catch (error) {
-    if (isMissing(error)) return ok([]);
     logFailure('list templates', error);
     return fail('unreadable', '원형을 불러오지 못했습니다. 원형 폴더의 읽기 권한을 확인해 주세요.');
   }

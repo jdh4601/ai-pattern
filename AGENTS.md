@@ -25,7 +25,7 @@
 - `any` 금지, 불변 데이터, 함수 50줄 이하, 파일 400줄 이하를 목표로 한다. 사용자 입력 오류는 `Result`로 반환한다.
 - `README.md`(영어)와 `README.ko.md`(한국어)는 내용이 같다. 하나를 고치면 다른 하나도 고친다.
 - 화면 문구는 한국어다. 색만으로 상태를 표시하지 않는다.
-- 실제 패턴은 `/Users/jayden/Developer/ai-pattern/fixtures/private/`에 있다. aip-core와 aip-ai만 읽을 수 있고, 내용이나 좌표를 커밋하지 않는다. 저장소가 공개되어 있으므로 반드시 지킨다.
+- 실제 패턴은 `/Users/jayden/Developer/ai-pattern/fixtures/private/`에 있다. aip-core와 aip-ai만 읽을 수 있고, 내용이나 좌표를 커밋하지 않는다. 저장소가 공개되어 있으므로 반드시 지킨다. 사용자가 공개를 승인한 패턴은 `templates/`에 있는 11개뿐이다(2026-12-30). 여기에 새 패턴을 넣을 때도 사용자의 승인을 받는다.
 - 이 파일에 접근하는 테스트는 폴더가 없으면 건너뛴다.
 - 같은 오류가 두 번 반복되면 멈추고 보고한다.
 - 작업을 마치면 `STATUS <이름> <번호>: done|blocked, <요약>, <커밋>`으로 보고한다.
@@ -37,7 +37,7 @@
 | `npm start` | 빌드하고 앱을 연다 |
 | `npm run check` | 타입 검사와 단위 테스트 |
 | `npm run e2e` | 빌드하고 실제 데스크톱 창에서 전체 흐름을 테스트한다. 가짜 Codex CLI를 사용한다 |
-| `npm run package` | `release/mac-arm64/AI Pattern.app`을 만든다. 이 Mac에서만 쓰는 임시 서명이다 |
+| `npm run package` | `release/mac-arm64/AI Pattern.app`을 만든다. 이 Mac에서만 쓰는 임시 서명이다. Dock 아이콘이 이 앱을 열기 때문에, `main`에 병합한 뒤 다시 실행해야 새 기능이 보인다. 앱을 종료한 상태에서 실행한다 |
 
 API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol`)를 사용한다. Codex를 쓸 수 없으면(미설치, 로그아웃, 한도 초과, 모델 사용 불가) Antigravity CLI(`agy`, Gemini 4 Neon)로 자동 전환한다. 설정에 Claude API 키를 등록하면 Claude API(Opus)를 사용한다.
 
@@ -46,7 +46,7 @@ API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol
 | 하려는 일 | 볼 파일 |
 |---|---|
 | 화면 동작 수정(파일, 질문, 첨부, 내보내기, 설정, 대화 기록) | `src/app/hooks/use*.ts`. 공유 상태와 늦은 응답 처리는 `useScreen.ts` |
-| 원형으로 시작 | `src/app/TemplateDialog.tsx`, `src/app/hooks/useTemplates.ts`. 앱 데이터 폴더의 `templates`에서 DXF를 읽는다(`electron/dxf-files.ts`). 실제 패턴이므로 저장소에 넣지 않는다. 카드의 조각 배치는 `src/canvas/preview-layout.ts` |
+| 원형으로 시작 | `src/app/TemplateDialog.tsx`, `src/app/hooks/useTemplates.ts`. 앱에 포함된 `templates/`와 앱 데이터 폴더의 `templates`(사용자가 추가한 원형)에서 DXF를 읽는다(`electron/dxf-files.ts`). 카드의 조각 배치는 `src/canvas/preview-layout.ts` |
 | 치수를 계산할 수 없는 패턴의 질문 | `src/app/lines.ts`가 선의 위치, 모양, 길이를 AI에 전달한다. 이런 패턴에서는 목과 카라를 수정할 수 없다 |
 | 도면마다 AI가 제안할 수 있는 수정 | `src/app/abilities.ts`가 작은 조정을 시험해 되는 것만 알리고, `src/ai/prompt.ts`의 `possibleChanges`가 목록을 만든다. 수정 종류를 추가하면 `src/shared/pattern.ts`의 `Adjustment`, `contract.ts`, `electron/ipc-schemas.ts`, `src/app/snapshot.ts`도 함께 고친다 |
 | 암홀, 품, 소매통 수정 | `src/core/armhole*.ts`, `src/core/width*.ts` |

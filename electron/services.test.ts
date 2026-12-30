@@ -24,6 +24,7 @@ jest.mock('electron', () => ({
   app: {
     get isPackaged() { return mockIsPackaged; },
     getPath: () => mockUserData,
+    getAppPath: () => mockUserData,
   },
   nativeImage: {
     createThumbnailFromPath: (...args: unknown[]) => mockThumbnail(...(args as [])),
@@ -51,6 +52,8 @@ import { createServices } from './services';
 beforeEach(async () => {
   mockUserData = await mkdtemp(path.join(tmpdir(), 'services-test-'));
   mockIsPackaged = false;
+  // Only Electron sets this.
+  Object.assign(process, { resourcesPath: mockUserData });
   mockCreateCliAdvisor.mockClear();
   mockFindCodex.mockClear();
   mockFindAgy.mockClear();
