@@ -1,0 +1,133 @@
+import { patternEngine as engine } from '../core';
+import { unwrap } from '../core/sample';
+import { openConfirmed, templateText } from '../core/testing-templates';
+import type { PatternPiece, Point } from '../shared/pattern';
+import { coordinates, splitBlock } from './m0-dxf';
+
+export const POLO = 'SS17_M_POLO_REG_ASTM.DXF', GMX = 'GMX1016S18_AAMA.DXF', GMH = 'GMH1006F18_AAMA.DXF';
+const AMOUNTS = [0.5, 1, 2, 3, 5, 7, 10, -0.5, -1, -2, -3, -5, -7, -10];
+
+const sizesOf = (text: string) => { const r = engine.open(text); return r.ok ? r.value.pattern.sizes : r.error.sizes!; };
+const minus = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
+export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const length = (p: readonly Point[]) => p.slice(1).reduce((sum, q, i) => sum + dist(p[i]!, q), 0);
+const nearest = (points: readonly Point[], q: Point) =>
+  points.reduce((best, p, i) => (dist(p, q) < dist(points[best]!, q) ? i : best), 0);
+const turn = (a: Point, b: Point) => Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y) * 180 / Math.PI;
+
+/** Distance along a line to the place on it that is closest to the point. */
+function along(line: readonly Point[], q: Point): { at: number; off: number } {
+  let best = { at: 0, off: Infinity }, run = 0;
+  line.slice(1).forEach((b, i) => {
+    const a = line[i]!, d = minus(b, a), len = Math.hypot(d.x, d.y);
+    const k = len ? Math.max(0, Math.min(1, ((q.x - a.x) * d.x + (q.y - a.y) * d.y) / (len * len))) : 0;
+    const off = Math.hypot(q.x - a.x - k * d.x, q.y - a.y - k * d.y);
+    if (off < best.off) best = { at: run + k * len, off };
+    run += len;
+  });
+  return best;
+}
+
+/** Which saved vertices are the cap and which are the cuff, decided from the original drawing only. */
+function partsOf(piece: PatternPiece, saved: readonly Point[]) {
+  const lines = piece.edges.map(edge => edge.points.map(p => nearest(saved, p)));
+  const cap = [...lines].sort((a, b) => b.length - a.length)[0]!;
+  const level = (line: number[]) => line.reduce((sum, i) => sum + saved[i]!.x * piece.up!.x + saved[i]!.y * piece.up!.y, 0) / line.length;
+  const cuff = lines.filter(line => dist(saved[line[0]!]!, saved[line.at(-1)!]!) > 1).sort((a, b) => level(a) - level(b))[0]!;
+  return { cap, cuff };
+}
+
+/** The angle of the outline at a vertex. Sewn together, the two ends of a seam add up. */
+function angleAt(all: readonly Point[], at: Point): number {
+  const ring = all.filter((p, i) => i === 0 || dist(p, all[i - 1]!) > 0.01);
+  if (dist(ring[0]!, ring.at(-1)!) < 0.01) ring.pop();
+  const i = nearest(ring, at), n = ring.length;
+  const a = minus(ring[(i - 1 + n) % n]!, ring[i]!), b = minus(ring[(i + 1) % n]!, ring[i]!);
+  return Math.abs(turn(a, b));
+}
+
+function measure(block: string, parts: ReturnType<typeof partsOf>, up: Point) {
+  const all = coordinates(block, 1), cap = parts.cap.map(i => all[i]!);
+  const uf = cap[0]!, ub = cap.at(-1)!, width = dist(uf, ub);
+  const base = { x: (ub.x - uf.x) / width, y: (ub.y - uf.y) / width };
+  const perp = -base.y * up.x + base.x * up.y >= 0 ? { x: -base.y, y: base.x } : { x: base.y, y: -base.x };
+  const height = Math.max(...cap.map(p => (p.x - uf.x) * perp.x + (p.y - uf.y) * perp.y));
+  const marks = coordinates(block, 4).map(p => along(cap, p)).filter(m => m.off < 1).map(m => m.at).sort((a, b) => a - b);
+  const stops = [0, ...marks, length(cap)];
+  const sections = stops.slice(1).map((s, i) => s - stops[i]!);
+  const [lf, lb] = [all[parts.cuff[0]!]!, all[parts.cuff.at(-1)!]!];
+  const joints = [angleAt(all, uf) + angleAt(all, ub), angleAt(all, lf) + angleAt(all, lb)];
+  return { all, height, capLength: length(cap), width, sections, joints, uf, ub, perp };
+}
+
+/** Every accepted amount in every size, computed once for all tests of one sleeve. */
+function runsOf(file: string, name: string) {
+  const source = templateText(file), runs = [];
+  for (const size of sizesOf(source)) {
+    const before = openConfirmed(source, { size });
+    const piece = before.pattern.pieces.find(p => p.name === name);
+    if (!piece) continue;
+    const was = splitBlock(source, piece.id);
+    const parts = partsOf(piece, coordinates(was.text, 1)), a = measure(was.text, parts, piece.up!);
+    for (const mm of AMOUNTS) {
+      const result = engine.preview(before, { kind: 'change-sleeve-cap', mm, pieceNames: [name] });
+      if (!result.ok) continue;
+      const out = unwrap(engine.exportDxf(result.value.after)), now = splitBlock(out, piece.id);
+      runs.push({ tag: `${size}:${mm}`, mm, before, after: result.value.after, out, was, now, parts, a, b: measure(now.text, parts, piece.up!) });
+    }
+  }
+  return runs;
+}
+
+export function describeSleeve(file: string, name: string): void {
+  describe(`F5 ${file} ${name}`, () => {
+    let runs: ReturnType<typeof runsOf>;
+    beforeAll(() => { runs = runsOf(file, name); }, 60_000);
+
+    test('저장한 좌표에서 높이, 산 길이, 노치 구간, 부리, 이음각, 다른 블록을 확인한다', () => {
+      const problems: string[] = [];
+      let count = 0, worst = { joint: 0, section: 0, capLength: 0, height: 0, width: 0 };
+      for (const run of runs) {
+        count += 1;
+        const { was, now, a, b, parts, tag } = run;
+        if (was.rest !== now.rest) problems.push(`${tag} 다른 블록이 바뀜`);
+        if (a.all.length !== b.all.length) { problems.push(`${tag} 점 개수`); continue; }
+        const height = Math.abs(b.height - a.height - run.mm), capLength = Math.abs(b.capLength - a.capLength);
+        const section = Math.max(...a.sections.map((s, i) => Math.abs(s - b.sections[i]!)));
+        const joint = Math.max(...a.joints.map((j, i) => Math.abs(j - b.joints[i]!)));
+        const width = b.width - a.width;
+        worst = { height: Math.max(worst.height, height), capLength: Math.max(worst.capLength, capLength), section: Math.max(worst.section, section), joint: Math.max(worst.joint, joint), width: Math.max(worst.width, Math.abs(width)) };
+        if (height > 0.01) problems.push(`${tag} 높이 오차 ${height.toFixed(3)}`);
+        if (capLength > 0.05) problems.push(`${tag} 산 길이 ${capLength.toFixed(3)}`);
+        if (a.sections.length !== b.sections.length || section > 1) problems.push(`${tag} 노치 구간 ${section.toFixed(3)}`);
+        if (Math.abs(width) > Math.min(20, 0.1 * a.width) + 0.01 || width * run.mm > 0) problems.push(`${tag} 소매통 ${width.toFixed(2)}`);
+        if (parts.cuff.some(i => dist(a.all[i]!, b.all[i]!) > 0.001)) problems.push(`${tag} 부리 이동`);
+        // The underarms move along the line between them only.
+        for (const [p, q] of [[a.uf, b.uf], [a.ub, b.ub]] as const) {
+          if (Math.abs((q.x - p.x) * a.perp.x + (q.y - p.y) * a.perp.y) > 0.01) problems.push(`${tag} 겨드랑이 높이 변화`);
+        }
+        if (JSON.stringify(coordinates(was.text, 7)) !== JSON.stringify(coordinates(now.text, 7))) problems.push(`${tag} 식서`);
+        // A copy of the outline on layer 84 stays on the outline.
+        const gap = (block: string) => Math.max(0, ...coordinates(block, 84).map(p => along(coordinates(block, 1), p).off));
+        if (gap(now.text) > Math.max(1, gap(was.text) + 0.05)) problems.push(`${tag} 84번 선 어긋남 ${gap(now.text).toFixed(2)}`);
+        const reopened = unwrap(engine.open(run.out, run.before.options));
+        if (JSON.stringify(reopened.pattern.pieces.map(p => p.outline)) !== JSON.stringify(run.after.pattern.pieces.map(p => p.outline))) problems.push(`${tag} 다시 열기`);
+      }
+      console.log(file.slice(0, 8), name, '성공', count, JSON.stringify(worst, (_, v) => (typeof v === 'number' ? Number(v.toFixed(3)) : v)));
+      expect(count).toBeGreaterThan(0);
+      expect(problems.slice(0, 8)).toEqual([]);
+  });
+
+    // The rule in rounds/fit-rules-maker.md: a sewn joint may not change by more than 5 degrees.
+    test('적용되는 조합의 이음각 변화는 5° 이내다', () => {
+      const over: string[] = [];
+      for (const { tag, a, b } of runs) {
+        a.joints.forEach((joint, i) => {
+          const change = b.joints[i]! - joint;
+          if (Math.abs(change) > 5.005) over.push(`${tag} ${['겨드랑이', '부리'][i]} ${joint.toFixed(1)}→${b.joints[i]!.toFixed(1)}`);
+        });
+      }
+      expect(over.slice(0, 6)).toEqual([]);
+    });
+  });
+}
