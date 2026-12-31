@@ -495,7 +495,7 @@ test('version history saves only metadata, reopens at original, and calculates a
   act(() => current().apply());
   await act(async () => undefined);
   expect(saved).toHaveLength(1);
-  expect(saved[0]).toEqual({ id: expect.any(String), parentId: 'original', createdAt: expect.any(String), title: '목너비 축소', adjustment: { kind: 'narrow-neck', mm: 5 } });
+  expect(saved[0]).toEqual({ id: expect.any(String), parentId: 'original', createdAt: expect.any(String), title: '목너비 축소', adjustment: { kind: 'narrow-neck', mm: 5 }, calculationVersion: 2 });
   engine.preview.mockClear();
   await command('open');
   expect(current().state.document?.session.source).toBe('original');
