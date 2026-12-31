@@ -194,7 +194,12 @@ it('gathers a requested number of solutions into one card and does not argue aga
   expect(ANALYSIS_SYSTEM).toContain('카드 하나에 모은다');
   expect(ANALYSIS_SYSTEM).toContain('개수를 사양하거나');
   expect(SOLUTION_SYSTEM).toContain('모든 원인');
-  expect(SOLUTION_SYSTEM).toContain('단독 수정, 묶음 수정, 방향이 반대인 안');
+  expect(SOLUTION_SYSTEM).toContain('두 방향이 모두 가능한 경우에만 반대 방향');
+  expect(SOLUTION_SYSTEM).not.toContain('방향이 반대인 안으로');
+  expect(SOLUTION_SYSTEM).not.toContain('이세 분량을 유지하고');
+  expect(SOLUTION_SYSTEM).toContain('적용 결과의 안내를 확인해 주세요');
+  expect(loadPatternRules()).not.toContain('이세 분량이 유지된다');
+  expect(loadPatternRules()).toContain('거싯');
   expect(SOLUTION_SYSTEM).toContain('모자랄 때만 조정량을 달리한');
   expect(SOLUTION_SYSTEM).toContain('어느 원인일 때 맞는지');
   expect(SOLUTION_SYSTEM).toContain('CAD에서 직접');

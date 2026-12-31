@@ -95,7 +95,8 @@ const DISPLAY_ERROR_MM = 0.05;
 const COARSEST_STEP_MM = 2.54;
 
 /** `isName` marks the number of a size, a style or a piece, which says nothing about a length. */
-export type KnownQuantity = Quantity & { isName?: boolean };
+/** `isStartValue` marks a first fitting amount of the app, which holds only where `isStartPhrase` says so. */
+export type KnownQuantity = Quantity & { isName?: boolean; isStartValue?: boolean };
 
 export const isSupported = (quantity: Quantity, known: readonly KnownQuantity[]): boolean => {
   if (Number(quantity.number) === 0) return true;

@@ -20,6 +20,7 @@ import type { KnownNumbers } from './evidence';
 import { sendWithFallback } from './fallback';
 import {
   ANALYSIS_SYSTEM, SOLUTION_SYSTEM, describeQuestion, describeSolutionRequest, knownNumbersForSolution, knownNumbersSource, namesOf, possibleChanges } from './prompt';
+import { START_NUMBERS } from './start-values';
 import { finishedSentences } from './reason';
 import type { SendRequest } from './request';
 
@@ -55,7 +56,7 @@ const knownNumbersFor = (
   texts: ReadonlyMap<string, string>, evidence: readonly AttachmentEvidence[],
 ): KnownNumbers => {
   const notes = evidence.filter(({ attachmentId }) => attachmentIds.includes(attachmentId) && !texts.has(attachmentId)).map(({ note }) => note);
-  return readKnownNumbers([knownNumbers, ...texts.values(), ...notes].join('\n'), names);
+  return [...readKnownNumbers([knownNumbers, ...texts.values(), ...notes].join('\n'), names), ...START_NUMBERS];
 };
 
 /** Passes on each new sentence once its numbers are checked, so that a wrong measurement never appears. */
