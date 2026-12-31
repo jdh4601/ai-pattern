@@ -146,3 +146,12 @@ describe('a choice that cannot be a seam is refused', () => {
     expect(confirmSeam(session, 'inseam', first, other)).toMatchObject({ ok: false, error: { code: 'invalid-adjustment', message: expect.stringMatching(message) } });
   });
 });
+
+test('a new corner inside a side seam is judged apart from its length', () => {
+  const before = openTemplate('SS17_M_POLO_REG_ASTM.DXF'), name = before.pattern.pieces.find(({ kind }) => kind === 'sleeve')!.name;
+  const bendOf = (mm: number) => unwrap(engine.preview(before, { kind: 'change-length', mm, pieceNames: [name] })).seams!.find(({ pair }) => pair.kind === 'underarm')!.bend;
+  expect(bendOf(1)).toMatchObject({ status: 'ok' });
+  expect(bendOf(20)!.change).toBeGreaterThan(bendOf(1)!.change);
+  const shoulder = unwrap(engine.preview(before, { kind: 'change-length', mm: 5, pieceNames: [name] })).seams!.find(({ pair }) => pair.kind === 'shoulder')!;
+  expect(shoulder.bend).toBeUndefined();
+});

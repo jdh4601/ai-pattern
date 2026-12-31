@@ -9,7 +9,8 @@ function turn(points: readonly Point[], i: number): number {
   return Math.atan2(cross(a, b), dot(a, b)) * 180 / Math.PI;
 }
 
-function biggestTurn(before: readonly Point[], after: readonly Point[]): number {
+/** Degrees of the largest new corner between the ends of a line. */
+export function biggestTurn(before: readonly Point[], after: readonly Point[]): number {
   return Math.max(0, ...before.slice(1, -1).map((_, i) => {
     const difference = turn(after, i + 1) - turn(before, i + 1);
     return Math.abs(((difference + 540) % 360) - 180);

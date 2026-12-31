@@ -5,6 +5,7 @@ import type {
 import { length } from '../geometry';
 import { COLLAR, judgeCollar } from './collar';
 import { isStraighter, jointsOf } from './kink';
+import { biggestTurn } from './length';
 import { statusOf, worst, type Limit } from './limits';
 import { findSeams, type SeamFindings } from './pairs';
 import { followed, sectionsOf, unmatchedOf, walk } from './walk';
@@ -47,6 +48,16 @@ export function measureSeams(session: PatternSession): { seams: readonly Measure
 
 const changeOf = (before: SeamLength, after: SeamLength): SeamLengthChange => ({ before, after, newGap: after.difference - before.difference });
 
+/** Degrees inside a seam that should run smoothly, set by the pattern maker in rounds/plan-maker.md. */
+const BEND: Limit = [2, 3];
+const SMOOTH: ReadonlySet<SeamKind> = new Set(['side', 'underarm', 'inseam', 'outseam']);
+
+function bendOf(pair: SeamPair, next: SeamPair): Pick<SeamCheck, 'bend'> {
+  if (!SMOOTH.has(pair.kind)) return {};
+  const now = [...next.a, ...next.b], change = Math.max(...[...pair.a, ...pair.b].map(({ points }, i) => biggestTurn(points, now[i]!.points)));
+  return { bend: { change, status: statusOf(change, BEND) } };
+}
+
 function checkSeam(before: Pattern, after: Pattern, pair: SeamPair, collarRatio?: number): SeamCheck | null {
   const next = followed(before, after, pair);
   if (!next) return null;
@@ -65,8 +76,9 @@ function checkSeam(before: Pattern, after: Pattern, pair: SeamPair, collarRatio?
   const sections = old && now ? old.map(([a, b], i) => changeOf(compare(a, b), compare(...now[i]!))) : [];
   const joints = jointsOf(before, after, pair, next);
   const status = worst([...[plain, ...sections].map(({ newGap }) => statusOf(newGap, SEAM)), ...joints.map((joint) => joint.status)]);
-  if (old && now) return { pair, ...plain, sections, joints, status };
-  return { pair, ...plain, sections, joints, status: worst([status, 'warning']), note: '노치가 봉제선에서 벗어나 노치 사이의 길이를 비교하지 못했습니다.' };
+  const bend = bendOf(pair, next);
+  if (old && now) return { pair, ...plain, sections, joints, ...bend, status };
+  return { pair, ...plain, sections, joints, ...bend, status: worst([status, 'warning']), note: '노치가 봉제선에서 벗어나 노치 사이의 길이를 비교하지 못했습니다.' };
 }
 
 function changedPieces(before: Pattern, after: Pattern): ReadonlySet<string> {
