@@ -25,6 +25,8 @@ export interface PatternEdge {
   points: readonly Point[];
 }
 
+export type AttachedPart = 'hood' | 'cuff' | 'waistband';
+
 export interface PatternPiece {
   id: string;
   name: string;
@@ -32,6 +34,8 @@ export interface PatternPiece {
   role: PieceRole | null;
   /** null: the labels are missing or disagree. */
   kind?: PieceKind | null;
+  /** What a piece in the kind `auxiliary` is sewn on as, when its labels say so. */
+  attached?: AttachedPart;
   outline: readonly Point[];
   edges: readonly PatternEdge[];
   internalLines: readonly (readonly Point[])[];
@@ -212,8 +216,11 @@ export interface MeasuredSeam {
   unmatchedNotches: { a: number; b: number };
 }
 
+/** Pieces whose seam is not compared at all. `message` is Korean copy. */
+export interface UncheckedSeam { part: AttachedPart; pieceNames: readonly string[]; message: string }
+
 /** The seams of a drawing before any change. */
-export interface SeamOverview { seams: readonly MeasuredSeam[]; questions: readonly SeamQuestion[] }
+export interface SeamOverview { seams: readonly MeasuredSeam[]; questions: readonly SeamQuestion[]; unchecked?: readonly UncheckedSeam[] }
 
 export type SeamStatus = 'ok' | 'warning' | 'unresolved';
 export interface SeamLengthChange {

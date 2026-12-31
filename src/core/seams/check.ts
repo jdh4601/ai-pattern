@@ -1,6 +1,6 @@
 import { formatCm } from '../../shared/measure';
 import type {
-  MeasuredSeam, Pattern, PatternSession, SeamCheck, SeamKind, SeamLength, SeamLengthChange, SeamPair, SeamPart, SeamQuestion,
+  MeasuredSeam, Pattern, PatternSession, SeamCheck, SeamKind, SeamLength, SeamLengthChange, SeamOverview, SeamPair, SeamPart, SeamQuestion,
 } from '../../shared/pattern';
 import { length } from '../geometry';
 import { COLLAR, judgeCollar } from './collar';
@@ -8,6 +8,7 @@ import { easingOf, jointsSince } from './kink';
 import { statusOf, worst, type Limit } from './limits';
 import { findSeams, type SeamFindings } from './pairs';
 import { bendSince, gapSince, judgeBend, judgeGap, largestBend, startOf } from './since';
+import { uncheckedSeams } from './unchecked';
 import { followed, sectionsOf, unmatchedOf, walk, type Walk } from './walk';
 
 /** Set by the pattern maker for woven fabric in rounds/plan-maker.md. Knits allow more, but the file does not name the fabric. */
@@ -34,7 +35,7 @@ const isCutLine = (pattern: Pattern, { a, b }: SeamPair) => [...a, ...b].some(({
   pattern.pieces.find(({ id }) => id === pieceId)!.outline.includes(points[0]!)); // the pair was found in this pattern
 
 /** Every seam that the drawing proves, with its lengths, and the reasons for those that it does not prove. */
-export function measureSeams(session: PatternSession): { seams: readonly MeasuredSeam[]; questions: readonly SeamQuestion[] } {
+export function measureSeams(session: PatternSession): Required<SeamOverview> {
   const { pairs, questions } = find(session);
   const seams = pairs.map((pair): MeasuredSeam => {
     const walked = walk(session.pattern, pair);
@@ -43,7 +44,7 @@ export function measureSeams(session: PatternSession): { seams: readonly Measure
       sections: (sectionsOf(session.pattern, walked) ?? []).map(([a, b]) => compare(a, b)),
     };
   });
-  return { seams, questions };
+  return { seams, questions, unchecked: uncheckedSeams(session.pattern, pairs) };
 }
 
 const changeOf = (before: SeamLength, after: SeamLength): SeamLengthChange => ({ before, after, newGap: after.difference - before.difference });
