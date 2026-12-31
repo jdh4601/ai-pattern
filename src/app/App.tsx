@@ -43,7 +43,12 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   const comparing = compareFor !== null && compareFor === cards && cards.length > 1;
   const shownCard = step.name === 'solutions' ? step.cards[step.index] : undefined;
   const session = document?.session ?? EMPTY_SESSION;
-  const seamQuestions = useMemo(() => (document ? seamEngine.measureSeams(document.session).questions : []), [document]);
+  const overview = useMemo(() => (document ? seamEngine.measureSeams(document.session) : { seams: [], questions: [] }), [document]);
+  const confirmedSeams = overview.seams.filter(({ pair }) => pair.isConfirmed);
+  /** Optional questions only say that a seam is not checked, so they are asked last and not counted. */
+  const seamQuestions = [...overview.questions].sort((a, b) => Number(a.isOptional ?? false) - Number(b.isOptional ?? false));
+  const needed = seamQuestions.filter(({ isOptional }) => !isOptional).length;
+  const hasSeamBox = seamQuestions.length > 0 || confirmedSeams.length > 0;
   /** The document the seam box was opened for, so it does not follow to another file. */
   const [seamsFor, setSeamsFor] = useState<string | null>(null);
   const unknown = countUnknownDirections(session);
@@ -92,7 +97,8 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                 }} />}
             </div>
             {!comparing && document && seamsFor === document.id && (
-              <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions}
+              <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions} confirmed={confirmedSeams}
+                onRemove={(pair) => workspace.removeSeam(document.session, pair)}
                 selection={selectedEdges(selection)} isBusy={isPending(step)} onClose={() => setSeamsFor(null)}
                 onConfirm={(kind, a, b) => {
                   const confirmed = workspace.confirmSeam(document.session, kind, a, b);
@@ -101,13 +107,13 @@ export function App({ desktop }: { desktop: DesktopApi }) {
             )}
           </div>
           <StatusBar tool={tool} message={comparing ? '해결안을 골라 비교 화면에서 돌아갈 수 있습니다' : statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode}>
-            {document && seamQuestions.length > 0 && (
+            {document && hasSeamBox && (
               <button type="button" className={styles.pieces} disabled={isPending(step)}
                 onClick={() => setSeamsFor(seamsFor === document.id ? null : document.id)}>
-                봉제선 확인 {seamQuestions.length}개
+                {needed > 0 ? `봉제선 확인 ${needed}개` : '봉제선 확인'}
               </button>
             )}
-            {document && seamQuestions.length === 0 && unknown.main > 0 && (
+            {document && !hasSeamBox && unknown.main > 0 && (
               <button type="button" className={styles.pieces} disabled={isPending(step)} onClick={workspace.showPieceStatus}>
                 봉제선 확인은 방향 확인 뒤에
               </button>

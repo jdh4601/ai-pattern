@@ -1,13 +1,16 @@
 import { useState } from 'react';
 
 import { SEAM_KINDS } from '../panel/SeamTable';
-import type { EdgeRef, Pattern, SeamKind, SeamPart, SeamQuestion } from '../shared/pattern';
-import { pickedParts } from './seam-parts';
+import type { EdgeRef, MeasuredSeam, Pattern, SeamKind, SeamPair, SeamPart, SeamQuestion } from '../shared/pattern';
+import { describeSide, pickedParts } from './seam-parts';
 import styles from './SeamPairDialog.module.css';
 
 interface SeamPairDialogProps {
   pattern: Pattern;
   questions: readonly SeamQuestion[];
+  /** The pairs that the user has confirmed, which can be taken back. */
+  confirmed: readonly MeasuredSeam[];
+  onRemove(pair: SeamPair): void;
   /** The lines selected on the drawing now. */
   selection: readonly EdgeRef[];
   isBusy: boolean;
@@ -20,13 +23,9 @@ type Sides = readonly [readonly SeamPart[], readonly SeamPart[]];
 const NOTHING: Sides = [[], []];
 const SIDES = ['첫째', '둘째'] as const;
 
-const lengthOf = (parts: readonly SeamPart[]): number => parts.reduce((sum, { points, copies }) => sum + copies
-  * points.slice(1).reduce((line, point, i) => line + Math.hypot(point.x - points[i]!.x, point.y - points[i]!.y), 0), 0);
-const describe = (parts: readonly SeamPart[]): string =>
-  `${parts.map(({ pieceName }) => pieceName).join(' + ')} ${lengthOf(parts).toFixed(1)}mm`;
+type QuestionFormProps = Omit<SeamPairDialogProps, 'confirmed' | 'onRemove'>;
 
-/** Stays beside the drawing instead of covering it, so that lines can be picked there. */
-export function SeamPairDialog({ pattern, questions, selection, isBusy, onConfirm, onClose }: SeamPairDialogProps) {
+function QuestionForm({ pattern, questions, selection, isBusy, onConfirm, onClose }: QuestionFormProps) {
   const [asked, setAsked] = useState(0);
   const [option, setOption] = useState<number | null>(null);
   const [picked, setPicked] = useState<Sides>(NOTHING);
@@ -49,26 +48,25 @@ export function SeamPairDialog({ pattern, questions, selection, isBusy, onConfir
   };
 
   return (
-    <div role="dialog" aria-labelledby="seam-title" className={styles.box}>
-      <h2 id="seam-title">봉제선 짝 확인</h2>
+    <>
       {questions.length > 1 && (
         <select aria-label="확인할 봉제선" value={questions.indexOf(question)}
           onChange={(event) => { setAsked(Number(event.target.value)); reset(); }}>
-          {questions.map(({ kind }, i) => <option key={i} value={i}>{i + 1}. {SEAM_KINDS[kind]}</option>)}
+          {questions.map(({ kind }, i) => <option key={i} value={i}>{i + 1}. {SEAM_KINDS[kind]}{questions[i]!.isOptional ? ' (선택)' : ''}</option>)}
         </select>
       )}
       <p>{question.reason}</p>
       {question.options?.map((pair, i) => (
         <label key={pair.id} className={styles.option}>
           <input type="radio" name="seam-option" checked={option === i} onChange={() => { setOption(i); setProblem(null); }} />
-          {describe(pair.a)} ↔ {describe(pair.b)}
+          {describeSide(pair.a)} ↔ {describeSide(pair.b)}
         </label>
       ))}
       <p className={styles.help}>직접 고르려면 도면에서 선을 누른 뒤 담기를 누르세요.</p>
       {SIDES.map((side, i) => (
         <div key={side} className={styles.side}>
           <button type="button" disabled={lines.length === 0} onClick={() => put(i as 0 | 1)}>고른 선을 {side} 쪽에 담기</button>
-          <span>{picked[i]!.length > 0 ? describe(picked[i]!) : '담은 선 없음'}</span>
+          <span>{picked[i]!.length > 0 ? describeSide(picked[i]!) : '담은 선 없음'}</span>
         </div>
       ))}
       {problem && <p role="alert">{problem}</p>}
@@ -76,6 +74,36 @@ export function SeamPairDialog({ pattern, questions, selection, isBusy, onConfir
         <button type="button" onClick={onClose}>닫기</button>
         <button type="button" disabled={isBusy || a.length === 0 || b.length === 0} onClick={confirm}>이 짝으로 확인</button>
       </div>
+    </>
+  );
+}
+
+function ConfirmedList({ confirmed, isBusy, onRemove }: Pick<SeamPairDialogProps, 'confirmed' | 'isBusy' | 'onRemove'>) {
+  if (confirmed.length === 0) return null;
+  return (
+    <>
+      <h3 id="confirmed-title">확인한 짝</h3>
+      <ul aria-labelledby="confirmed-title" className={styles.confirmed}>
+        {confirmed.map(({ pair }) => (
+          <li key={pair.id}>
+            <span>{SEAM_KINDS[pair.kind]}: {describeSide(pair.a)} ↔ {describeSide(pair.b)}</span>
+            <button type="button" disabled={isBusy} aria-label={`${SEAM_KINDS[pair.kind]} 짝 지우기`} onClick={() => onRemove(pair)}>지우기</button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** Stays beside the drawing instead of covering it, so that lines can be picked there. */
+export function SeamPairDialog({ confirmed, onRemove, ...form }: SeamPairDialogProps) {
+  return (
+    <div role="dialog" aria-labelledby="seam-title" className={styles.box}>
+      <h2 id="seam-title">봉제선 짝 확인</h2>
+      {form.questions.length > 0 ? <QuestionForm {...form} /> : (
+        <div className={styles.actions}><button type="button" onClick={form.onClose}>닫기</button></div>
+      )}
+      <ConfirmedList confirmed={confirmed} isBusy={form.isBusy} onRemove={onRemove} />
     </div>
   );
 }

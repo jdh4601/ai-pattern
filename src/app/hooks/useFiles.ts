@@ -1,6 +1,6 @@
 import type { DesktopApi, OpenedDxf } from '../../shared/desktop';
 import { seamEngine } from '../../core';
-import type { ConfirmedSeam, OpenOptions, PatternEngine, PatternSession, PieceDirections, SeamEngine } from '../../shared/pattern';
+import type { ConfirmedSeam, OpenOptions, PatternEngine, PatternSession, PieceDirections, SeamEngine, SeamPair } from '../../shared/pattern';
 import type { PieceDialogProps } from '../../shared/ui';
 import { describeAbilities } from '../abilities';
 import { pieceStates } from '../piece-states';
@@ -143,15 +143,17 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
     }
   };
 
+  const applySeams = (seamPairs: readonly ConfirmedSeam[]) => void reopen({ seamPairs }, () => true,
+    (documentId) => void rememberSeams(documentId, seamPairs), '확인한 짝으로는 이전 수정을 다시 만들 수 없어 원본을 표시합니다.');
+
   /** Returns why the lines cannot be a seam. The drawing is then read again, as with the directions. */
   const confirmSeam: SeamEngine['confirmSeam'] = (session, kind, a, b) => {
     const confirmed = seamEngine.confirmSeam(session, kind, a, b);
-    if (confirmed.ok) {
-      void reopen({ seamPairs: confirmed.value }, () => true, (documentId) => void rememberSeams(documentId, confirmed.value),
-        '확인한 짝으로는 이전 수정을 다시 만들 수 없어 원본을 표시합니다.');
-    }
+    if (confirmed.ok) applySeams(confirmed.value);
     return confirmed;
   };
 
-  return { open, openFile, chooseOpenOptions, assignRoles, showPieceStatus, assignDirections, confirmSeam };
+  const removeSeam = (session: PatternSession, pair: SeamPair) => applySeams(seamEngine.removeSeam(session, pair));
+
+  return { open, openFile, chooseOpenOptions, assignRoles, showPieceStatus, assignDirections, confirmSeam, removeSeam };
 }

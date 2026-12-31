@@ -69,3 +69,45 @@ test('a drawing whose seams wait for the directions says so', async () => {
   fireEvent.click(screen.getByRole('button', { name: '봉제선 확인은 방향 확인 뒤에' }));
   expect(screen.getByRole('dialog', { name: '조각 상태' })).toBeInTheDocument();
 });
+
+const answerFirst = async () => {
+  fireEvent.click(box().getAllByRole('radio', { name: /↔/ })[0]!);
+  await act(async () => { fireEvent.click(box().getByRole('button', { name: '이 짝으로 확인' })); });
+};
+
+test('a confirmed pair is listed and can be taken back, which saves the answer away and asks again', async () => {
+  const saveSeams = jest.fn(async () => undefined);
+  await openTee(saveSeams);
+  open();
+  await answerFirst();
+  const confirmed = box().getByRole('list', { name: '확인한 짝' });
+  expect(confirmed).toHaveTextContent('암홀·소매산');
+  await act(async () => { fireEvent.click(within(confirmed).getByRole('button', { name: /지우기/ })); });
+  expect(saveSeams).toHaveBeenLastCalledWith('d', []);
+  expect(screen.getByRole('button', { name: '봉제선 확인 2개' })).toBeInTheDocument();
+});
+
+test('the button stays when every question is answered, so that an answer can be changed', async () => {
+  await openTee(jest.fn(async () => undefined));
+  open();
+  await answerFirst();
+  await answerFirst();
+  expect(screen.getByRole('button', { name: '봉제선 확인' })).toBeInTheDocument();
+  expect(box().getByRole('list', { name: '확인한 짝' }).children).toHaveLength(2);
+});
+
+test('a seam that is only not checked is not counted, and can still be answered', async () => {
+  let onMenu: (command: MenuCommand) => void = () => undefined;
+  const desktop = {
+    openDxf: async () => ok({ documentId: 'g', fileName: 'g.dxf', text: templateText('GMH1006F18_AAMA.DXF') }),
+    listConversations: async () => [], saveConversation: async () => undefined, saveSeams: async () => undefined,
+    saveDirections: async () => undefined, loadVersionHistory: async () => [], appendVersion: async () => undefined,
+    onAiDraft: () => () => undefined,
+    onMenuCommand: (listener: typeof onMenu) => { onMenu = listener; return () => undefined; },
+  } as unknown as DesktopApi;
+  render(<App desktop={desktop} />);
+  await act(async () => { onMenu('open'); });
+  fireEvent.click(screen.getByRole('button', { name: '봉제선 확인' }));
+  expect(box().getByText(/검사하지 않았습니다/)).toBeInTheDocument();
+  expect(box().getByRole('button', { name: '고른 선을 첫째 쪽에 담기' })).toBeInTheDocument();
+});
