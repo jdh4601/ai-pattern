@@ -77,10 +77,87 @@ const manyProposalsAdvice = (evidence, count) => ({
   evidence,
 });
 
+const REAL_TEMPLATE_SCENARIOS = [
+  {
+    trigger: '[UI2:SS17-SHOULDER]',
+    id: 'ss17-shoulder',
+    title: '어깨 경사 1cm 높이기',
+    adjustment: { kind: 'change-shoulder-slope', mm: 10, pieceNames: ['SS17_M POLO REG FR', 'SS17_M POLO REG BK'] },
+  },
+  {
+    trigger: '[UI2:SS17-SLEEVE]',
+    id: 'ss17-sleeve',
+    title: '소매 기장 2cm 줄이기',
+    adjustment: { kind: 'change-length', mm: -20, pieceNames: ['SS17_M POLO REG SL1'] },
+  },
+  {
+    trigger: '[UI2:SS17-ARMHOLE]',
+    id: 'ss17-armhole',
+    title: '암홀 깊이 1cm 줄이기',
+    adjustment: { kind: 'change-armhole', basis: 'depth', mm: -10 },
+  },
+  {
+    trigger: '[UI2:GMX-WIDTH]',
+    id: 'gmx-width',
+    title: '몸판 품 전체 2cm 늘리기',
+    adjustment: {
+      kind: 'change-width',
+      part: 'body',
+      basis: 'girth',
+      mm: 20,
+      pieces: [
+        { pieceName: 'GMX1016S18FR', copies: 1 },
+        { pieceName: 'GMX1016S18BK', copies: 1 },
+      ],
+    },
+  },
+  {
+    trigger: '[UI2:GMX-COMPOUND]',
+    id: 'gmx-compound',
+    title: '몸판 2cm·소매 1.5cm 함께 줄이기',
+    adjustment: {
+      kind: 'compound',
+      steps: [
+        { kind: 'change-length', mm: -20, pieceNames: ['GMX1016S18FR', 'GMX1016S18BK'] },
+        { kind: 'change-length', mm: -15, pieceNames: ['GMX1016S18SS', 'GMX1016S18SS1'] },
+      ],
+    },
+  },
+];
+
 /** The same answers for every fake CLI. `prompt` names the attachments and `schema` tells which question was asked. */
 export const replyTo = (prompt, schema) => {
   const attachmentIds = [...prompt.matchAll(/첨부 자료 id="([^"]+)"/g)].map(([, id]) => id);
   const evidence = attachmentIds.map((attachmentId) => ({ attachmentId, note: '메모에서 요청 내용을 확인했습니다.' }));
+  const realScenario = REAL_TEMPLATE_SCENARIOS.find(({ trigger }) => prompt.includes(trigger));
+  if (realScenario) {
+    return schema.includes('raise-front-neck')
+      ? {
+          summary: `${realScenario.title} 수정안입니다.`,
+          proposals: [{
+            adjustment: realScenario.adjustment,
+            title: realScenario.title,
+            guide: '실제 원형에서 바뀐 선을 확인하세요',
+            description: [`${realScenario.title}을 적용합니다.`],
+            appliedSummary: `${realScenario.title}을 적용했습니다.`,
+            reason: '요청한 수정을 반영했습니다.',
+          }],
+          evidence,
+        }
+      : {
+          conversationTitle: realScenario.title,
+          heading: realScenario.title,
+          intro: `${realScenario.title}을 검토합니다.`,
+          symptoms: [{
+            id: realScenario.id,
+            title: realScenario.title,
+            summary: `${realScenario.title} 수정안을 볼 수 있습니다.`,
+            checkPoint: '바뀐 선과 봉제선을 확인하세요.',
+            canModify: true,
+          }],
+          evidence,
+        };
+  }
   if (prompt.includes(ARMHOLE) && !prompt.includes('→ 깊이')) return unclearAnalysis;
   if (prompt.includes(WIDEN)) return schema.includes('raise-front-neck') ? widenAdvice : widenAnalysis;
   if (prompt.includes(SHORTEN)) return schema.includes('raise-front-neck') ? shortenAdvice : shortenAnalysis;

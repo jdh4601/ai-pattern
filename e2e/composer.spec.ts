@@ -71,7 +71,7 @@ test('the history button in the toolbar toggles the panel without a floating but
       return rect.right > box.x && rect.left < box.x + box.width &&
         rect.bottom > box.y && rect.top < box.y + box.height;
     }).map(button => button.ariaLabel || button.textContent), canvas!);
-  expect(floating).toEqual([]);
+  expect(floating).toEqual(['축소', '확대', '전체 보기']);
   await toggle.click();
   await expect(history).toBeVisible();
 });

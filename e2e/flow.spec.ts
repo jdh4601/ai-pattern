@@ -21,19 +21,20 @@ test('opens a pattern, asks with an attachment, applies, undoes and exports a ne
     await page.getByRole('menuitem', { name: /파일/ }).first().click();
     await expect(page.getByText('memo.txt')).toBeVisible();
 
+    const panel = page.getByRole('complementary', { name: '도우미' });
     await ask(page, '카라가 처져요');
     await page.getByRole('button', { name: /달림선/ }).click();
-    await expect(page.getByText('1 / 3')).toBeVisible();
+    await expect(panel.getByText('1 / 3')).toBeVisible();
     const requests = (await readFile(logPath, 'utf8')).trim().split('\n');
     expect(requests).toHaveLength(2);
     for (const request of requests) expect(request).toContain('카라 달림선이 웁니다');
 
-    await page.getByRole('button', { name: /적용/ }).click();
-    await expect(page.getByText('1 / 3')).toBeHidden();
+    await page.getByRole('button', { name: '적용하기' }).click();
+    await expect(panel.getByText('1 / 3')).toBeHidden();
     await clickMenu(app, '실행 취소');
-    await expect(page.getByText('1 / 3')).toBeVisible();
+    await expect(panel.getByText('1 / 3')).toBeVisible();
     await clickMenu(app, '다시 실행');
-    await expect(page.getByText('1 / 3')).toBeHidden();
+    await expect(panel.getByText('1 / 3')).toBeHidden();
 
     const exported = join(folder, 'demo_v2.dxf');
     await answerSaveDialog(app, exported);
@@ -69,10 +70,11 @@ test('Gemini answers first and without access to files', async () => {
   const desktop = await startApp(undefined, true);
   const { app, page, agyLogPath, logPath } = desktop;
   try {
+    const panel = page.getByRole('complementary', { name: '도우미' });
     await openPattern(desktop);
     await ask(page, '카라가 처져요');
     await page.getByRole('button', { name: /달림선/ }).click();
-    await expect(page.getByText('1 / 3')).toBeVisible();
+    await expect(panel.getByText('1 / 3')).toBeVisible();
     await expect(page.getByRole('alert')).toBeHidden();
     expect(existsSync(logPath)).toBe(false); // GPT was not asked
     const requests = (await readFile(agyLogPath, 'utf8')).trim().split('\n');
@@ -92,14 +94,15 @@ test('a saved conversation can be reopened with its solutions', async () => {
   const desktop = await startApp();
   const { app, page } = desktop;
   try {
+    const panel = page.getByRole('complementary', { name: '도우미' });
     await openPattern(desktop);
     await ask(page, '카라가 처져요');
     await page.getByRole('button', { name: /달림선/ }).click();
-    await expect(page.getByText('1 / 3')).toBeVisible();
+    await expect(panel.getByText('1 / 3')).toBeVisible();
     await page.getByRole('button', { name: '새 대화' }).click();
-    await expect(page.getByText('1 / 3')).toBeHidden();
+    await expect(panel.getByText('1 / 3')).toBeHidden();
     await openSavedConversation(page, /카라 처짐 진단/);
-    await expect(page.getByText('1 / 3')).toBeVisible();
+    await expect(panel.getByText('1 / 3')).toBeVisible();
     await expect(page.getByText('카라가 처져요')).toBeVisible();
   } finally {
     await app.close();
@@ -123,7 +126,7 @@ test('a jacket that cannot be measured is asked about and shortened without choo
     await page.getByRole('button', { name: /몸판 기장 3cm 줄이기/ }).click();
     await expect(page.getByText('Body_Front 기장')).toBeVisible();
     await expect(page.getByText('74.0')).toHaveCount(2);
-    await page.getByRole('button', { name: /적용/ }).click();
+    await page.getByRole('button', { name: '적용하기' }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
 
     const earlier = page.getByRole('region', { name: '이전 대화' });
@@ -156,7 +159,7 @@ test('the body of a jacket is widened by its whole girth and the new width is sh
     await page.getByRole('button', { name: /몸판 품 4cm 늘리기/ }).click();
     await expect(page.getByText('전체 둘레')).toBeVisible();
     await expect(page.getByText('Body_Front 품 너비')).toBeVisible();
-    await page.getByRole('button', { name: /적용/ }).click();
+    await page.getByRole('button', { name: '적용하기' }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
   } finally {
     await app.close();
@@ -212,7 +215,7 @@ test('an earlier version is reached from the history, branched from, and still l
   const change = async (text: string, card: RegExp) => {
     await ask(page, text);
     await page.getByRole('button', { name: card }).last().click();
-    await page.getByRole('button', { name: /적용/ }).click();
+    await page.getByRole('button', { name: '적용하기' }).click();
     await expect(page.getByText('패턴 적용 완료').last()).toBeVisible();
   };
   try {

@@ -10,10 +10,11 @@ test('compares twenty proposals, chooses, applies, undoes and reopens the saved 
     await openPattern(desktop);
     await ask(page, '카라가 처져요. 카라는 목둘레와 똑같이, 수정안 20개 제안해 주세요');
     await page.getByRole('button', { name: /카라 달림선 길이 불일치로 인한 울음/ }).click();
+    const panel = page.getByRole('complementary', { name: '도우미' });
     const compare = page.getByRole('button', { name: '모두 비교' });
     const dialog = page.getByRole('dialog', { name: '해결안 비교' });
     const cards = dialog.getByRole('button', { name: /^해결안 \d+/ });
-    await expect(page.getByText('1 / 20', { exact: true })).toBeVisible();
+    await expect(panel.getByText('1 / 20', { exact: true })).toBeVisible();
     await compare.click();
     await expect(cards).toHaveCount(20);
     await expect(dialog.getByRole('heading', { name: /10개 조정량/ })).toBeVisible();
@@ -29,7 +30,7 @@ test('compares twenty proposals, chooses, applies, undoes and reopens the saved 
     await expect(cards.nth(18)).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByText('19 / 20', { exact: true })).toBeVisible();
+    await expect(panel.getByText('19 / 20', { exact: true })).toBeVisible();
     await compare.click();
     await expect(cards.nth(18)).toBeFocused();
     await page.keyboard.press('Escape');
@@ -38,7 +39,7 @@ test('compares twenty proposals, chooses, applies, undoes and reopens the saved 
     await page.getByRole('button', { name: '적용하기' }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
     await clickMenu(app, '실행 취소');
-    await expect(page.getByText('19 / 20', { exact: true })).toBeVisible();
+    await expect(panel.getByText('19 / 20', { exact: true })).toBeVisible();
     await compare.click();
     await dialog.getByRole('button', { name: '비교 닫기' }).click();
     await page.getByRole('button', { name: '새 대화' }).click();
