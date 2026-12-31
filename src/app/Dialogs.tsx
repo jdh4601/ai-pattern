@@ -1,3 +1,4 @@
+import { PatternPreview } from '../canvas';
 import { ApiKeyDialog, ExportDialog, ExportDoneDialog, PieceDialog } from '../panel';
 import { OpenOptionsDialog } from './OpenOptionsDialog';
 import { PieceStatusDialog } from './PieceStatusDialog';
@@ -36,7 +37,20 @@ export function Dialogs({ workspace }: { workspace: ReturnType<typeof useWorkspa
     const needsEdges = !measurements.ok && measurements.error.code === 'edges-unidentified';
     const edges = needsEdges ? pattern.pieces.filter(({ role }) => role && role !== 'other').flatMap((piece) =>
       piece.edges.map((edge) => ({ ref: { pieceId: piece.id, edgeId: edge.id }, role: edge.role, label: lineLabel(pattern, piece, edge) }))) : [];
-    return <PieceDialog key={document.id} pieces={pattern.pieces} edges={edges} message={dialog.message} onCancel={closeDialog} onConfirm={workspace.assignRoles} />;
+    return (
+      <PieceDialog
+        key={document.id}
+        pieces={pattern.pieces}
+        edges={edges}
+        message={dialog.message}
+        renderPieceDrawing={(pieceId) => {
+          const piece = pattern.pieces.find(({ id }) => id === pieceId);
+          return piece ? <PatternPreview pattern={{ ...pattern, pieces: [piece] }} /> : null;
+        }}
+        onCancel={closeDialog}
+        onConfirm={workspace.assignRoles}
+      />
+    );
   }
   if (dialog.name === 'exported') {
     return <ExportDoneDialog fileName={dialog.fileName} originalFileName={dialog.originalFileName} onClose={closeDialog} />;

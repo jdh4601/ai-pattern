@@ -143,11 +143,12 @@ test('renders settings, pieces/edges, export (ASTM header vs style name), and ex
   expect(await screen.findByRole('dialog', { name: 'DXF로 내보냈습니다' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '완료' }));
 
-  // Open file with missing folds (edges-unidentified) -> PieceDialog renders edge selectors
+  // Open file with missing folds (edges-unidentified) -> PieceDialog renders piece drawings and edge selectors
   desktop.openDxf.mockResolvedValueOnce(ok({ documentId: 'd-nofold', fileName: 'nofold.dxf', text: garment(false) }));
   await triggerMenu('open');
   const pieceDlg = await screen.findByRole('dialog', { name: '조각 지정' });
   expect(pieceDlg).toHaveTextContent('1번 선');
+  expect(pieceDlg.querySelectorAll('svg').length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole('button', { name: '지정하지 않고 질문하기' }));
 });
 

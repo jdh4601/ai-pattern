@@ -5,6 +5,7 @@ import { isComposing } from './isComposing';
 
 interface DialogProps {
   labelledBy: string;
+  className?: string;
   /** Called on Escape. */
   onClose(): void;
   children: ReactNode;
@@ -24,7 +25,7 @@ function keepFocusInside(event: KeyboardEvent, container: HTMLElement): void {
 }
 
 /** A modal window: moves focus in, keeps it in and gives it back when closed. */
-export function Dialog({ labelledBy, onClose, children }: DialogProps) {
+export function Dialog({ labelledBy, className, onClose, children }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -53,7 +54,7 @@ export function Dialog({ labelledBy, onClose, children }: DialogProps) {
 
   return (
     <div className={styles.backdrop} onMouseDown={(event) => { if (event.target === event.currentTarget) event.preventDefault(); }}>
-      <div ref={ref} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby={labelledBy}
+      <div ref={ref} className={className ? `${styles.dialog} ${className}` : styles.dialog} role="dialog" aria-modal="true" aria-labelledby={labelledBy}
         tabIndex={-1} onKeyDown={handleKeyDown}>
         {children}
       </div>

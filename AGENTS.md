@@ -64,6 +64,7 @@ API 키가 없으면 이 Mac에 로그인된 Antigravity CLI(`agy`, `gemini-heli
 | 도면에서 여러 영역 선택(Shift + 드래그) | `src/canvas/selection.ts`의 `resolveDragSelection`, 공통 함수는 `src/shared/selection.ts`. 입력창의 표시와 줄바꿈은 `src/panel/selectionLayout.ts`, 보낸 말풍선은 `src/panel/QuestionBubble.tsx` |
 | 여러 해결안 비교 | `src/canvas/CompareView.tsx`, `compare-layout.ts`. 조각별 같은 배율과 위치에서 수정 전후를 비교하고 선택한 안으로 돌아간다 |
 | 도면 위 해결안 검토와 배율 조절 | `src/canvas/ReviewOverlay.tsx`, `src/canvas/review-layout.ts`, `src/canvas/ZoomControls.tsx`. 바뀐 선 옆 결정 상자, 아래쪽 탐색 막대, 오른쪽 아래 배율·전체 보기 조절을 담당한다 |
+| 조각 지정 창 | `src/panel/PieceDialog.tsx`. 앱(`src/app/Dialogs.tsx`)이 넘긴 `renderPieceDrawing`으로 조각별 그림을 보여 주고, 목록만 스크롤하며 선을 조각별로 묶어 표시한다 |
 | 이전 대화 표시 | `src/app/view.ts`의 `toPastBlocks`, `src/panel/PastConversation.tsx` |
 | 프롬프트와 패턴 규칙 수정 | `src/ai/prompt.ts`, `src/ai/pattern-rules.md` |
 | AI에게 지식 추가(용어, 현장 관행) | `src/ai/knowledge/`에 `# 제목`으로 시작하는 md 파일을 넣는다. 매 질문에 모두 전달되므로 짧게 쓴다. 반드시 지켜야 하는 규칙은 `pattern-rules.md`에 쓴다 |

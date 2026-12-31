@@ -173,6 +173,8 @@ export interface PieceDialogProps {
   /** Empty when only pieces are missing. */
   edges: readonly { ref: EdgeRef; label: string; role: EdgeRole }[];
   message: string;
+  /** The panel cannot import src/canvas, so the app passes a per-piece drawing renderer in. */
+  renderPieceDrawing?: (pieceId: string) => ReactNode;
   onCancel(): void;
   onConfirm(roles: { pieceRoles: Readonly<Record<string, PieceRole>>; edgeRoles: Readonly<Record<string, EdgeRole>> }): void;
 }
