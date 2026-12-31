@@ -44,22 +44,36 @@ export const splitStructuralPrefix = (line: string): { marker: string; rest: str
   return { marker: marker + order[0], rest: rest.slice(order[0].length) };
 };
 
+const isTableRow = (line: string | undefined): boolean => line?.trimStart().startsWith('|') ?? false;
+
+const ORDER_HEADER = /^(?:순서|번호|순위|우선순위|단계|no\.?|#)$/i;
+const TABLE_RULE = /^[\s|:-]+$/;
+const firstCell = (row = ''): string => (row.split('|')[1] ?? '').replaceAll('**', '').trim();
+
+/** The first cell of a row holds its place in the table. Any other number there may be a measurement. */
+const isNumberedRow = (lines: readonly string[], index: number): boolean => {
+  if (!isTableRow(lines[index])) return false;
+  const header = lines.slice(0, index).findLastIndex((line) => !isTableRow(line)) + 1;
+  return ORDER_HEADER.test(firstCell(lines[header])) && TABLE_RULE.test(lines[header + 1] ?? '')
+    && firstCell(lines[index]) === String(index - header - 1);
+};
+
 /** A step number in earlier checked text is not evidence for a measurement. */
-export const withoutStructuralPrefixes = (text: string): string => text.split('\n').map((line) =>
-  (line.trimStart().startsWith('|') ? line.split('|') : [line])
-    .map((part) => splitStructuralPrefix(part).rest).join('|')).join('\n');
+export const withoutStructuralPrefixes = (text: string): string => text.split('\n').map((line, index, lines) =>
+  (isTableRow(line) ? line.split('|') : [line])
+    .map((part, cell) => (cell === 1 && isNumberedRow(lines, index) ? '' : splitStructuralPrefix(part).rest)).join('|')).join('\n');
 
 /** Hides single cells, because a table without one of its rows or headers says something else. */
-const keepCells = (row: string, shouldKeep: (cell: string) => boolean): string =>
-  row.split('|').map((cell) => (cell.trim() === '' || shouldKeep(splitStructuralPrefix(cell).rest.trim()) ? cell : HIDDEN_CELL)).join('|');
+const keepCells = (row: string, isNumbered: boolean, shouldKeep: (cell: string) => boolean): string =>
+  row.split('|').map((cell, index) => (cell.trim() === '' || (isNumbered && index === 1) || shouldKeep(splitStructuralPrefix(cell).rest.trim()) ? cell : HIDDEN_CELL)).join('|');
 
 /** A bold mark whose other half went away with a sentence would be shown as asterisks. */
 const withoutHalfBold = (text: string): string => (text.split('**').length % 2 === 0 ? text.replaceAll('**', '') : text);
 
 export const keepSentences = (text: string, shouldKeep: (sentence: string) => boolean): string =>
-  text.split('\n').flatMap((line) => {
+  text.split('\n').flatMap((line, index, lines) => {
     if (line.trim() === '') return [''];
-    if (line.trimStart().startsWith('|')) return [keepCells(line, shouldKeep)];
+    if (isTableRow(line)) return [keepCells(line, isNumberedRow(lines, index), shouldKeep)];
     const { marker, rest } = splitStructuralPrefix(line);
     const kept = rest
       .split(SENTENCE_END)
@@ -68,8 +82,6 @@ export const keepSentences = (text: string, shouldKeep: (sentence: string) => bo
       .join(' ');
     return kept === '' ? [] : [withoutHalfBold(`${marker}${kept}`)];
   }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-
-const isTableRow = (line: string | undefined): boolean => line?.trimStart().startsWith('|') ?? false;
 
 /** A row counts only when it is complete, and the last sentence of a line may still go on. */
 const finishedPart = (line: string): string => {
