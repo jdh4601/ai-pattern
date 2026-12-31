@@ -49,7 +49,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
         title: shownCard.title,
         index: step.index,
         count: step.cards.length,
-        hasCutWarnings: (shownCard.preview.cutWarnings?.length ?? 0) > 0,
+        cutWarnings: shownCard.preview.cutWarnings ?? [],
         onIndexChange: workspace.showSolution,
         onApply: workspace.apply,
         onCancel: workspace.back,

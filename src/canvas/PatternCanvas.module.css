@@ -372,15 +372,22 @@
 .decisionBox {
   position: absolute;
   z-index: 6;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: min(360px, calc(100% - 24px));
-  padding: 5px 8px 5px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: min(368px, calc(100% - 24px));
+  padding: 6px 8px 6px 10px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: var(--window);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+
+.decisionTopRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .cutWarningBadge {
@@ -393,6 +400,35 @@
   font-size: 12px;
   font-weight: 600;
   line-height: 1.3;
+  white-space: nowrap;
+}
+
+.cutWarningRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--separator);
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.cutWarningText {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.cutWarningExtra {
+  flex: none;
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 600;
   white-space: nowrap;
 }
 

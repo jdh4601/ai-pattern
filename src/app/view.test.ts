@@ -32,8 +32,8 @@ describe('toPanelView', () => {
 });
 
 describe('statusMessage', () => {
-  test('explains how to begin', () => {
-    expect(statusMessage(initialState)).toContain('DXF 가져오기');
+  test('shows a short empty-state message that does not duplicate the centered start screen', () => {
+    expect(statusMessage(initialState)).toBe('열린 패턴이 없습니다');
   });
 
   test('asks for a choice only when there is something to choose', () => {
@@ -47,7 +47,7 @@ describe('statusMessage', () => {
   });
 
   test('describes the drawing only when a solution is drawn', () => {
-    expect(statusMessage(at(solutions))).toBe('주황색 선이 수정될 모양입니다. 적용하기를 누르면 바뀝니다');
+    expect(statusMessage(at(solutions))).toBe('주황색 선이 수정될 모양입니다. 적용을 누르면 바뀝니다');
     expect(statusMessage(at({ ...solutions, cards: [] }))).not.toContain('주황색 선');
   });
 

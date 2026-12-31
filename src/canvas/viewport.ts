@@ -5,7 +5,10 @@ export const DEFAULT_SCALE = DEFAULT_PX_PER_CM / 10; // 1.08 px per sheet mm
 export const DEFAULT_OFFSET_X = 82.8;
 export const DEFAULT_OFFSET_Y = 36;
 export const MIN_SCALE = 0.15;
+export const ABS_MIN_SCALE = 0.01;
 export const MAX_SCALE = 20;
+/** Extra bottom margin reserved for the bottom zoom/review bars so fitted hems stay visible above them. */
+export const BOTTOM_BAR_INSET = 48;
 /**
  * 100% is 1 CSS px per 1 sheet mm (10 px per 1 cm on the ruler).
  * Using a fixed physical ratio keeps the same garment length at the same percentage
@@ -82,12 +85,17 @@ export function screenToSheet(point: Point, viewport: Viewport): Point {
   };
 }
 
-export function clampScale(scale: number): number {
-  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+export function clampScale(scale: number, minScale = MIN_SCALE): number {
+  return Math.min(MAX_SCALE, Math.max(minScale, scale));
 }
 
-export function zoomViewportAt(viewport: Viewport, screenPoint: Point, factor: number): Viewport {
-  const nextScale = clampScale(viewport.scale * factor);
+export function zoomViewportAt(
+  viewport: Viewport,
+  screenPoint: Point,
+  factor: number,
+  minScale = MIN_SCALE,
+): Viewport {
+  const nextScale = clampScale(viewport.scale * factor, minScale);
   const ratio = nextScale / viewport.scale;
   return {
     scale: nextScale,
@@ -101,16 +109,17 @@ export function zoomViewportAtCenter(
   width: number,
   height: number,
   factor: number,
+  minScale = MIN_SCALE,
 ): Viewport {
-  return zoomViewportAt(viewport, { x: width / 2, y: height / 2 }, factor);
+  return zoomViewportAt(viewport, { x: width / 2, y: height / 2 }, factor, minScale);
 }
 
 export function formatZoomPercent(scale: number): string {
   return `${Math.round((scale / SCALE_AT_100_PERCENT) * 100)}%`;
 }
 
-export function isAtMinScale(scale: number): boolean {
-  return scale <= MIN_SCALE + SCALE_EPS;
+export function isAtMinScale(scale: number, minScale = MIN_SCALE): boolean {
+  return scale <= minScale + SCALE_EPS;
 }
 
 export function isAtMaxScale(scale: number): boolean {
@@ -140,15 +149,16 @@ export function applyWheelToViewport(
   viewport: Viewport,
   wheel: WheelInput,
   pointer: Point,
+  minScale = MIN_SCALE,
 ): Viewport {
   if (wheel.ctrlKey) {
-    return zoomViewportAt(viewport, pointer, Math.exp(-wheel.deltaY * 0.01));
+    return zoomViewportAt(viewport, pointer, Math.exp(-wheel.deltaY * 0.01), minScale);
   }
   if (wheel.metaKey) {
-    return zoomViewportAt(viewport, pointer, Math.exp(-wheel.deltaY * 0.004));
+    return zoomViewportAt(viewport, pointer, Math.exp(-wheel.deltaY * 0.004), minScale);
   }
   if (!wheel.shiftKey && isMouseWheelZoom(wheel)) {
-    return zoomViewportAt(viewport, pointer, Math.exp(-wheel.deltaY * 0.0025));
+    return zoomViewportAt(viewport, pointer, Math.exp(-wheel.deltaY * 0.0025), minScale);
   }
   if (wheel.deltaX !== 0 || wheel.deltaY !== 0) {
     return panViewport(viewport, -wheel.deltaX, -wheel.deltaY);
@@ -225,21 +235,41 @@ export function shouldFitAfterApply(
   return false;
 }
 
+export function effectiveMinScale(
+  pattern: Pattern,
+  width: number,
+  height: number,
+  padding = 40,
+  bottomExtra = BOTTOM_BAR_INSET,
+): number {
+  const bounds = computePatternBounds(pattern);
+  const bottomPadding = padding + bottomExtra;
+  if (!bounds || width <= padding * 2 || height <= padding + bottomPadding) return MIN_SCALE;
+  const usableW = Math.max(1, width - padding * 2);
+  const usableH = Math.max(1, height - padding - bottomPadding);
+  const scaleW = bounds.width > 0 ? usableW / bounds.width : MIN_SCALE;
+  const scaleH = bounds.height > 0 ? usableH / bounds.height : MIN_SCALE;
+  return Math.min(MIN_SCALE, Math.max(ABS_MIN_SCALE, Math.min(scaleW, scaleH)));
+}
+
 export function fitPatternViewport(
   pattern: Pattern,
   width: number,
   height: number,
   padding = 40,
+  bottomExtra = BOTTOM_BAR_INSET,
 ): Viewport {
   const bounds = computePatternBounds(pattern);
-  if (!bounds || width <= padding * 2 || height <= padding * 2) return DEFAULT_VIEWPORT;
+  const bottomPadding = padding + bottomExtra;
+  if (!bounds || width <= padding * 2 || height <= padding + bottomPadding) return DEFAULT_VIEWPORT;
   const usableW = Math.max(1, width - padding * 2);
-  const usableH = Math.max(1, height - padding * 2);
+  const usableH = Math.max(1, height - padding - bottomPadding);
   const scaleW = bounds.width > 0 ? usableW / bounds.width : DEFAULT_SCALE;
   const scaleH = bounds.height > 0 ? usableH / bounds.height : DEFAULT_SCALE;
-  const scale = clampScale(Math.min(scaleW, scaleH));
-  const offsetX = (width - bounds.width * scale) / 2 - bounds.x * scale;
-  const offsetY = (height - bounds.height * scale) / 2 - bounds.y * scale;
+  const minScale = effectiveMinScale(pattern, width, height, padding, bottomExtra);
+  const scale = clampScale(Math.min(scaleW, scaleH), minScale);
+  const offsetX = padding + (usableW - bounds.width * scale) / 2 - bounds.x * scale;
+  const offsetY = padding + (usableH - bounds.height * scale) / 2 - bounds.y * scale;
   return { scale, offsetX, offsetY };
 }
 
@@ -251,8 +281,8 @@ export function computeRulerTicks(
   const pxPerCm = scalePxPerMm * 10;
   if (lengthPx <= 0 || pxPerCm <= 0) return [];
 
-  const minorStepCm = pxPerCm < 4 ? 5 : 1;
-  const majorStepCm = pxPerCm < 4 ? 25 : pxPerCm < 7 ? 10 : 5;
+  const minorStepCm = pxPerCm < 1.5 ? 10 : pxPerCm < 4 ? 5 : 1;
+  const majorStepCm = pxPerCm < 1.5 ? 50 : pxPerCm < 4 ? 25 : pxPerCm < 7 ? 10 : 5;
   const startCm = Math.floor(-offsetPx / pxPerCm / minorStepCm) * minorStepCm;
   const endCm = Math.ceil((lengthPx - offsetPx) / pxPerCm / minorStepCm) * minorStepCm;
   const ticks: RulerTick[] = [];

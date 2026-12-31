@@ -175,7 +175,10 @@ export function useCanvasKeys(
 export function useNonPassiveWheel(
   svgRef: RefObject<SVGSVGElement | null>,
   setViewport: Dispatch<SetStateAction<Viewport>>,
+  minScale?: number,
 ) {
+  const minScaleRef = useRef(minScale);
+  minScaleRef.current = minScale;
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
@@ -194,6 +197,7 @@ export function useNonPassiveWheel(
             shiftKey: e.shiftKey,
           },
           pointer,
+          minScaleRef.current,
         ),
       );
     };

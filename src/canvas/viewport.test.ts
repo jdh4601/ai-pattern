@@ -13,6 +13,7 @@ import {
   computePatternBounds,
   computePrimaryPatternBounds,
   computeRulerTicks,
+  effectiveMinScale,
   fitPatternViewport,
   formatZoomPercent,
   isAtMaxScale,
@@ -168,11 +169,69 @@ describe('viewport math', () => {
       },
       fitted,
     );
-    // Clean margins around 40px left/right and vertically centered inside 750px
+    // Clean margins around 40px left/right and vertically centered inside the usable height above the bottom bar
     expect(topLeft.x).toBeCloseTo(40, 1);
     expect(958 - bottomRight.x).toBeCloseTo(40, 1);
-    expect(topLeft.y).toBeCloseTo(750 - bottomRight.y, 1);
-    expect(topLeft.y).toBeGreaterThan(40);
+    expect(topLeft.y).toBeGreaterThanOrEqual(40);
+    expect(750 - bottomRight.y).toBeGreaterThanOrEqual(88);
+  });
+
+  it('leaves extra bottom clearance in fitPatternViewport so tall patterns do not hide behind the bottom bars', () => {
+    const session = createSampleSession();
+    const tallOnly = {
+      ...session.pattern,
+      pieces: [session.pattern.pieces[0]!],
+    };
+    const fitted = fitPatternViewport(tallOnly, 958, 750);
+    const bounds = computePatternBounds(tallOnly)!;
+    const topLeft = sheetToScreen({ x: bounds.x, y: bounds.y }, fitted);
+    const bottomRight = sheetToScreen({ x: bounds.x + bounds.width, y: bounds.y + bounds.height }, fitted);
+    expect(topLeft.y).toBeCloseTo(40, 1);
+    expect(750 - bottomRight.y).toBeCloseTo(88, 1);
+  });
+
+  it('fits patterns wider than 6m below MIN_SCALE and clamps zoom/wheel smoothly at effectiveMinScale', () => {
+    const session = createSampleSession();
+    const huge = {
+      ...session.pattern,
+      pieces: [
+        {
+          ...session.pattern.pieces[0]!,
+          outline: [
+            { x: 0, y: 0 },
+            { x: 7000, y: 0 },
+            { x: 7000, y: 800 },
+            { x: 0, y: 800 },
+          ],
+        },
+      ],
+      placements: [{ pieceId: session.pattern.pieces[0]!.id, matrix: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } }],
+    };
+    const minScale = effectiveMinScale(huge, 958, 750);
+    expect(minScale).toBeLessThan(MIN_SCALE);
+    const fitted = fitPatternViewport(huge, 958, 750);
+    expect(fitted.scale).toBeCloseTo(minScale, 5);
+    expect(isAtMinScale(fitted.scale, minScale)).toBe(true);
+
+    const bounds = computePatternBounds(huge)!;
+    const left = sheetToScreen({ x: bounds.x, y: bounds.y }, fitted).x;
+    const right = sheetToScreen({ x: bounds.x + bounds.width, y: bounds.y }, fitted).x;
+    expect(left).toBeCloseTo(40, 1);
+    expect(958 - right).toBeCloseTo(40, 1);
+
+    // Zooming out by wheel from fitted stays at minScale (must NOT jump up to 0.15)
+    const wheeledOut = applyWheelToViewport(
+      fitted,
+      { deltaX: 0, deltaY: 120, wheelDeltaY: -120, ctrlKey: false, metaKey: false, shiftKey: false },
+      { x: 479, y: 375 },
+      minScale,
+    );
+    expect(wheeledOut.scale).toBeCloseTo(minScale, 5);
+
+    // Zooming in by center increases cleanly above minScale
+    const zoomedIn = zoomViewportAtCenter(fitted, 958, 750, ZOOM_STEP_FACTOR, minScale);
+    expect(zoomedIn.scale).toBeGreaterThan(minScale);
+    expect(isAtMinScale(zoomedIn.scale, minScale)).toBe(false);
   });
 
   it('zooms around the viewport center and formats percentage against SCALE_AT_100_PERCENT', () => {

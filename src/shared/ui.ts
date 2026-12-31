@@ -16,7 +16,7 @@ export interface SolutionReview {
   readonly title: string;
   readonly index: number;
   readonly count: number;
-  readonly hasCutWarnings: boolean;
+  readonly cutWarnings: readonly string[];
   onIndexChange(index: number): void;
   onApply(): void;
   onCancel(): void;

@@ -6,6 +6,21 @@ interface RulerProps {
   readonly viewport: Viewport;
 }
 
+export function buildGridPaths(width: number, height: number, viewport: Viewport) {
+  const xTicks = computeRulerTicks(width, viewport.offsetX, viewport.scale);
+  const yTicks = computeRulerTicks(height, viewport.offsetY, viewport.scale);
+  const minor: string[] = [];
+  const major: string[] = [];
+
+  for (const tick of xTicks) {
+    (tick.major ? major : minor).push(`M ${tick.positionPx} 0 V ${height}`);
+  }
+  for (const tick of yTicks) {
+    (tick.major ? major : minor).push(`M 0 ${tick.positionPx} H ${width}`);
+  }
+  return { minor: minor.join(' '), major: major.join(' ') };
+}
+
 export function HorizontalRuler({ length, viewport }: RulerProps) {
   const ticks = computeRulerTicks(length, viewport.offsetX, viewport.scale);
   return (

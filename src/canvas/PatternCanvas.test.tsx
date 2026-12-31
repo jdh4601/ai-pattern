@@ -872,6 +872,51 @@ describe('PatternCanvas (Item 2: auto-fit on measured size and bottom-right zoom
     render(<PatternCanvas {...makeProps({ session: empty })} />);
     expect(screen.queryByRole('button', { name: '전체 보기' })).not.toBeInTheDocument();
   });
+
+  it('fits patterns wider than 6m below 15%, disables [-] at effectiveMinScale, and handles [+] and wheel smoothly', () => {
+    const huge = createSampleSession();
+    const basePiece = huge.pattern.pieces[0]!;
+    huge.pattern.pieces = [
+      {
+        ...basePiece,
+        outline: [
+          { x: 0, y: 0 },
+          { x: 7000, y: 0 },
+          { x: 7000, y: 800 },
+          { x: 0, y: 800 },
+        ],
+      },
+    ];
+    huge.pattern.placements = [{ pieceId: basePiece.id, matrix: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } }];
+
+    render(<PatternCanvas {...makeProps({ session: huge })} />);
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+    const zoomOut = screen.getByRole('button', { name: '축소' });
+    const zoomIn = screen.getByRole('button', { name: '확대' });
+    const fitAll = screen.getByRole('button', { name: '전체 보기' });
+    const readout = screen.getByTestId('zoom-percent');
+
+    fireEvent.click(fitAll);
+    // (958 - 80) / 7000 = 0.1254 -> 13% (< 15%)
+    expect(readout).toHaveTextContent('13%');
+    expect(zoomOut).toBeDisabled();
+    expect(zoomIn).toBeEnabled();
+
+    // Wheel zoom out while at effectiveMinScale stays at 13% (never jumps up to 15%)
+    dispatchWheel(svg, { deltaY: 120, wheelDeltaY: -120, clientX: 400, clientY: 300 });
+    expect(readout).toHaveTextContent('13%');
+    expect(zoomOut).toBeDisabled();
+
+    // [+] zooms in cleanly and re-enables [-]
+    fireEvent.click(zoomIn);
+    expect(readout).toHaveTextContent('16%');
+    expect(zoomOut).toBeEnabled();
+
+    // [-] returns cleanly to 13% and disables [-] again
+    fireEvent.click(zoomOut);
+    expect(readout).toHaveTextContent('13%');
+    expect(zoomOut).toBeDisabled();
+  });
 });
 
 describe('PatternCanvas (Item 1: on-drawing decision box, bottom review bar, and original toggle)', () => {
@@ -894,7 +939,10 @@ describe('PatternCanvas (Item 1: on-drawing decision box, bottom review bar, and
             title,
             index: 0,
             count: 3,
-            hasCutWarnings: true,
+            cutWarnings: [
+              '소매산을 함께 확인해 주세요. 시접 여유도 점검하세요.',
+              '노치 위치를 확인해 주세요.',
+            ],
             onIndexChange,
             onApply,
             onCancel,
@@ -903,11 +951,19 @@ describe('PatternCanvas (Item 1: on-drawing decision box, bottom review bar, and
       />,
     );
 
-    // Decision box shows full title in title attribute, cut warning text, and [취소] [적용]
+    // Decision box shows full title in title attribute, cut warning text + first sentence + '외 1개', and [취소] [적용]
     const decisionBox = screen.getByRole('region', { name: '해결안 결정' });
     expect(decisionBox).toHaveTextContent(title);
     expect(decisionBox.querySelector(`[title="${title}"]`)).toBeInTheDocument();
     expect(decisionBox).toHaveTextContent('확인 필요');
+    expect(decisionBox).toHaveTextContent('소매산을 함께 확인해 주세요.');
+    expect(decisionBox).not.toHaveTextContent('시접 여유도 점검하세요.');
+    expect(decisionBox).toHaveTextContent('외 1개');
+    const warningEl = decisionBox.querySelector('[data-part="cut-warning-summary"]');
+    expect(warningEl).toHaveAttribute(
+      'title',
+      '소매산을 함께 확인해 주세요. 시접 여유도 점검하세요.\n노치 위치를 확인해 주세요.',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: '적용' }));
     expect(onApply).toHaveBeenCalledTimes(1);
@@ -950,7 +1006,7 @@ describe('PatternCanvas (Item 1: on-drawing decision box, bottom review bar, and
             title: '카라만 맞추기',
             index: 1,
             count: 3,
-            hasCutWarnings: false,
+            cutWarnings: [],
             onIndexChange,
             onApply,
             onCancel,

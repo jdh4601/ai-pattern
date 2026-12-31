@@ -1,12 +1,19 @@
+import { patternEngine } from '../core';
+import { templateText } from '../core/testing-templates';
+import type { Adjustment } from '../shared/pattern';
 import { createNeckRaisePreview, createSampleSession } from './test-fixture';
 import {
+  buildPlacementObstacles,
   computePatternDiffBounds,
   pickAnchorPieceBounds,
   placeDecisionBox,
+  rectToScreen,
   revealChangedBounds,
+  type PlacementObstacles,
   type ScreenRect,
 } from './review-layout';
-import { DEFAULT_VIEWPORT, panViewport, zoomViewportAt } from './viewport';
+import { computeSolutionView } from './solution-view';
+import { DEFAULT_VIEWPORT, computePatternBounds, fitPatternViewport, panViewport, zoomViewportAt } from './viewport';
 
 const CANVAS = { width: 960, height: 750 };
 const BOX = { width: 300, height: 42 };
@@ -107,5 +114,201 @@ describe('review-layout pure positioning', () => {
     const zoomedIn = zoomViewportAt(DEFAULT_VIEWPORT, { x: 100, y: 100 }, 8);
     const revealedFit = revealChangedBounds(zoomedIn, { x: 0, y: 0, width: 800, height: 700 }, CANVAS.width, CANVAS.height);
     expect(revealedFit.scale).toBeLessThan(zoomedIn.scale);
+  });
+
+  it('prefers visible focusPieceIds over a longer secondary changed piece and falls back when off-screen', () => {
+    const before = createSampleSession();
+    const preview = createNeckRaisePreview(before);
+    const { pieces } = computePatternDiffBounds(before.pattern, preview.after.pattern);
+    const { focusPieceIds } = computeSolutionView(preview);
+
+    // Even though collar has a longer changed line than front neck, focusPieceIds picks 'front'
+    expect(focusPieceIds).toEqual(['front']);
+    const picked = pickAnchorPieceBounds(pieces, DEFAULT_VIEWPORT, CANVAS, focusPieceIds);
+    expect(picked?.pieceId).toBe('front');
+
+    // When 'front' is panned completely off-screen to the left, falls back to visible 'collar'
+    const pannedLeft = panViewport(DEFAULT_VIEWPORT, -500, 0);
+    const fallback = pickAnchorPieceBounds(pieces, pannedLeft, CANVAS, focusPieceIds);
+    expect(fallback?.pieceId).toBe('collar');
+  });
+
+  it('ignores grainline and notches in diff bounds when outline/internal/seam changed, and uses them only when nothing else changed', () => {
+    const before = createSampleSession();
+    const baseFront = before.pattern.pieces.find((p) => p.id === 'front')!;
+    // Move neck (top y=40..80) AND shift grainline near bottom (y=600..700)
+    const afterBoth = {
+      ...before.pattern,
+      pieces: before.pattern.pieces.map((p) =>
+        p.id !== 'front'
+          ? p
+          : {
+              ...p,
+              outline: p.outline.map((pt, idx) => (idx === 0 ? { x: pt.x, y: pt.y - 5 } : pt)),
+              grainline: [{ x: 100, y: 600 }, { x: 100, y: 700 }] as const,
+            },
+      ),
+    };
+    const diffWithOutline = computePatternDiffBounds(before.pattern, afterBoth);
+    const frontDiff = diffWithOutline.pieces.find((p) => p.pieceId === 'front')!;
+    // Bounds must stay near top neck (y < 200), NOT stretched down to grainline at y=700
+    expect(frontDiff.sheetBounds.y + frontDiff.sheetBounds.height).toBeLessThan(200);
+
+    // When ONLY grainline changes, bounds come from grainline
+    const afterGrainOnly = {
+      ...before.pattern,
+      pieces: before.pattern.pieces.map((p) =>
+        p.id !== 'front'
+          ? p
+          : {
+              ...p,
+              outline: baseFront.outline,
+              grainline: [{ x: 100, y: 600 }, { x: 100, y: 700 }] as const,
+            },
+      ),
+    };
+    const diffGrainOnly = computePatternDiffBounds(before.pattern, afterGrainOnly);
+    const frontGrainDiff = diffGrainOnly.pieces.find((p) => p.pieceId === 'front')!;
+    expect(frontGrainDiff.sheetBounds.height).toBeCloseTo(100, 1);
+  });
+
+  it('picks the clean side with least outline overlap, avoids UpMarks, keeps sticky placement on small pan, and avoids center fallback', () => {
+    const target: ScreenRect = { left: 300, top: 250, right: 440, bottom: 320 };
+    // Put dense piece outlines directly below target, nothing above -> must pick 'top' over 'bottom'
+    const obstacles: PlacementObstacles = {
+      changedSegments: [],
+      outlineSegments: [
+        [{ x: 250, y: 340 }, { x: 500, y: 340 }],
+        [{ x: 250, y: 355 }, { x: 500, y: 355 }],
+      ],
+      upMarkRects: [],
+    };
+    const chosen = placeDecisionBox(target, BOX, CANVAS, 68, obstacles);
+    expect(chosen.placement).toBe('top');
+
+    // Add an UpMark right above target -> must NOT overlap the UpMark
+    const upMark: ScreenRect = { left: 340, top: 215, right: 400, bottom: 235 };
+    const withMark = placeDecisionBox(target, BOX, CANVAS, 68, {
+      ...obstacles,
+      upMarkRects: [upMark],
+    });
+    const boxRect: ScreenRect = {
+      left: withMark.left,
+      top: withMark.top,
+      right: withMark.left + BOX.width,
+      bottom: withMark.top + BOX.height,
+    };
+    expect(overlaps(boxRect, upMark)).toBe(false);
+
+    // Sticky placement: if previous placement 'right' is still clean with 0 outline hit, keep 'right' on small move
+    const sticky = placeDecisionBox(target, BOX, CANVAS, 68, {
+      changedSegments: [],
+      outlineSegments: [],
+      upMarkRects: [],
+    }, 'right');
+    expect(sticky.placement).toBe('right');
+
+    // Huge target where all 4 normal sides go out of bounds -> must NOT sit dead center on changed lines
+    const hugeTarget: ScreenRect = { left: 100, top: 40, right: 860, bottom: 660 };
+    const centerLine: PlacementObstacles = {
+      changedSegments: [[{ x: 300, y: 350 }, { x: 660, y: 350 }]],
+      outlineSegments: [],
+      upMarkRects: [],
+    };
+    const fallback = placeDecisionBox(hugeTarget, BOX, CANVAS, 68, centerLine);
+    const fbRect: ScreenRect = {
+      left: fallback.left,
+      top: fallback.top,
+      right: fallback.left + BOX.width,
+      bottom: fallback.top + BOX.height,
+    };
+    // Must not overlap the center changed line at y=350
+    expect(fbRect.bottom <= 350 || fbRect.top >= 350).toBe(true);
+  });
+
+  it('places the decision box cleanly on real public templates (SS17 & GMX) across adjustment types at 1440x900 and 1280x800', () => {
+    const cases: readonly { readonly file: string; readonly label: string; readonly adjustment: Adjustment }[] = [
+      {
+        file: 'SS17_M_POLO_REG_ASTM.DXF',
+        label: 'SS17 shoulder',
+        adjustment: { kind: 'change-shoulder-slope', mm: 10, pieceNames: ['SS17_M POLO REG FR', 'SS17_M POLO REG BK'] },
+      },
+      {
+        file: 'SS17_M_POLO_REG_ASTM.DXF',
+        label: 'SS17 sleeve length',
+        adjustment: { kind: 'change-length', mm: -20, pieceNames: ['SS17_M POLO REG SL1'] },
+      },
+      {
+        file: 'SS17_M_POLO_REG_ASTM.DXF',
+        label: 'SS17 armhole',
+        adjustment: { kind: 'change-armhole', basis: 'depth', mm: -10 },
+      },
+      {
+        file: 'GMX1016S18_AAMA.DXF',
+        label: 'GMX body width',
+        adjustment: {
+          kind: 'change-width',
+          part: 'body',
+          basis: 'girth',
+          mm: 20,
+          pieces: [
+            { pieceName: 'GMX1016S18FR', copies: 1 },
+            { pieceName: 'GMX1016S18BK', copies: 1 },
+          ],
+        },
+      },
+      {
+        file: 'GMX1016S18_AAMA.DXF',
+        label: 'GMX compound',
+        adjustment: {
+          kind: 'compound',
+          steps: [
+            { kind: 'change-length', mm: -20, pieceNames: ['GMX1016S18FR', 'GMX1016S18BK'] },
+            { kind: 'change-length', mm: -15, pieceNames: ['GMX1016S18SS', 'GMX1016S18SS1'] },
+          ],
+        },
+      },
+    ];
+
+    const canvases = [
+      { width: 982, height: 800 }, // 1440x900 window
+      { width: 822, height: 700 }, // 1280x800 window
+    ];
+
+    for (const c of cases) {
+      const opened = patternEngine.open(templateText(c.file));
+      expect(opened.ok).toBe(true);
+      if (!opened.ok) continue;
+      const preview = patternEngine.preview(opened.value, c.adjustment);
+      expect(preview.ok).toBe(true);
+      if (!preview.ok) continue;
+
+      const diffBounds = computePatternDiffBounds(opened.value.pattern, preview.value.after.pattern);
+      const { focusPieceIds } = computeSolutionView(preview.value);
+
+      for (const canvas of canvases) {
+        const vp = fitPatternViewport(opened.value.pattern, canvas.width, canvas.height);
+        const anchor = pickAnchorPieceBounds(diffBounds.pieces, vp, canvas, focusPieceIds);
+        expect(anchor).not.toBeNull();
+        const anchorPiece = opened.value.pattern.pieces.find((p) => p.id === anchor!.pieceId);
+        const anchorPieceBounds = anchorPiece ? computePatternBounds({ ...opened.value.pattern, pieces: [anchorPiece] }) : null;
+        const anchorPieceRect = anchorPieceBounds ? rectToScreen(anchorPieceBounds, vp) : null;
+        const obstacles = buildPlacementObstacles(opened.value.pattern, preview.value.after.pattern, vp);
+        const pos = placeDecisionBox(rectToScreen(anchor!.sheetBounds, vp), BOX, canvas, 68, obstacles, null, anchorPieceRect);
+        const boxRect: ScreenRect = {
+          left: pos.left,
+          top: pos.top,
+          right: pos.left + BOX.width,
+          bottom: pos.top + BOX.height,
+        };
+        expect(boxRect.left).toBeGreaterThanOrEqual(12);
+        expect(boxRect.right).toBeLessThanOrEqual(canvas.width - 12);
+        expect(boxRect.top).toBeGreaterThanOrEqual(12);
+        expect(boxRect.bottom).toBeLessThanOrEqual(canvas.height - 68);
+        for (const mark of obstacles.upMarkRects) {
+          expect(overlaps(boxRect, mark)).toBe(false);
+        }
+      }
+    }
   });
 });

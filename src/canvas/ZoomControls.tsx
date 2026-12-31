@@ -3,12 +3,13 @@ import styles from './PatternCanvas.module.css';
 
 interface ZoomControlsProps {
   readonly scale: number;
+  readonly minScale?: number;
   readonly onZoomOut: () => void;
   readonly onZoomIn: () => void;
   readonly onFitAll: () => void;
 }
 
-export function ZoomControls({ scale, onZoomOut, onZoomIn, onFitAll }: ZoomControlsProps) {
+export function ZoomControls({ scale, minScale, onZoomOut, onZoomIn, onFitAll }: ZoomControlsProps) {
   return (
     <div
       className={styles.zoomBar}
@@ -21,7 +22,7 @@ export function ZoomControls({ scale, onZoomOut, onZoomIn, onFitAll }: ZoomContr
         type="button"
         className={styles.zoomIconButton}
         aria-label="축소"
-        disabled={isAtMinScale(scale)}
+        disabled={isAtMinScale(scale, minScale)}
         onClick={onZoomOut}
       >
         −
