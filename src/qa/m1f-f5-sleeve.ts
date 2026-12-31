@@ -60,6 +60,13 @@ function measure(block: string, parts: ReturnType<typeof partsOf>, up: Point) {
   return { all, height, capLength: length(cap), width, sections, joints, uf, ub, perp };
 }
 
+/** A sewn joint may change by more than 5 degrees only towards a straight line, or to within 3 degrees of one. */
+function isAllowed(before: number, after: number): boolean {
+  const [from, to] = [before - 180, after - 180];
+  if (Math.abs(to - from) <= 5.005) return true;
+  return Math.abs(to) <= 3.005 || (from * to >= 0 && Math.abs(to) < Math.abs(from));
+}
+
 /** Every accepted amount in every size, computed once for all tests of one sleeve. */
 function runsOf(file: string, name: string) {
   const source = templateText(file), runs = [];
@@ -73,7 +80,7 @@ function runsOf(file: string, name: string) {
       const result = engine.preview(before, { kind: 'change-sleeve-cap', mm, pieceNames: [name] });
       if (!result.ok) continue;
       const out = unwrap(engine.exportDxf(result.value.after)), now = splitBlock(out, piece.id);
-      runs.push({ tag: `${size}:${mm}`, mm, before, after: result.value.after, out, was, now, parts, a, b: measure(now.text, parts, piece.up!) });
+      runs.push({ tag: `${size}:${mm}`, mm, warnings: result.value.warnings, before, after: result.value.after, out, was, now, parts, a, b: measure(now.text, parts, piece.up!) });
     }
   }
   return runs;
@@ -118,14 +125,48 @@ export function describeSleeve(file: string, name: string): void {
       expect(problems.slice(0, 8)).toEqual([]);
   });
 
-    // The rule in rounds/fit-rules-maker.md: a sewn joint may not change by more than 5 degrees.
-    test('적용되는 조합의 이음각 변화는 5° 이내다', () => {
-      const over: string[] = [];
-      for (const { tag, a, b } of runs) {
-        a.joints.forEach((joint, i) => {
-          const change = b.joints[i]! - joint;
-          if (Math.abs(change) > 5.005) over.push(`${tag} ${['겨드랑이', '부리'][i]} ${joint.toFixed(1)}→${b.joints[i]!.toFixed(1)}`);
-        });
+    // rounds/fit-rules-maker.md, "봉제 맞댐 이음각의 완만해짐 예외".
+    test('5°를 넘고도 적용되는 이음각은 180°에 가까워지거나 거의 곧게 되는 경우뿐이다', () => {
+      const over = runs.flatMap(({ tag, a, b }) => a.joints.flatMap((joint, i) =>
+        (isAllowed(joint, b.joints[i]!) ? [] : [`${tag} ${['겨드랑이', '부리'][i]} ${joint.toFixed(1)}→${b.joints[i]!.toFixed(1)}`])));
+      expect(over.slice(0, 6)).toEqual([]);
+    });
+
+    test('완만해짐과 거의 곧음의 안내 문구가 각도와 맞는다', () => {
+      const wrong: string[] = [];
+      for (const { tag, warnings } of runs) {
+        for (const text of warnings) {
+          const angles = /(\d+\.\d)°에서 (\d+\.\d)°/.exec(text);
+          if (!angles) continue;
+          const [before, after] = [Number(angles[1]) - 180, Number(angles[2]) - 180];
+          const approaches = before * after >= 0 && Math.abs(after) < Math.abs(before);
+          if (text.includes('더 완만해집니다') && !approaches) wrong.push(`${tag} ${text}`);
+          if (text.includes('거의 곧게') && !(before * after < 0 && Math.abs(after) <= 3.05)) wrong.push(`${tag} ${text}`);
+        }
+      }
+      expect(wrong.slice(0, 4)).toEqual([]);
+    });
+
+    // The rule compares with the original drawing, so that several small changes cannot pass the limit together.
+    test('같은 방향으로 나눠 적용해도 원본 도면 기준의 이음각 한도를 넘지 않는다', () => {
+      const source = templateText(file), over: string[] = [];
+      for (const size of sizesOf(source)) {
+        for (const step of [3, -3]) {
+          let session = openConfirmed(source, { size });
+          const piece = session.pattern.pieces.find(p => p.name === name);
+          if (!piece) continue;
+          const was = splitBlock(source, piece.id).text;
+          const parts = partsOf(piece, coordinates(was, 1)), a = measure(was, parts, piece.up!);
+          for (let count = 1; count <= 4; count += 1) {
+            const result = engine.preview(session, { kind: 'change-sleeve-cap', mm: step, pieceNames: [name] });
+            if (!result.ok) break;
+            session = result.value.after;
+            const b = measure(splitBlock(unwrap(engine.exportDxf(session)), piece.id).text, parts, piece.up!);
+            a.joints.forEach((joint, i) => {
+              if (!isAllowed(joint, b.joints[i]!)) over.push(`${size} ${step}mm×${count} ${['겨드랑이', '부리'][i]} ${joint.toFixed(1)}→${b.joints[i]!.toFixed(1)}`);
+            });
+          }
+        }
       }
       expect(over.slice(0, 6)).toEqual([]);
     });
