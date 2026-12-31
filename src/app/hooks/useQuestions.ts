@@ -95,13 +95,16 @@ export function useQuestions(desktop: DesktopApi, engine: PatternEngine, screen:
     const now = latestState().step;
     if (now.name !== 'proposing' || now.requestId !== requestId) return;
     const { summary, evidence, proposals } = result.value;
-    const { cards, rejected, refusal } = toSolutionCards(engine, session, result.value);
+    const { cards, rejected, refusal, skipped } = toSolutionCards(engine, session, result.value);
     if (proposals.length > 0 && cards.length === 0) {
       dispatch({ type: 'ai-failed', requestId, error: noSolution(refusal) });
       return;
     }
     dispatch({ type: 'proposed', requestId, summary, cards, evidence, usage: result.value.usage });
-    if (rejected > 0) showNotice(`도형이 성립하지 않는 해결안 ${rejected}개를 제외했습니다.`);
+    if (rejected > 0) {
+      const reasons = skipped.map(({ title, reason }) => `‘${title}’: ${reason}`).join(' / ');
+      showNotice(`적용할 수 없는 해결안 ${rejected}개를 제외했습니다. ${reasons}`);
+    }
   };
 
   const cancel = async () => {

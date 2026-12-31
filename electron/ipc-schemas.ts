@@ -76,6 +76,9 @@ const context = z.object({
   bodyBalancePieces: z.array(z.string().max(1000)).max(2000).optional(),
   sleeveCapPieces: z.array(z.string().max(1000)).max(2000).optional(),
   compoundAvailable: z.boolean().optional(),
+  fittingRanges: z.array(z.object({
+    change: z.string().max(100), pieces: z.array(z.array(z.string().max(1000)).max(2)).max(2000), plus: mm, minus: mm,
+  })).max(500).optional(),
   refusedChanges: z.array(z.object({
     changes: z.array(z.string().max(100)).max(10), pieces: z.array(z.string().max(1000)).max(2000), reason: z.string().max(3000),
   })).max(500).optional(),

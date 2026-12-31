@@ -16,7 +16,7 @@ const engineRefusing = (...kinds: readonly Adjustment['kind'][]) => ({
 const ALL = [proposal({ kind: 'raise-front-neck', mm: 5 }), proposal({ kind: 'narrow-neck', mm: 5 }), proposal({ kind: 'match-collar' })];
 
 test('no proposal gives no card and rejects nothing', () => {
-  expect(toSolutionCards(engineRefusing(), session, advise())).toEqual({ cards: [], rejected: 0, refusal: '' });
+  expect(toSolutionCards(engineRefusing(), session, advise())).toEqual({ cards: [], rejected: 0, refusal: '', skipped: [] });
 });
 
 test('keeps the order of the proposals and counts those that break the outline', () => {
@@ -27,7 +27,8 @@ test('keeps the order of the proposals and counts those that break the outline',
 
 test('counts every proposal when none fits', () => {
   const engine = engineRefusing('raise-front-neck', 'narrow-neck', 'match-collar');
-  expect(toSolutionCards(engine, session, advise(...ALL))).toEqual({ cards: [], rejected: 3, refusal: '조정량을 줄여 주세요.' });
+  const skipped = ALL.map(({ title }) => ({ title, reason: '조정량을 줄여 주세요.' }));
+  expect(toSolutionCards(engine, session, advise(...ALL))).toEqual({ cards: [], rejected: 3, refusal: '조정량을 줄여 주세요.', skipped });
 });
 
 test.each([['', null], ['  \n', null], ['넓습니다.', '넓습니다.']])('turns the reason %j into %j', (reason, expected) => {
@@ -52,4 +53,9 @@ test('all 10 neck/collar proposals succeed on the demo garment pattern', () => {
   const { cards, rejected } = toSolutionCards(patternEngine, demo, advise(...ten.map((a) => proposal(a))));
   expect(rejected).toBe(0);
   expect(cards).toHaveLength(10);
+});
+
+test('each proposal that was left out is told with its reason', () => {
+  const { skipped } = toSolutionCards(engineRefusing('narrow-neck'), session, advise(...ALL));
+  expect(skipped).toEqual([{ title: expect.any(String), reason: expect.any(String) }]);
 });

@@ -2,6 +2,7 @@ import type { ConversationTurn, PatternContext } from '../shared/ai';
 import type { EdgeRef, EdgeRole, PatternEdge, PatternEngine, PatternSession } from '../shared/pattern';
 import type { MeasureRow, SentQuestion } from '../shared/ui';
 import { describeAbilities, describeRefusals, groupRefusals } from './abilities';
+import { describeFitRanges } from './fit-ranges';
 import { kindLabelOf } from './piece-labels';
 import { describeLengthPieces, describeLines, lengthOf, lineLabel } from './lines';
 
@@ -81,6 +82,7 @@ export function toPatternContext(
 ): PatternContext {
   const lengthPieces = describeLengthPieces(session.pattern);
   const refusedChanges = groupRefusals(describeRefusals(engine, session));
+  const fittingRanges = describeFitRanges(engine, session);
   return {
     question: question.text,
     styleName: session.pattern.styleName,
@@ -93,6 +95,7 @@ export function toPatternContext(
     ...(lengthPieces.length > 0 ? { lengthPieces } : {}),
     ...describeAbilities(engine, session),
     ...(refusedChanges.length > 0 ? { refusedChanges } : {}),
+    ...(fittingRanges.length > 0 ? { fittingRanges } : {}),
     attachmentIds: question.attachments.map(({ id }) => id),
     ...(history && history.length > 0 ? { history } : {}),
   };

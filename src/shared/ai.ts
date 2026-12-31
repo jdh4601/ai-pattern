@@ -47,11 +47,16 @@ export interface PatternContext {
   sleeveCapPieces?: readonly string[];
   /** A combination of different adjustments has passed a trial. */
   compoundAvailable?: boolean;
+  /** The largest first fitting amount that applies to this drawing, for each change and direction. */
+  fittingRanges?: readonly FittingRange[];
   /** Changes of the shoulder and balance that the engine refused on a trial. */
   refusedChanges?: readonly RefusedChange[];
   attachmentIds: readonly string[];
   history?: readonly ConversationTurn[];
 }
+
+/** `plus` raises, lengthens or moves forward. 0 means that neither 3mm nor 5mm applies. */
+export interface FittingRange { change: string; pieces: readonly (readonly string[])[]; plus: number; minus: number }
 
 /** Pieces that cannot be changed in these ways for the same reason. The reason is the message of the engine. */
 export interface RefusedChange { changes: readonly string[]; pieces: readonly string[]; reason: string }

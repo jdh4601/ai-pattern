@@ -213,3 +213,11 @@ it('keeps first fitting amounts small, puts the first thing to try first and jud
   expect(loadPatternRules()).toContain('앞밑단과 뒷밑단 중 어느 쪽이 들리는지');
   expect(loadPatternRules()).toContain('뒤 상부를 늘리는 안과 줄이는 안을 함께');
 });
+
+it('tells how far each first fitting change goes on this drawing', () => {
+  const text = describeQuestion({ ...context, fittingRanges: [{ change: '소매산 높이', pieces: [['SLEEVE']], plus: 0, minus: 3 }] });
+  expect(text).toContain('이 도면에 적용되는 첫 가봉 양');
+  expect(text).toMatch(/"올리기·늘리기·앞으로": "적용 안 됨"/);
+  expect(text).toMatch(/"내리기·줄이기·뒤로": "3mm까지"/);
+  expect(SOLUTION_SYSTEM).toContain("'이 도면에 적용되는 첫 가봉 양'");
+});

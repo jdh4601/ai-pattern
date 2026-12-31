@@ -46,7 +46,7 @@ function compoundTrial(engine: Engine, session: PatternSession, candidates: read
     engine.preview(session, { kind: 'compound', steps: [first, second] }).ok));
 }
 
-const bodyPieces = ({ pattern }: PatternSession) => ({
+export const bodyPieces = ({ pattern }: PatternSession) => ({
   fronts: pattern.pieces.filter(({ kind, role }) => kind === 'front' || role === 'front'),
   backs: pattern.pieces.filter(({ kind, role }) => kind === 'back' || role === 'back'),
 });

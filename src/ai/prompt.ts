@@ -1,4 +1,4 @@
-import type { ConversationTurn, PatternContext, SolutionRequest } from '../shared/ai';
+import type { FittingRange, ConversationTurn, PatternContext, SolutionRequest } from '../shared/ai';
 import { formatCollarRatio } from '../shared/collar';
 import { formatCm, formatNeckCollarDifference } from '../shared/measure';
 import type { Adjustment, Measurements } from '../shared/pattern';
@@ -58,6 +58,7 @@ export const SOLUTION_SYSTEM = `${COMMON_RULES}
 - summary는 2문장 이내로, guide·appliedSummary·reason은 각각 한 문장으로, description의 각 줄도 한 문장으로 쓴다.
 - 추천 순서는 배열 순서와 같아야 한다. summary와 reason에서 다른 순서를 말하지 않는다. 첫 가봉에서 먼저 해 볼 안을 앞에 두고, 첫 번째 안의 reason에 왜 먼저인지 한 문장으로 적는다.
 - 첫 가봉 조정량: 사용자가 양을 정하지 않았으면 mm로 정하는 수정은 3~5mm로 제안하고, 묶음 안도 단계마다 5mm 이하로 한다. 더 큰 양은 사용자가 말했거나 측정한 치수 차이가 근거일 때만 쓰고 그 근거를 reason에 적는다.
+- '이 도면에 적용되는 첫 가봉 양'이 있으면 그 양을 넘기거나 '적용 안 됨'인 방향을 제안하지 않는다. 사용자가 더 큰 양을 말했으면 적용되지 않을 수 있음을 reason에 적는다.
 - 재단선 기준의 가봉용 안이라는 표시와 본재단에 쓰지 말라는 말은 되풀이하지 않는다. 필요한 도면에는 앱이 수정안마다 붙인다.
 - 같은 종류에서 조정량만 다른 안은 같은 방법으로 본다. 개수를 요청받지 않았으면, 사용자가 여러 조정량을 비교하거나 정도를 조절하려는 경우에만 의미 있게 다른 조정량을 제안한다.
 - 사용자가 개수를 말하거나 한 번에, 또는 여러 개를 비교해 달라고 하면 선택한 항목의 원인 하나에 머물지 말고 질문의 모든 원인을 다룬다. 요청한 개수를 목표로 하고, 서로 다른 원인이나 수정 방법을 먼저 다룬다: 단독 수정과 묶음 수정으로 종류를 먼저 나누고, 모자랄 때만 조정량을 달리한다. 원인이 갈려 두 방향이 모두 가능한 경우에만 반대 방향을 넣는다. 개수를 채우려고 증상과 반대인 방향(옷이 뒤로 넘어가는데 어깨선을 뒤로 옮기기 등)을 넣지 않는다. 원인이 다른 안은 서로 반대여도 함께 낸다. adjustment가 완전히 같은 안은 한 번만 낸다. description에는 어느 원인일 때 맞는지와 가봉에서 확인할 점을 한 문장씩 적는다. 조건에는 그 원인일 때 나타나는 관찰만 쓰고, 카라를 풀면 사라지는 증상은 몸판 수정의 조건으로 쓰지 않는다. 원인이 섞인다는 이유로 개수를 줄이지 않는다.
@@ -182,6 +183,11 @@ const UNMEASURED = `앱이 이 패턴의 목둘레와 카라 치수를 계산할
 const describeRows = (rows: readonly { label: string; mm: number }[], valueName: string) =>
   rows.map(({ label, mm }) => ({ 이름: label, [valueName]: formatBoth(mm) }));
 
+const describeRange = ({ change, pieces, plus, minus }: FittingRange) => {
+  const upTo = (mm: number): string => (mm > 0 ? `${mm}mm까지` : '적용 안 됨');
+  return { 수정: change, ...(pieces.length ? { 조각: pieces } : {}), '올리기·늘리기·앞으로': upTo(plus), '내리기·줄이기·뒤로': upTo(minus) };
+};
+
 const describePattern = (context: PatternContext): string => JSON.stringify({
   스타일: context.styleName,
   사이즈: context.size,
@@ -189,6 +195,7 @@ const describePattern = (context: PatternContext): string => JSON.stringify({
     ? context.pieceNames.map((name, index) => ({ 이름: name, 종류: context.pieceKinds?.[index] ?? '모름' }))
     : context.pieceNames,
   '첫 가봉 시작값': START_VALUES,
+  ...(context.fittingRanges?.length ? { '이 도면에 적용되는 첫 가봉 양': context.fittingRanges.map(describeRange) } : {}),
   ...(context.refusedChanges?.length ? {
     '할 수 없는 수정과 이유': context.refusedChanges.map(({ changes, pieces, reason }) => ({ 수정: changes, 조각: pieces, 이유: reason })),
   } : {}),
