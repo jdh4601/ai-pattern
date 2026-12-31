@@ -94,6 +94,13 @@ test('도면에서 고른 선으로 봉제선 짝을 확인하면 파일을 다�
     await importTemplate(desktop, 'SS17_M_POLO_REG_ASTM.DXF');
     await importTemplate(desktop, 'MEN_CLASSIC_TEE.DXF');
     await expect(page.getByRole('button', { name: '봉제선 확인 1개' })).toBeVisible();
+    // The answer can be taken back, and stays taken back.
+    if (!(await box.isVisible())) await page.getByRole('button', { name: '봉제선 확인 1개' }).click();
+    await box.getByRole('button', { name: '암홀·소매산 짝 지우기' }).click();
+    await expect(page.getByRole('button', { name: '봉제선 확인 2개' })).toBeVisible();
+    await importTemplate(desktop, 'SS17_M_POLO_REG_ASTM.DXF');
+    await importTemplate(desktop, 'MEN_CLASSIC_TEE.DXF');
+    await expect(page.getByRole('button', { name: '봉제선 확인 2개' })).toBeVisible();
   } finally {
     await app.close();
   }
