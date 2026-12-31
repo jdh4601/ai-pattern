@@ -226,3 +226,9 @@ it('starts the cap height at 3mm and asks the reason to explain the order', () =
   expect(SOLUTION_SYSTEM).toContain('소매산 높이는 처음에 3mm');
   expect(SOLUTION_SYSTEM).toContain('적용 결과를 확인하라는 말로 대신하지 않는다');
 });
+
+it('says that a sleeve width change refits the cap, and that it is refused when it cannot', () => {
+  expect(ANALYSIS_SYSTEM).toContain('앱이 소매산 높이를 함께 고쳐 암홀과 맞춘다');
+  expect(ANALYSIS_SYSTEM).toContain('맞출 수 없으면 적용되지 않는다');
+  expect(ANALYSIS_SYSTEM).not.toContain('소매는 소매 기장과 소매산 높이');
+});
