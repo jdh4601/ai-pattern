@@ -338,6 +338,13 @@ export interface SeamEngine {
    * become one line. Older answers about the same lines are replaced. The message of an error is Korean copy.
    */
   confirmSeam(session: PatternSession, kind: SeamKind, a: readonly SeamPart[], b: readonly SeamPart[]): Result<readonly ConfirmedSeam[], PatternError>;
+  /**
+   * Korean sentences to show before `confirmSeam` takes these lines: another seam already uses one, or the lengths differ by more
+   * than 5%. Empty when there is nothing to ask. The user may still go on.
+   */
+  cautionsFor(session: PatternSession, kind: SeamKind, a: readonly SeamPart[], b: readonly SeamPart[]): readonly string[];
+  /** All confirmed seams without this pair (`isConfirmed`), for `OpenOptions.seamPairs` and `saveSeams`. */
+  removeSeam(session: PatternSession, pair: SeamPair): readonly ConfirmedSeam[];
 }
 
 /** Implemented by src/core/index.ts, which exports `patternEngine: PatternEngine`. */
