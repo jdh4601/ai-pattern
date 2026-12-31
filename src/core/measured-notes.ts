@@ -109,6 +109,20 @@ function sleeveCapNotes(first: PatternSession, final: PatternSession, names: rea
   });
 }
 
+/** Two equal sleeves are the left and the right one. Changing one of them alone is seldom meant. */
+function otherSleeveNotes({ pattern: { pieces } }: PatternSession, names: readonly string[]): string[] {
+  const sizeOf = (piece: typeof pieces[number]) => {
+    const cap = readSeams(piece)?.cap?.points, frame = cap && capFrameOf(piece, cap);
+    return frame ? [frame.height, frame.span, length(cap), length(piece.outline)] : null;
+  };
+  const changed = pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => { const size = sizeOf(piece); return size ? [size] : []; });
+  return !changed.length ? [] : pieces.filter(({ name }) => !names.includes(name)).flatMap((piece) => {
+    const size = sizeOf(piece);
+    const isEqual = size && changed.some((other) => other.every((value, i) => Math.abs(value - size[i]!) <= SAME_LENGTH));
+    return isEqual ? [`크기가 같은 소매 ‘${piece.name}’의 소매산 높이는 그대로입니다. 좌우 소매라면 두 조각을 함께 지정해 주세요.`] : [];
+  });
+}
+
 /** Every sentence with a measurement, each once. */
 export function measuredNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
   const named = (kind: Measured['kind']) => [...new Set(measured.flatMap((item) => (item.kind === kind && 'pieceNames' in item ? item.pieceNames : [])))];
@@ -120,6 +134,7 @@ export function measuredNotes(first: PatternSession, final: PatternSession, meas
     ...(left.length ? [capNote(first, final, left, fitted.length + widened.length + sleeveCap.length > 0)] : fitted.length ? [CAP_FITTED] : []),
     ...(widened.length ? [widthNote(first, final, widened)] : []),
     ...sleeveCapNotes(first, final, sleeveCap),
+    ...otherSleeveNotes(first, sleeveCap),
     ...gapNotes(pieces.filter(({ name }) => gaps.includes(name)), final.pattern),
     ...neckNotes(first, final, measured),
     ...pieces.filter(({ name }) => sides.includes(name)).flatMap((piece) => {

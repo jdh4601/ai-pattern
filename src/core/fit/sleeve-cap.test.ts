@@ -153,3 +153,10 @@ test('clo2-pattern.dxf refuses sleeve cap change after confirming cm units', () 
   const result = engine.preview(confirmed, cap(3, [confirmed.pattern.pieces[0]!.name]));
   expect(!result.ok && result.error.message).toMatch(/셋인 소매/);
 });
+
+test('changing only one of two equal sleeves is said', () => {
+  const before = openTemplate('GMX1016S18_AAMA.DXF');
+  const warnings = (pieceNames: string[]) => unwrap(engine.preview(before, { kind: 'change-sleeve-cap', mm: 3, pieceNames })).warnings.join(' ');
+  expect(warnings(['GMX1016S18SS'])).toMatch(/‘GMX1016S18SS1’.*그대로.*좌우/);
+  expect(warnings(['GMX1016S18SS', 'GMX1016S18SS1'])).not.toMatch(/좌우/);
+});
