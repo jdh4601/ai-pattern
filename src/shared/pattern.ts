@@ -229,6 +229,8 @@ export interface SeamJoint {
   after: number;
   change: number;
   status: SeamStatus;
+  /** `before` is the angle in the drawing as it was opened, because earlier changes have moved this joint too. */
+  isFromOriginal?: true;
 }
 
 export interface SeamCheck extends SeamLengthChange {
@@ -290,6 +292,15 @@ export interface PatternSession {
   measurements: Result<Measurements, PatternError>;
   /** Set by a change: ids of pieces that were already broken in the opened file and are saved untouched. */
   brokenPieces?: readonly string[];
+  /** Set by a change: the drawings that sewn angles are compared with, so that many small changes do not add up unnoticed. */
+  baseline?: SeamBaseline;
+}
+
+export interface SeamBaseline {
+  /** The drawing as it was opened. */
+  original: PatternSession;
+  /** For the shoulder joints. A moved shoulder seam cuts the same sewn shape elsewhere, so they are compared from there on. */
+  shoulder: PatternSession;
 }
 
 export interface SolutionPreview {

@@ -167,7 +167,7 @@ function sleeveSeamProblem(before: PatternSession, after: PatternSession, target
     const badJoint = seams.filter(({ pair }) => pair.kind === 'underarm' && pair.a[0]!.pieceId === id)
       .flatMap(({ joints }) => joints).find(({ status }) => status === 'unresolved');
     if (badJoint) {
-      return `‘${name}’의 ${aim} 소매통을 ${Math.abs(widthDelta).toFixed(1)}mm ${widthDelta > 0 ? '넓혔더니' : '줄였더니'} ${badJoint.at}의 이음각이 ${Math.abs(badJoint.change).toFixed(1)}° 바뀌어 기준(5°)을 넘습니다. 조정량을 줄이거나 소매부리를 함께 손으로 다듬어 주세요.`;
+      return `‘${name}’의 ${aim} 소매통을 ${Math.abs(widthDelta).toFixed(1)}mm ${widthDelta > 0 ? '넓혔더니' : '줄였더니'} ${badJoint.at}의 이음각이 ${badJoint.isFromOriginal ? '원본보다 ' : ''}${Math.abs(badJoint.change).toFixed(1)}° ${badJoint.isFromOriginal ? '달라져' : '바뀌어'} 기준(5°)을 넘습니다. 조정량을 줄이거나 소매부리를 함께 손으로 다듬어 주세요.`;
     }
     const capSeam = seams.find(({ pair }) => pair.kind === 'armhole-cap' && pair.b[0]!.pieceId === id);
     if (!capSeam || Math.abs(capSeam.newGap) > CAP_GAP_LIMIT || capSeam.sections.some(({ newGap }) => Math.abs(newGap) > SEAM[0])) {

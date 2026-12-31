@@ -63,7 +63,7 @@ export function seamProblem(seams: readonly SeamCheck[], kind?: FitAdjustment['k
   if (shoulder) return `앞뒤 어깨선 길이의 차이가 새로 ${Math.abs(shoulder.newGap).toFixed(2)}mm 생겨 기준인 ${SEAM[1]}mm를 넘습니다. 조정량을 줄이거나 앞판과 뒤판을 함께 수정해 주세요.`;
   if (kind === 'shift-shoulder-seam') return null;
   const joint = seams.filter(({ pair }) => pair.kind === 'shoulder').flatMap(({ joints }) => joints).find(({ status }) => status === 'unresolved');
-  return joint ? `봉제했을 때 ${joint.at}에 ${Math.abs(joint.change).toFixed(1)}° 꺾임이 새로 생깁니다. 조정량을 줄여 주세요.` : null;
+  return joint ? `봉제했을 때 ${joint.at}에 ${joint.isFromOriginal ? '원본보다 ' : ''}${Math.abs(joint.change).toFixed(1)}° 꺾임이 새로 생깁니다. 조정량을 줄여 주세요.` : null;
 }
 
 interface Drawing { doc: DxfDocument; session: PatternSession }

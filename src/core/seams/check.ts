@@ -4,7 +4,7 @@ import type {
 } from '../../shared/pattern';
 import { length } from '../geometry';
 import { COLLAR, judgeCollar } from './collar';
-import { easingOf, jointsOf } from './kink';
+import { easingOf, jointsSince } from './kink';
 import { biggestTurn } from './length';
 import { statusOf, worst, type Limit } from './limits';
 import { findSeams, type SeamFindings } from './pairs';
@@ -58,7 +58,7 @@ function bendOf(pair: SeamPair, next: SeamPair): Pick<SeamCheck, 'bend'> {
   return { bend: { change, status: statusOf(change, BEND) } };
 }
 
-function checkSeam(before: Pattern, after: Pattern, pair: SeamPair, collarRatio?: number): SeamCheck | null {
+function checkSeam({ pattern: before, baseline }: PatternSession, after: Pattern, pair: SeamPair, collarRatio?: number): SeamCheck | null {
   const next = followed(before, after, pair);
   if (!next) return null;
   const plain = changeOf(measure(pair), measure(next));
@@ -74,7 +74,7 @@ function checkSeam(before: Pattern, after: Pattern, pair: SeamPair, collarRatio?
   const following = followed(before, after, walked.pair)!; // it has the same lines as `pair`
   const old = sectionsOf(before, walked), now = sectionsOf(after, { ...walked, pair: following });
   const sections = old && now ? old.map(([a, b], i) => changeOf(compare(a, b), compare(...now[i]!))) : [];
-  const joints = jointsOf(before, after, pair, next);
+  const joints = jointsSince((pair.kind === 'shoulder' ? baseline?.shoulder : baseline?.original)?.pattern ?? before, before, after, pair, next);
   const status = worst([...[plain, ...sections].map(({ newGap }) => statusOf(newGap, SEAM)), ...joints.map((joint) => joint.status)]);
   const bend = bendOf(pair, next);
   if (old && now) return { pair, ...plain, sections, joints, ...bend, status };
@@ -95,7 +95,7 @@ export interface SeamReport { seams: readonly SeamCheck[]; seamQuestions: readon
 export function checkSeams(before: PatternSession, after: PatternSession, collarRatio?: number): SeamReport {
   const { pairs, questions } = find(before);
   const changed = changedPieces(before.pattern, after.pattern);
-  const checked = pairs.map((pair) => ({ pair, check: checkSeam(before.pattern, after.pattern, pair, collarRatio) }));
+  const checked = pairs.map((pair) => ({ pair, check: checkSeam(before, after.pattern, pair, collarRatio) }));
   const lost = checked.filter(({ check }) => !check).map(({ pair: { kind, a, b } }): SeamQuestion =>
     ({ kind, reason: '수정한 뒤 봉제선을 다시 찾지 못해 길이를 비교하지 못했습니다.', candidates: [...a, ...b] }));
   return {
@@ -122,8 +122,8 @@ export const lengthWarnings = ({ seams }: Pick<SeamReport, 'seams'>): string[] =
 /** What no longer fits. Both sides of a garment give the same sentence, which is said once. */
 export const seamWarnings = ({ seams }: SeamReport): string[] => [...new Set(seams.filter(({ status }) => status !== 'ok').flatMap((seam) => {
   const where = placeOf(seam);
-  const kinks = seam.joints.filter(({ status }) => status !== 'ok').map(({ at, change, ...angles }) => easingOf(angles)
-    ? `${where}: ${at}의 이음각이 ${angles.before.toFixed(1)}°에서 ${angles.after.toFixed(1)}°로 바뀌어 ${easingOf(angles) === 'straight' ? '거의 곧게 됩니다' : '더 완만해집니다'}. 의도한 모양인지 확인해 주세요.`
-    : `${where}: 봉제했을 때 ${at}에 ${Math.abs(change).toFixed(1)}° 꺾임이 새로 생깁니다. 이음선을 자연스럽게 다듬어 주세요.`);
+  const kinks = seam.joints.filter(({ status }) => status !== 'ok').map(({ at, change, isFromOriginal, ...angles }) => easingOf(angles)
+    ? `${where}: ${at}의 이음각이 ${isFromOriginal ? '원본의 ' : ''}${angles.before.toFixed(1)}°에서 ${angles.after.toFixed(1)}°로 바뀌어 ${easingOf(angles) === 'straight' ? '거의 곧게 됩니다' : '더 완만해집니다'}. 의도한 모양인지 확인해 주세요.`
+    : `${where}: 봉제했을 때 ${at}에 ${isFromOriginal ? '원본보다 ' : ''}${Math.abs(change).toFixed(1)}° 꺾임이 새로 생깁니다. 이음선을 자연스럽게 다듬어 주세요.`);
   return [lengthWarning(seam, where) ?? [], kinks].flat();
 }))];
