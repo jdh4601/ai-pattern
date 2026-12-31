@@ -103,17 +103,18 @@ test('a compound whose sleeve would bend too much is refused with the width from
     .toMatchObject({ ok: false, error: { message: expect.stringMatching(/바뀐 암홀 길이에 맞추려고 소매통을 .*mm 줄였더니.*기준\(5°\)을 넘습니다/) } });
 });
 
-test('a sleeve width in the same solution is not undone by the cap, and the new ease is told', () => {
+test('a sleeve width and a cap height that leave more than 2 mm of new ease are refused, and less is told', () => {
   const before = openTemplate('SS17_M_POLO_REG_ASTM.DXF'), name = pieceEnding(before, 'SL1').name;
   const spanOf = ({ pattern }: PatternSession) => { const line = readSeams(pattern.pieces.find((piece) => piece.name === name)!)!.cap!.points; return distance(line[0]!, last(line)); };
-  const width = { kind: 'change-width', part: 'sleeve', basis: 'piece', mm: 6, pieces: [{ pieceName: name, copies: 1 }] } as const;
+  const width = (mm: number) => ({ kind: 'change-width', part: 'sleeve', basis: 'piece', mm, pieces: [{ pieceName: name, copies: 1 }] }) as const;
   const cap = { kind: 'change-sleeve-cap', mm: -3, pieceNames: [name] } as const;
-  for (const steps of [compound(width, cap), compound(cap, width)]) {
-    const { after, warnings } = unwrap(engine.preview(before, steps));
-    expect(spanOf(after) - spanOf(before)).toBeGreaterThan(10);
-    expect(warnings.join(' ')).toMatch(/이세는 .* → .*달라졌습니다/);
-    expect(warnings.join(' ')).not.toMatch(/기존 이세/);
+  for (const steps of [compound(width(6), cap), compound(cap, width(6))]) {
+    expect(engine.preview(before, steps)).toMatchObject({ ok: false, error: { message: expect.stringMatching(/소매통과 소매산 높이를 함께 정하면 암홀과 맞지 않습니다/) } });
   }
+  const { after, warnings } = unwrap(engine.preview(before, compound(width(2), cap)));
+  expect(spanOf(after) - spanOf(before)).toBeGreaterThan(6);
+  expect(warnings.join(' ')).toMatch(/이세는 .* → .*달라졌습니다/);
+  expect(warnings.join(' ')).not.toMatch(/기존 이세/);
 });
 
 test('a cap follows a shoulder slope that moved the copy of the sleeve outline a little', () => {

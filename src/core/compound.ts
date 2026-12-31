@@ -53,8 +53,9 @@ function inOrder(steps: readonly SingleAdjustment[]) {
 }
 
 /** A sleeve that is not named stays as it was, so the armhole of another step can leave it too long or too short. */
-function capProblem(before: PatternSession, after: PatternSession): string | null {
+function capProblem(before: PatternSession, after: PatternSession, isWidthSet: boolean): string | null {
   const seam = checkSeams(before, after).seams.find(({ pair, status }) => pair.kind === 'armhole-cap' && status === 'unresolved');
+  if (seam && isWidthSet) return '소매통과 소매산 높이를 함께 정하면 암홀과 맞지 않습니다. 둘 중 하나만 고르거나 조정량을 줄여 주세요. 묶음 전체를 적용하지 않았습니다.';
   return seam ? `묶은 수정을 모두 적용하면 ‘${seam.pair.b[0]!.pieceName}’의 소매산이 바뀐 암홀과 맞지 않습니다. 소매 조각을 모두 지정하거나 암홀 조정량을 줄여 주세요. 묶음 전체를 적용하지 않았습니다.` : null;
 }
 
@@ -82,7 +83,7 @@ export function applyCompound(before: PatternSession, adjustment: Compound, chan
   }
   const after = previews.at(-1)!.after; // there are at least two steps
   const hasCap = steps.some(isCap), hasArmhole = steps.some(isArmhole);
-  const mismatch = hasCap && (hasArmhole || !isWidthSet) ? capProblem(before, after) : null;
+  const mismatch = hasCap ? capProblem(before, after, isWidthSet) : null;
   if (mismatch) return err({ code: 'invalid-geometry', message: mismatch });
   const width = previews.filter((preview) => preview.width), armhole = previews.find((preview) => preview.armhole);
   return ok({
