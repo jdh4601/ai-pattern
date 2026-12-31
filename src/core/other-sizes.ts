@@ -1,6 +1,7 @@
-import type { OpenOptions, PieceDirections, Point, UpDirection } from '../shared/pattern';
+import type { ConfirmedSeam, OpenOptions, Pattern, PieceDirections, SeamLineRef, Point, UpDirection } from '../shared/pattern';
 import type { Block, DxfDocument } from './dxf/document';
-import { contour, convexHull, dot, last, norm, paths, span, unit } from './geometry';
+import { blockFor, contour, convexHull, dot, last, norm, paths, span, unit } from './geometry';
+import { contradicts } from './seams/confirmed';
 
 /** Directions in which the size of a piece is compared. A quarter turn is a quarter of them. */
 const STEPS = 16;
@@ -61,4 +62,20 @@ export function directionsFor(blocks: readonly Block[], doc: DxfDocument, { piec
     return answers.length === 1 && answered.every((other) => isDrawnAlike(block, other)) ? [[block.id, last(answers)]] : [];
   });
   return { ...Object.fromEntries(inherited), ...pieceUp };
+}
+
+/** Adds the seams that the user has confirmed on the same pieces in other sizes, unless these answers disagree or a size is drawn another way. */
+export function seamsFor(pattern: Pattern, doc: DxfDocument, answers: readonly ConfirmedSeam[]): readonly ConfirmedSeam[] {
+  const blocks = pattern.pieces.flatMap(({ id }) => blockFor(doc, pattern, id) ?? []), ids = new Set(blocks.map(({ id }) => id));
+  const here = ({ pieceId, ...line }: SeamLineRef): SeamLineRef[] => blocks.flatMap((block) => {
+    const other = otherSizesOf(block, doc).find(({ id }) => id === pieceId);
+    return other && isDrawnAlike(block, other) ? [{ pieceId: block.id, ...line }] : [];
+  });
+  const own = answers.filter(({ a, b }) => [...a, ...b].some(({ pieceId }) => ids.has(pieceId)));
+  const inherited = answers.filter((answer) => !own.includes(answer)).flatMap(({ kind, a, b }): ConfirmedSeam[] => {
+    const [first, second] = [a.flatMap(here), b.flatMap(here)];
+    return first.length === a.length && second.length === b.length ? [{ kind, a: first, b: second }] : [];
+  });
+  const unique = [...new Map(inherited.map((answer) => [JSON.stringify(answer), answer])).values()];
+  return [...answers, ...unique.filter((answer) => ![...own, ...unique].some((other) => other !== answer && contradicts(other, answer)))];
 }

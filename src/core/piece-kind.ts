@@ -21,6 +21,12 @@ function ofName(name: string): PieceKind | null {
   return COLLAR.test(base) ? 'collar' : null;
 }
 
+/** For the halves of trousers, whose names go on after the word, as in "Pants Front Left". Null when the name has none or both. */
+export function frontOrBack({ name }: Pick<PatternPiece, 'name'>): 'front' | 'back' | null {
+  const isFront = /(?:^|[\s_-])(?:front|FR|F)(?:$|[\s_\d-])|앞/i.test(name), isBack = /(?:^|[\s_-])(?:back|BK|B)(?:$|[\s_\d-])|뒤|뒷/i.test(name);
+  return isFront === isBack ? null : isFront ? 'front' : 'back';
+}
+
 function ofCategory(label: string): PieceKind | null {
   const category = label.replace(/\bwith cuffs?\b/i, '');
   if (AUXILIARY.test(category)) return 'auxiliary';

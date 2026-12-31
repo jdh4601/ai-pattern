@@ -22,9 +22,9 @@ const compare = (a: number, b: number): SeamLength => ({ a, b, difference: b - a
 const measure = ({ a, b }: SeamPair) => compare(total(a), total(b));
 
 /** A collar is 2 lines long when it is drawn up to its fold. */
-function find({ pattern, measurements }: PatternSession): SeamFindings {
+function find({ pattern, measurements, options }: PatternSession): SeamFindings {
   const attach = pattern.pieces.flatMap(({ edges }) => edges).find(({ role }) => role === 'collar-attach');
-  return findSeams(pattern, measurements.ok && attach ? Math.round(measurements.value.collarLength / length(attach.points)) : 1);
+  return findSeams(pattern, measurements.ok && attach ? Math.round(measurements.value.collarLength / length(attach.points)) : 1, options.seamPairs);
 }
 
 export const provenSeams = (session: PatternSession): readonly SeamPair[] => find(session).pairs;
