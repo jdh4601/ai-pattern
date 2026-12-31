@@ -2,7 +2,7 @@ import type { Adjustment, PatternSession, SeamCheck, SeamKind, SolutionPreview }
 import { patternEngine as engine } from '../index';
 import { garment, unwrap } from '../sample';
 import { openConfirmed, openTemplate, pieceEnding, templateText } from '../testing-templates';
-import { measureSeams } from './check';
+import { checkSeams, measureSeams } from './check';
 import { judgeCollar } from './collar';
 
 const POLO = 'SS17_M_POLO_REG_ASTM.DXF';
@@ -112,4 +112,13 @@ test('questions about untouched pieces are left out', () => {
   const before = openTemplate('MEN_CLASSIC_TEE.DXF');
   const result = change(before, shorten(before, -10, 'TEEFR', 'TEEBK'));
   expect(result.seamQuestions!.map(({ kind }) => kind)).toEqual(['armhole-cap']);
+});
+
+test('a check after a change tells the notches without a partner, except for a collar', () => {
+  const before = openTemplate('GMX1016S18_AAMA.DXF'), measured = measureSeams(before).seams;
+  const { seams } = checkSeams(before, before);
+  expect(seams.some(({ pair }) => pair.kind === 'neck-collar')).toBe(true);
+  for (const { pair, unmatchedNotches } of seams) {
+    expect(unmatchedNotches).toEqual(pair.kind === 'neck-collar' ? undefined : measured.find((seam) => seam.pair.id === pair.id)!.unmatchedNotches);
+  }
 });

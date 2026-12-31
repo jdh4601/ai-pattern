@@ -12,4 +12,6 @@ export interface VersionRecord {
   createdAt: string;
   title: string;
   adjustment: Adjustment;
+  /** Missing on records created before PR #31. */
+  calculationVersion?: 2;
 }

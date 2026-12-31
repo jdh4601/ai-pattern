@@ -56,7 +56,8 @@ function arcFractions(points: readonly Point[]): number[] {
   return total > 0 ? dists.map((d) => d / total) : points.map(() => 0);
 }
 
-function capShiftsFor(shape: SeamShape, frame: CapFrame, mm: number, dw: number): Map<Point, Point> {
+/** `mm` raises the top, and `dw` moves each underarm outwards while the cuff stays. */
+export function capShiftsFor(shape: SeamShape, frame: CapFrame, mm: number, dw: number): Map<Point, Point> {
   const cap = shape.cap!.points;
   const outwards = (p: Point) => scale(frame.base, Math.sign(dot(sub(p, frame.top), frame.base)));
   const shifts = new Map<Point, Point>();

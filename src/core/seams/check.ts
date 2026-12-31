@@ -76,9 +76,9 @@ function checkSeam({ pattern: before, baseline }: PatternSession, after: Pattern
   const sections = old && now ? old.map(([a, b], i) => changeOf(compare(a, b), compare(...now[i]!))) : [];
   const joints = jointsSince((pair.kind === 'shoulder' ? baseline?.shoulder : baseline?.original)?.pattern ?? before, before, after, pair, next);
   const status = worst([...[plain, ...sections].map(({ newGap }) => statusOf(newGap, SEAM)), ...joints.map((joint) => joint.status)]);
-  const bend = bendOf(pair, next);
-  if (old && now) return { pair, ...plain, sections, joints, ...bend, status };
-  return { pair, ...plain, sections, joints, ...bend, status: worst([status, 'warning']), note: '노치가 봉제선에서 벗어나 노치 사이의 길이를 비교하지 못했습니다.' };
+  const found = { ...bendOf(pair, next), unmatchedNotches: unmatchedOf(before, walked) };
+  if (old && now) return { pair, ...plain, sections, joints, ...found, status };
+  return { pair, ...plain, sections, joints, ...found, status: worst([status, 'warning']), note: '노치가 봉제선에서 벗어나 노치 사이의 길이를 비교하지 못했습니다.' };
 }
 
 function changedPieces(before: Pattern, after: Pattern): ReadonlySet<string> {

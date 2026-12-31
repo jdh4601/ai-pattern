@@ -3,7 +3,7 @@ import { patternEngine as engine } from '../index';
 import { distance, last, length } from '../geometry';
 import { unwrap } from '../sample';
 import { readSeams } from '../seams/shape';
-import { openTemplate, pieceEnding } from '../testing-templates';
+import { openConfirmed, openTemplate, pieceEnding, templateText } from '../testing-templates';
 import { capFrameOf } from './sleeve-cap';
 
 const POLO = 'SS17_M_POLO_REG_ASTM.DXF', GMX = 'GMX1016S18_AAMA.DXF';
@@ -33,8 +33,21 @@ test('the notes say that it is a draft and give the width and the height of the 
   const before = openTemplate(POLO), name = nameIn(POLO, before);
   const { warnings } = unwrap(engine.preview(before, width(name, 6)));
   expect(warnings[0]).toBe(DRAFT);
-  expect(warnings.join(' ')).toMatch(/소매통 \d+\.\dcm → \d+\.\dcm.*소매산 높이를 \d+\.\dcm → \d+\.\dcm.*소매부리도 .*\d+\.\dcm → \d+\.\dcm/);
+  expect(warnings.join(' ')).toMatch(/소매통 \d+\.\dcm → \d+\.\dcm.*소매산 높이를 \d+\.\dcm → \d+\.\dcm.*소매부리 폭\(37\.1cm\)은 그대로/);
   expect(warnings.join(' ')).not.toMatch(/암홀과 소매산, 맞물리는 조각의 봉제선을 확인/);
+});
+
+test.each([[POLO, 'SL1', 6], [POLO, 'SL1', -6], [GMX, 'SS', 6], ['GMX1416S18_AAMA.DXF', 'SS', 3]])('%s: the cuff of %s stays when the sleeve changes by %d mm', (file, ending, mm) => {
+  const before = openTemplate(file), piece = pieceEnding(before, ending), shape = readSeams(piece)!;
+  const result = unwrap(engine.preview(before, width(piece.name, mm)));
+  const onSeams = new Set([...shape.sides, ...shape.armholes, ...[shape.cap, shape.neck].flatMap((line) => line ?? [])].flatMap(({ points }) => points));
+  const cuff = piece.outline.flatMap((p, i) => (onSeams.has(p) && !shape.sides.some(({ points }) => points[0] === p) ? [] : [i]));
+  expect(cuff.length).toBeGreaterThan(1);
+  for (const i of cuff) expect(distance(sleeveOf(result.after, piece.name).outline[i]!, piece.outline[i]!)).toBeLessThan(0.001);
+});
+
+test('a width that turns the underarm by more than 5° over the fixed cuff is refused', () => {
+  expect(engine.preview(openTemplate(GMX), width('GMX1016S18SS', 10))).toMatchObject({ ok: false, error: { message: expect.stringMatching(/이음각이 7\.\d° 달라져.*소매부리를 함께/) } });
 });
 
 test('the girth of one sleeve changes by the whole amount', () => {
@@ -43,6 +56,37 @@ test('the girth of one sleeve changes by the whole amount', () => {
   if (!result.ok) throw new Error(result.error.message);
   expect(result.value.width!.girth!.after - result.value.width!.girth!.before).toBeCloseTo(5, 1);
   expect(Math.abs(armholeSeam(result.value, name).newGap)).toBeLessThan(0.1);
+});
+
+test('a sleeve that is drawn once for both armholes is fitted once', () => {
+  const before = openConfirmed(templateText('GMH1006F18_AAMA.DXF'), { size: '60' });
+  const result = unwrap(engine.preview(before, width('GMH1006FSL', 3)));
+  const seams = result.seams!.filter(({ pair }) => pair.kind === 'armhole-cap' && pair.b[0]!.pieceName === 'GMH1006FSL');
+  expect(seams).toHaveLength(2);
+  for (const { newGap } of seams) expect(Math.abs(newGap)).toBeLessThan(0.1);
+});
+
+test('a sleeve whose cuff cannot be found says that the cuff changed too', () => {
+  const before = openConfirmed(templateText('MEN_CLASSIC_TEE.DXF'), { size: '42' }), { warnings } = unwrap(engine.preview(before, width('REGULAR TEESL FR', 5)));
+  expect(warnings.join(' ')).toMatch(/‘REGULAR TEESL FR’의 소매부리를 찾을 수 없어 부리 폭도 같은 비율로 바뀝니다.*밴드/);
+  const polo = openTemplate(POLO);
+  expect(unwrap(engine.preview(polo, width(nameIn(POLO, polo), 5))).warnings.join(' ')).not.toMatch(/같은 비율/);
+});
+
+test('no point of a side seam stays behind when a very short line is drawn in it', () => {
+  const before = openConfirmed(templateText('GMH1006F18_AAMA.DXF'), { size: '42' }), piece = sleeveOf(before, 'GMH1006FLS');
+  const { after } = unwrap(engine.preview(before, width(piece.name, 3)));
+  const short = (session: PatternSession) => Math.min(...sleeveOf(session, piece.name).edges.map(({ points }) => length(points)));
+  expect(short(before)).toBeLessThan(0.5);
+  expect(Math.abs(short(after) - short(before))).toBeLessThan(0.1);
+  expect(readSeams(sleeveOf(after, piece.name))?.cap).toBeTruthy();
+});
+
+test('the girth of a raglan sleeve is set at the underarm', () => {
+  const before = openTemplate('GMX1416S18_AAMA.DXF'), names = ['GMX1416S18SS', 'GMX1416S18SS1'];
+  const underarm = (session: PatternSession, name: string) => { const [a, b] = readSeams(sleeveOf(session, name))!.sides; return distance(last(a!.points), last(b!.points)); };
+  const { after } = unwrap(engine.preview(before, { ...width('', 6, 'girth'), pieces: names.map((pieceName) => ({ pieceName, copies: 1 })) }));
+  for (const name of names) expect(underarm(after, name) - underarm(before, name)).toBeCloseTo(3, 1);
 });
 
 test('a width that the cap or the underarm cannot follow is refused with the reason', () => {

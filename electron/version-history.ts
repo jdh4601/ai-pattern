@@ -16,7 +16,7 @@ export const versionScope = z.object({ size: z.string().min(1).max(1000), units:
 /** Use the same adjustment schema as AI requests, including any newly integrated adjustment kinds. */
 export const makeVersionRecordSchema = (adjustment: z.ZodType<Adjustment>) => z.object({
   id: z.uuid(), parentId: z.union([z.literal(ORIGINAL_VERSION), z.uuid()]), createdAt: z.iso.datetime({ offset: true }),
-  title: z.string().min(1).max(2000), adjustment,
+  title: z.string().min(1).max(2000), adjustment, calculationVersion: z.literal(2).optional(),
 }) satisfies z.ZodType<VersionRecord>;
 
 function ordered(records: readonly VersionRecord[]): boolean {

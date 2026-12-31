@@ -8,7 +8,7 @@ import { CUT_LINE_NOTE, type Measured } from './measured-notes';
 import { measureGarment } from './neck';
 import { readPattern } from './pattern';
 import { brokenPieces, near, outlineError } from './validation';
-import { bodyWidth, seamHeight, sleeveWidth, widthAt, type WidthWarp } from './width-shape';
+import { bodyWidth, hasUnderarm, seamHeight, sleeveWidth, widthAt, type WidthWarp } from './width-shape';
 import { dot } from './geometry';
 
 const badSelection = err({ code: 'invalid-adjustment', message: '품 또는 소매통을 바꿀 조각 이름, 조정 기준과 수량을 확인해 주세요.' } as const);
@@ -39,15 +39,15 @@ function missingPiece({ pattern }: PatternSession, { basis, part }: WidthAdjustm
   return pattern.pieces.filter(part === 'body' ? isBody : isSleeve).find(piece => !selected.some(target => target.piece.id === piece.id));
 }
 
-function makeWarps(selected: readonly Target[], mm: number, girth: boolean, isSetIn: boolean): WidthWarp[] | null {
+function makeWarps(selected: readonly Target[], amounts: readonly number[], girth: boolean): WidthWarp[] | null {
   const warps: WidthWarp[] = [];
   const shapes = selected.map(t => t.part === 'body' ? widthBodyShape(t.piece, true) : null);
-  const sleeveHeight = girth && !isSetIn && selected[0]!.part === 'sleeve' ? sharedSleeveHeight(selected) : undefined;
+  const sleeveHeight = girth && selected[0]!.part === 'sleeve' && !selected.every(({ piece }) => hasUnderarm(piece)) ? sharedSleeveHeight(selected) : undefined;
   if (sleeveHeight === null) return null;
   const bodyHeight = girth && selected[0]!.part === 'body' ? Math.min(...shapes.map(s => s ? seamHeight(s) : 0)) * 0.1 : undefined;
   if (bodyHeight !== undefined && bodyHeight <= 0) return null;
   for (const [i, target] of selected.entries()) {
-    const shape = shapes[i];
+    const shape = shapes[i], mm = amounts[i]!;
     const warp = target.part === 'sleeve' ? sleeveWidth(target.piece, mm, sleeveHeight) : shape ? bodyWidth(shape, mm, bodyHeight) : null;
     if (!warp) return null;
     warps.push(warp);
@@ -55,7 +55,7 @@ function makeWarps(selected: readonly Target[], mm: number, girth: boolean, isSe
   return warps;
 }
 
-/** For one sleeve circumference use the same distance from the cuff of every sewn part. */
+/** For one sleeve circumference use the same distance from the cuff of every sewn part, when an underarm cannot be read. */
 function sharedSleeveHeight(selected: readonly Target[]): number | null {
   const heights = selected.map(({ piece }) => {
     const up = axis(piece);
@@ -80,17 +80,13 @@ function compare(before: PatternSession, after: PatternSession, widths: WidthCom
  * The warps to apply now, with the widths of the first drawing. Another step of the same solution may have changed a sleeve
  * already, and the user asked for a width against the first drawing.
  */
-function warpsSince(first: PatternSession, selected: readonly Target[], amount: number, girth: boolean, isSetIn: boolean) {
-  const warps = makeWarps(selected, amount, girth, isSetIn);
+function warpsSince(first: PatternSession, selected: readonly Target[], amount: number, girth: boolean) {
   const origins = selected.flatMap((target) => { const piece = first.pattern.pieces.find(({ id }) => id === target.piece.id); return piece ? [{ ...target, piece }] : []; });
-  const started = origins.length === selected.length ? makeWarps(origins, amount, girth, isSetIn) : null;
-  if (!warps || !started) return null;
-  const steps = selected.map((target, i) => {
-    const own = target.part === 'sleeve' ? amount + started[i]!.before - warps[i]!.before : amount;
-    const warp = own === amount ? warps[i]! : makeWarps([target], own, false, isSetIn)?.[0];
-    return warp ? { warp, amount: own, before: warp.before + own - amount } : null;
-  });
-  return steps.every((step) => step !== null) ? steps : null;
+  const asked = selected.map(() => amount), started = origins.length === selected.length ? makeWarps(origins, asked, girth) : null;
+  const now = started && makeWarps(selected, asked, girth);
+  if (!started || !now) return null;
+  const amounts = selected.map(({ part }, i) => (part === 'sleeve' ? amount + started[i]!.before - now[i]!.before : amount));
+  return makeWarps(selected, amounts, girth)?.map((warp, i) => ({ warp, amount: amounts[i]!, before: warp.before + amounts[i]! - amount })) ?? null;
 }
 
 type Drawn = { doc: DxfDocument; after: PatternSession };
@@ -112,7 +108,7 @@ export function adjustWidth(before: PatternSession, adjustment: WidthAdjustment,
   if (!Number.isSafeInteger(count)) return badSelection;
   const names = selected.map(({ piece }) => piece.name), caps = adjustment.part === 'sleeve' ? sewnCaps(first, names) : [];
   const amount = basis === 'girth' ? mm / count : mm;
-  const steps = warpsSince(first, selected, amount, basis === 'girth', caps.length === selected.length);
+  const steps = warpsSince(first, selected, amount, basis === 'girth');
   if (!steps) return cannotMove;
   let doc = parsed.value;
   for (const { warp } of steps) {

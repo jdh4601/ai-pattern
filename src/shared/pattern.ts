@@ -240,6 +240,8 @@ export interface SeamCheck extends SeamLengthChange {
   /** Empty for a collar and for the cap of a set-in sleeve. */
   joints: readonly SeamJoint[];
   sections: readonly SeamLengthChange[];
+  /** Notches on either side that had no partner on the other before the change. Absent for a neck and collar, whose notches are not compared. */
+  unmatchedNotches?: { a: number; b: number };
   /** Of the lengths and joints. `bend` has a status of its own. */
   status: SeamStatus;
   /** The largest new corner in degrees inside a side seam, an underarm seam or a leg seam. */
@@ -353,6 +355,7 @@ export interface SeamEngine {
 export interface PatternEngine {
   open(source: string, options?: OpenOptions): Result<PatternSession, PatternError>;
   preview(session: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError>;
+  replayLegacy?(session: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError>;
   /** Re-reads the text and checks measurements within 0.1 mm before returning it. */
   exportDxf(session: PatternSession): Result<string, PatternError>;
   /** `area` is in sheet millimetres. */

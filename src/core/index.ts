@@ -5,6 +5,7 @@ import { confirm } from './seams/confirmed';
 import { selectEdges, snap } from './sheet';
 import { cautionsFor, removeSeam } from './seams/caution';
 import { preview } from './solutions';
+import { replayLegacy } from './legacy-replay';
 import { exportDxf } from './validation';
 
 export const seamEngine: SeamEngine = {
@@ -14,4 +15,4 @@ export const seamEngine: SeamEngine = {
   removeSeam,
 };
 
-export const patternEngine: PatternEngine = { open, preview, exportDxf, selectEdges, snap };
+export const patternEngine: PatternEngine = { open, preview, replayLegacy, exportDxf, selectEdges, snap };
