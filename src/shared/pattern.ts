@@ -309,6 +309,8 @@ export interface PatternSession {
   brokenPieces?: readonly string[];
   /** Set by a change: the drawings that seams are compared with, so that many small changes do not add up unnoticed. */
   baseline?: SeamBaseline;
+  /** Only while a change of an older version is calculated again. Its rules are in `src/core/rules.ts`. */
+  calculation?: 2;
 }
 
 export interface SeamBaseline {
@@ -368,7 +370,7 @@ export interface SeamEngine {
 export interface PatternEngine {
   open(source: string, options?: OpenOptions): Result<PatternSession, PatternError>;
   preview(session: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError>;
-  replayLegacy?(session: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError>;
+  replayLegacy?(session: PatternSession, adjustment: Adjustment, version?: 2): Result<SolutionPreview, PatternError>;
   /** Re-reads the text and checks measurements within 0.1 mm before returning it. */
   exportDxf(session: PatternSession): Result<string, PatternError>;
   /** `area` is in sheet millimetres. */

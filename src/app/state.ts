@@ -2,7 +2,7 @@ import type { AiError, AttachmentEvidence, AttachmentInfo, ContextUsage, Convers
 import type { EdgeRef, PatternSession } from '../shared/pattern';
 import { NO_SELECTION, selectedEdges } from '../shared/selection';
 import type { PatternSelection, ReadCard, SentQuestion, SolutionCard } from '../shared/ui';
-import { ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
+import { CALCULATION_VERSION, ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
 import { emptyHistory, entryOf, mergeRecords, redoAfterVisit, sessionOf, turnsAt, withReplay, type ConversationCheckpoint, type ReplayResult, type TrackedTurn, type VersionHistory } from './versions';
 
 /** The lines are kept with the question, because the selection on the canvas can change afterwards. */
@@ -193,7 +193,7 @@ function apply(state: AppState, action: Extract<AppAction, { type: 'apply' }>): 
   const versionId = action.versionId;
   if (versionId === ORIGINAL_VERSION || entryOf(history, versionId)) return state;
   const record: VersionRecord = { id: versionId, parentId: history.currentId, createdAt: action.createdAt,
-    title: card.title, adjustment: card.preview.adjustment, calculationVersion: 2 };
+    title: card.title, adjustment: card.preview.adjustment, calculationVersion: CALCULATION_VERSION };
   const lastTurn = state.turns.at(-1);
   const turns = lastTurn ? [...state.turns.slice(0, -1), { ...lastTurn, appliedTitle: card.title, appliedAdjustment: card.preview.adjustment,
     application: { versionId, title: card.title, adjustment: card.preview.adjustment } }] : state.turns;

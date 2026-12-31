@@ -1,4 +1,5 @@
 import type { Pattern, PatternSession, Point, SeamKind, SeamLengthChange, SeamPair, SeamStatus } from '../../shared/pattern';
+import { rulesOf } from '../rules';
 import { biggestTurn } from './length';
 import { statusOf, type Limit } from './limits';
 import { followed } from './walk';
@@ -7,7 +8,12 @@ import { followed } from './walk';
 const LEFT_ALONE = 0.05;
 
 /** The drawing that the seams of a kind are compared with, so that many small changes do not add up unnoticed. */
-export function originOf({ pattern, baseline }: PatternSession, kind?: SeamKind): Pattern {
+export function originOf(session: PatternSession, kind?: SeamKind): Pattern {
+  return rulesOf(session).countsFromOriginal ? jointOriginOf(session, kind) : session.pattern;
+}
+
+/** Joints have counted from the opened drawing in every version with a number. */
+function jointOriginOf({ pattern, baseline }: PatternSession, kind?: SeamKind): Pattern {
   if (!baseline) return pattern;
   const from = kind === 'shoulder' ? baseline.shoulder : kind === 'neck-collar' ? baseline.collar ?? baseline.original : baseline.original;
   return from.pattern;
@@ -15,7 +21,11 @@ export function originOf({ pattern, baseline }: PatternSession, kind?: SeamKind)
 
 /** The same seam in the drawing that it is compared with, or null when that is the drawing before this change. */
 export function startOf(before: PatternSession, pair: SeamPair): { pattern: Pattern; pair: SeamPair } | null {
-  const pattern = originOf(before, pair.kind), start = pattern === before.pattern ? null : followed(before.pattern, pattern, pair);
+  return rulesOf(before).countsFromOriginal ? jointStartOf(before, pair) : null;
+}
+
+export function jointStartOf(before: PatternSession, pair: SeamPair): { pattern: Pattern; pair: SeamPair } | null {
+  const pattern = jointOriginOf(before, pair.kind), start = pattern === before.pattern ? null : followed(before.pattern, pattern, pair);
   return start && { pattern, pair: start };
 }
 

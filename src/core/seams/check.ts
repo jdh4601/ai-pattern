@@ -7,7 +7,7 @@ import { COLLAR, judgeCollar } from './collar';
 import { easingOf, jointsSince } from './kink';
 import { statusOf, worst, type Limit } from './limits';
 import { findSeams, type SeamFindings } from './pairs';
-import { bendSince, gapSince, judgeBend, judgeGap, largestBend, startOf } from './since';
+import { bendSince, gapSince, judgeBend, jointStartOf, judgeGap, largestBend, startOf } from './since';
 import { uncheckedSeams } from './unchecked';
 import { followed, sectionsOf, unmatchedOf, walk, type Walk } from './walk';
 
@@ -89,7 +89,7 @@ function checkSeam(session: PatternSession, after: Pattern, pair: SeamPair, coll
   const from = own && start && followed(before, start.pattern, walked.pair);
   const all = from && sectionChanges(start.pattern, from, after, following, walked);
   const sections = (own ?? []).map((section, i) => (all ? gapSince(section, all[i]!) : section));
-  const joints = jointsSince(start?.pattern ?? before, before, after, pair, next);
+  const joints = jointsSince(jointStartOf(session, pair)?.pattern ?? before, before, after, pair, next);
   const status = worst([...[plain, ...sections].map((change) => judgeGap(change, SEAM)), ...joints.map((joint) => joint.status)]);
   const found = { ...bendOf(start?.pair, pair, next), unmatchedNotches: unmatchedOf(before, walked) };
   if (own) return { pair, ...plain, sections, joints, ...found, status };

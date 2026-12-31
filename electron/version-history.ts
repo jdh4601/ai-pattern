@@ -4,7 +4,7 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import type { Adjustment } from '../src/shared/pattern';
-import { ORIGINAL_VERSION, type VersionRecord, type VersionScope } from '../src/shared/version-history';
+import { CALCULATION_VERSION, ORIGINAL_VERSION, type VersionRecord, type VersionScope } from '../src/shared/version-history';
 import { writeFileAtomic } from './atomic-write';
 import { errorCode, logFailure } from './log';
 
@@ -16,7 +16,7 @@ export const versionScope = z.object({ size: z.string().min(1).max(1000), units:
 /** Use the same adjustment schema as AI requests, including any newly integrated adjustment kinds. */
 export const makeVersionRecordSchema = (adjustment: z.ZodType<Adjustment>) => z.object({
   id: z.uuid(), parentId: z.union([z.literal(ORIGINAL_VERSION), z.uuid()]), createdAt: z.iso.datetime({ offset: true }),
-  title: z.string().min(1).max(2000), adjustment, calculationVersion: z.literal(2).optional(),
+  title: z.string().min(1).max(2000), adjustment, calculationVersion: z.union([z.literal(2), z.literal(CALCULATION_VERSION)]).optional(),
 }) satisfies z.ZodType<VersionRecord>;
 
 function ordered(records: readonly VersionRecord[]): boolean {

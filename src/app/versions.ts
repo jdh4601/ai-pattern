@@ -2,7 +2,7 @@ import type { ConversationTurn } from '../shared/ai';
 import { formatCollarRatio } from '../shared/collar';
 import { formatCm } from '../shared/measure';
 import type { Adjustment, PatternEngine, PatternSession } from '../shared/pattern';
-import { ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
+import { CALCULATION_VERSION, ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
 import type { LoggedStep, SettledStep } from './state';
 
 export interface TrackedTurn extends ConversationTurn {
@@ -101,7 +101,7 @@ export async function replayVersion(history: VersionHistory, id: string, engine:
   const byId = new Map(history.entries.map(entry => [entry.record.id, entry]));
   const cached = (versionId: string) => versionId === ORIGINAL_VERSION ? history.root : byId.get(versionId)?.session;
   let next = id;
-  let session = cached(id);
+  let session: PatternSession | undefined = cached(id);
   const seen = new Set<string>();
   while (!session) {
     const entry = byId.get(next);
@@ -116,8 +116,9 @@ export async function replayVersion(history: VersionHistory, id: string, engine:
     await yieldStep();
     if (!isCurrent()) return { sessions, cancelled: true };
     try {
-      const calculate = entry.record.calculationVersion === undefined && engine.replayLegacy ? engine.replayLegacy : engine.preview;
-      const result = calculate(session, entry.record.adjustment);
+      const { adjustment, calculationVersion } = entry.record;
+      const replayOld = calculationVersion !== CALCULATION_VERSION && engine.replayLegacy;
+      const result: ReturnType<PatternEngine['preview']> = replayOld ? replayOld(session, adjustment, calculationVersion) : engine.preview(session, adjustment);
       if (!result.ok) return { sessions, failedId: entry.record.id };
       session = result.value.after;
       sessions.push({ id: entry.record.id, session, warnings: result.value.warnings });

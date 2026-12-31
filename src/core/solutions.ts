@@ -17,6 +17,7 @@ import { readPattern } from './pattern';
 import { refusalOf } from './refusals';
 import { bendWarnings, checkSeams, lengthWarnings, seamWarnings } from './seams/check';
 import { checkLengthSides } from './seams/length';
+import { rulesOf } from './rules';
 import { sharpProblem } from './seams/sharp';
 import { resizeCollar, shiftNeck } from './transform';
 import { agrees, brokenPieces, changedPieceError, isSimple, near, outlineError } from './validation';
@@ -164,12 +165,12 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   });
 }
 
-const plain = ({ baseline: _, ...session }: PatternSession): PatternSession => session;
+const plain = ({ baseline: _, calculation: _version, ...session }: PatternSession): PatternSession => session;
 
 function withBaseline(before: PatternSession, after: PatternSession, kinds: readonly Adjustment['kind'][]): PatternSession {
   const { original, shoulder, collar } = before.baseline ?? { original: before, shoulder: before };
   const fromHere = kinds.includes('match-collar') ? plain(after) : collar;
-  return { ...after, baseline: { original, shoulder: kinds.includes('shift-shoulder-seam') ? plain(after) : shoulder, ...(fromHere ? { collar: fromHere } : {}) } };
+  return { ...after, ...(before.calculation ? { calculation: before.calculation } : {}), baseline: { original, shoulder: kinds.includes('shift-shoulder-seam') ? plain(after) : shoulder, ...(fromHere ? { collar: fromHere } : {}) } };
 }
 
 /** One change. Its result remembers the drawing that was opened. */
@@ -284,7 +285,7 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
     const message = refusalOf(before.pattern, adjustment);
     return message ? err({ ...result.error, message }) : result;
   }
-  const sharp = sharpProblem(before, result.value.after);
+  const sharp = rulesOf(before).refusesSharpSides ? sharpProblem(before, result.value.after) : null;
   if (sharp) return err({ code: 'invalid-geometry', message: `${sharp} ${possibleAmount(before, adjustment)}` });
   const { measured = [], ...draft } = result.value;
   const steps = adjustment.kind === 'compound' ? adjustment.steps : [adjustment];

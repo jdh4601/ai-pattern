@@ -3,6 +3,7 @@ import { err, ok, type Result } from '../shared/result';
 import { axis, isBody, isSleeve, widthBodyShape, widthSleeveShape } from './armhole-shape';
 import { applyWarp, matchesWarp, reachAfterSteps } from './armhole-warp';
 import { parseDxf, serializeDxf, type DxfDocument } from './dxf/document';
+import { rulesOf } from './rules';
 import { unsafeReason } from './unsafe';
 import { fitToBody } from './fit/body-width';
 import { fitCapHeights, sewnCaps, widthProblem, withoutArmhole } from './fit/sleeve-width';
@@ -129,7 +130,7 @@ export function adjustWidth(before: PatternSession, adjustment: WidthAdjustment,
   if (!fitted.ok) return fitted;
   const sewn = caps.length ? read(before, fitted.value, broken) : drawn;
   if (!sewn.ok) return sewn;
-  const final = adjustment.part === 'body' ? fitToBody(sewn.value, first, (next) => read(before, next, broken)) : ok({ drawn: sewn.value, measured: [] });
+  const final = adjustment.part === 'body' && rulesOf(first).fitsCapToBody ? fitToBody(sewn.value, first, (next) => read(before, next, broken)) : ok({ drawn: sewn.value, measured: [] });
   if (!final.ok) return final;
   const { after } = final.value.drawn;
   const pieces = steps.flatMap(({ warp, amount: own, before: started }, i) => {

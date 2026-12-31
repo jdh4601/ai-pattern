@@ -2,6 +2,7 @@ import type { Adjustment, PatternError, PatternSession, PieceLengthComparison, S
 import { err, ok, type Result } from '../shared/result';
 import { pieceLength } from './hem';
 import { refusalOf } from './refusals';
+import { rulesOf } from './rules';
 import { checkSeams } from './seams/check';
 import type { Draft } from './solutions';
 
@@ -71,7 +72,11 @@ function lengthsOf(before: PatternSession, after: PatternSession, previews: read
 }
 
 /** A later step may undo what an earlier one does, so only the whole compound is compared with the opened drawing. */
-const alone = ({ baseline: _, ...session }: PatternSession): PatternSession => session;
+function alone(session: PatternSession): PatternSession {
+  if (!rulesOf(session).countsFromOriginal) return session;
+  const { baseline: _, ...rest } = session;
+  return rest;
+}
 
 /** Applies every step to the drawing of the step before it, or none at all. */
 export function applyCompound(before: PatternSession, adjustment: Compound, change: Change): Result<Omit<Draft, 'changedEdges'>, PatternError> {
