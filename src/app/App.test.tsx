@@ -28,6 +28,8 @@ function createDesktop() {
     listConversations: jest.fn(async () => []),
     loadConversation: jest.fn(async () => null),
     saveConversation: jest.fn(async () => undefined),
+    listTemplates: jest.fn(async () => ok([])),
+    openTemplateFolder: jest.fn(async () => ok(undefined)),
     loadVersionHistory: jest.fn(async () => []),
     appendVersion: jest.fn(async () => undefined),
     onAiDraft: jest.fn(() => () => undefined),
@@ -39,12 +41,18 @@ function createDesktop() {
   return { desktop, triggerMenu: (command: MenuCommand) => act(async () => { onMenu(command); }) };
 }
 
-test('starts on an empty grid without a floating open button and opens DXF via the File menu', async () => {
+test('starts with a centered start screen over the grid, opens DXF or templates, and hides once a file opens', async () => {
+  HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
   const { desktop, triggerMenu } = createDesktop();
   const { container } = render(<App desktop={desktop} />);
 
-  expect(screen.queryByRole('heading', { name: '패턴을 열어 주세요' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'DXF 열기' })).not.toBeInTheDocument();
+  const startRegion = screen.getByRole('region', { name: '시작 화면' });
+  expect(startRegion).toHaveTextContent('패턴을 열고, 고칠 부분을 묻고, 해결안을 골라 저장');
+  const openBtn = within(startRegion).getByRole('button', { name: /DXF 열기/ });
+  expect(openBtn).toHaveTextContent('⌘O');
+  const templateBtn = within(startRegion).getByRole('button', { name: /원형으로 시작/ });
+  expect(templateBtn.querySelector('svg')).toBeInTheDocument();
+
   expect(screen.getByRole('img', { name: '패턴 도면' })).toBeInTheDocument();
   expect(container.querySelector('[data-part="grid"]')).toBeInTheDocument();
   expect(screen.getByRole('toolbar', { name: '도면 도구' })).toBeInTheDocument();
@@ -56,8 +64,59 @@ test('starts on an empty grid without a floating open button and opens DXF via t
   await triggerMenu('toggle-version-history');
   expect(screen.queryByRole('region', { name: '수정 이력' })).not.toBeInTheDocument();
 
-  await triggerMenu('open');
+  fireEvent.click(templateBtn);
+  await act(async () => undefined);
+  expect(desktop.listTemplates).toHaveBeenCalledTimes(1);
+  // Close empty templates dialog if opened
+  const cancelTemplates = screen.queryByRole('button', { name: '취소' });
+  if (cancelTemplates) fireEvent.click(cancelTemplates);
+
+  fireEvent.click(openBtn);
   expect(await screen.findByText('Demo')).toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: '시작 화면' })).not.toBeInTheDocument();
+});
+
+test('shows a read-only note on the start screen when viewing a saved conversation without an open file', async () => {
+  const { desktop } = createDesktop();
+  desktop.listConversations.mockResolvedValueOnce([
+    { id: 'c-old', title: '이전 카라 진단', updatedAt: '2026-12-30T03:00:00.000Z' },
+  ]);
+  desktop.loadConversation.mockResolvedValueOnce({
+    id: 'c-old',
+    title: '이전 카라 진단',
+    updatedAt: '2026-12-30T03:00:00.000Z',
+    state: {
+      version: 3,
+      fileName: 'old.dxf',
+      edges: [],
+      question: { text: '카라가 울어요', selectionLabels: [], attachments: [] },
+      analysis: {
+        conversationTitle: '이전 카라 진단',
+        heading: '진단',
+        intro: '저장된 답변입니다.',
+        symptoms: [],
+        evidence: [],
+      },
+      turns: [],
+      summary: '',
+      proposals: [],
+      solutionEvidence: [],
+      chosen: null,
+      cards: [],
+      applied: null,
+      log: [],
+    },
+  });
+
+  render(<App desktop={desktop} />);
+  await act(async () => undefined);
+  fireEvent.click(screen.getByRole('button', { name: '대화 기록' }));
+  fireEvent.click(await screen.findByRole('button', { name: /이전 카라 진단/ }));
+
+  expect(await screen.findByText('저장된 답변입니다.')).toBeInTheDocument();
+  const startRegion = screen.getByRole('region', { name: '시작 화면' });
+  expect(startRegion).toHaveTextContent('읽기 전용');
+  expect(within(startRegion).getByRole('button', { name: /DXF 열기/ })).toBeInTheDocument();
 });
 
 test('the history is opened and closed from the toolbar, which gets the focus back when the panel closes itself', () => {

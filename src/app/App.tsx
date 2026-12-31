@@ -16,6 +16,7 @@ import type { SolutionCard, Tool } from '../shared/ui';
 import { Dialogs } from './Dialogs';
 import { originalGaps } from './original-gaps';
 import { SeamPairDialog } from './SeamPairDialog';
+import { StartScreen } from './StartScreen';
 import { countUnknownDirections } from './piece-states';
 import { useWorkspace } from './useWorkspace';
 import { statusMessage, toPanelView, toPastBlocks } from './view';
@@ -110,6 +111,13 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                   onSnapModeChange={setSnapMode}
                 />
               </div>
+              {!document && (
+                <StartScreen
+                  isReadOnlyConversation={state.log.length > 0}
+                  onOpen={() => void workspace.open()}
+                  onOpenTemplates={() => void workspace.openTemplates()}
+                />
+              )}
               {comparing && step.name === 'solutions' && <CompareView cards={step.cards} index={step.index}
                 onClose={() => setCompareFor(null)} onSelect={(index) => {
                   setCompareFor(null);
