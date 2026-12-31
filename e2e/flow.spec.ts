@@ -65,15 +65,16 @@ test('a connection failure is shown and the question stays in the input', async 
   }
 });
 
-test('Gemini answers without access to files when the GPT usage limit is reached', async () => {
-  const desktop = await startApp();
-  const { app, page, agyLogPath } = desktop;
+test('Gemini answers first and without access to files', async () => {
+  const desktop = await startApp(undefined, true);
+  const { app, page, agyLogPath, logPath } = desktop;
   try {
     await openPattern(desktop);
-    await ask(page, '한도를 넘겨 주세요');
+    await ask(page, '카라가 처져요');
     await page.getByRole('button', { name: /달림선/ }).click();
     await expect(page.getByText('1 / 3')).toBeVisible();
     await expect(page.getByRole('alert')).toBeHidden();
+    expect(existsSync(logPath)).toBe(false); // GPT was not asked
     const requests = (await readFile(agyLogPath, 'utf8')).trim().split('\n');
     expect(requests).toHaveLength(2);
     for (const request of requests) {

@@ -19,7 +19,7 @@ The demo shortens a sample jacket by 3 cm, makes the armhole 1 cm shallower, and
 - **Compare before applying.** Changed lines are shown in orange, and measurements as `76.7 → 73.7`. With two or more solutions, click **모두 비교** (compare all) to see their drawings, changed measurements, and warning counts side by side. Pick a solution, then apply it.
 - **Go back to any version.** Applied changes are listed in the history, which opens on the left when you click **수정 이력** (history) in the toolbar. They are still there when you open the file again.
 - **Use workshop terms.** It knows the Korean sewing-room vocabulary, such as 사이바 (side panel), 미까시 (facing) and 이세 (ease).
-- **See context usage.** Next to the send button, the app shows how much of the model's context window the last reply used when reported (or only the token count when the total size is not reported). Hover or focus it for details.
+- **See context usage.** Next to the send button, a small pie shows how much of the model's context window the last reply used.
 
 ### What the AI can change by itself
 
@@ -39,8 +39,8 @@ What is possible depends on the drawing. The app tries each change first and tel
 - A Mac with Apple silicon
 - Node.js (tested with version 26)
 - One of these AI connections:
-  - Codex CLI, signed in
-  - Antigravity CLI (`agy`), signed in. It is used automatically when Codex is not available.
+  - Antigravity CLI (`agy`), signed in. The app uses Gemini Helium.
+  - Codex CLI, signed in. It is used automatically when Gemini is not available.
   - A Claude API key. Once you add it in the app's settings, the app uses Claude.
 
 ### Run

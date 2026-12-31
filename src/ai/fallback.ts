@@ -8,8 +8,8 @@ const FALLBACK_ON: ReadonlySet<AiErrorCode> = new Set(['rate-limited', 'no-credi
 const FALLBACK_UNAVAILABLE: ReadonlySet<AiErrorCode> = new Set(['rate-limited', 'no-credit', 'connection-failed', 'invalid-key']);
 
 /**
- * Tries the primary sender (GPT Sol 6.2 via Codex CLI) and automatically switches to
- * the fallback sender (Gemini 4 Neon via Antigravity CLI) when primary usage is exhausted,
+ * Tries the primary sender (Gemini Helium via Antigravity CLI) and automatically switches to
+ * the fallback sender (GPT Sol 6.2 via Codex CLI) when primary usage is exhausted,
  * the account cannot use the model, or the primary CLI is unavailable.
  */
 export const sendWithFallback = (primary: SendRequest, fallback: SendRequest): SendRequest =>
@@ -27,6 +27,6 @@ export const sendWithFallback = (primary: SendRequest, fallback: SendRequest): S
     // Without the second CLI, the first problem is the one the user can solve.
     if (second.ok || second.error.code === 'missing-key') return second.ok ? second : first;
     if (!FALLBACK_UNAVAILABLE.has(second.error.code)) return second;
-    const message = `${first.error.message} 대신 사용할 Gemini도 답하지 못했습니다. ${second.error.message}`;
+    const message = `${first.error.message} 대신 사용할 GPT도 답하지 못했습니다. ${second.error.message}`;
     return err(aiError(first.error.code, message));
   };

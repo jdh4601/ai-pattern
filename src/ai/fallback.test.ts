@@ -13,18 +13,18 @@ const request: ModelRequest = {
 
 describe('sendWithFallback', () => {
   it('returns the primary reply when primary succeeds', async () => {
-    const primary: SendRequest = jest.fn(async () => ok('{"from":"gpt"}'));
-    const fallback: SendRequest = jest.fn(async () => ok('{"from":"gemini"}'));
-    expect(await sendWithFallback(primary, fallback)(request)).toEqual(ok('{"from":"gpt"}'));
+    const primary: SendRequest = jest.fn(async () => ok('{"from":"gemini"}'));
+    const fallback: SendRequest = jest.fn(async () => ok('{"from":"gpt"}'));
+    expect(await sendWithFallback(primary, fallback)(request)).toEqual(ok('{"from":"gemini"}'));
     expect(fallback).not.toHaveBeenCalled();
   });
 
   it.each(['rate-limited', 'no-credit', 'missing-key', 'invalid-key'] as const)(
-    'falls back to Gemini when primary fails with %s',
+    'falls back to GPT when primary fails with %s',
     async (code) => {
-      const primary: SendRequest = jest.fn(async () => err(aiError(code, 'gpt exhausted')));
-      const fallback: SendRequest = jest.fn(async () => ok('{"from":"gemini"}'));
-      expect(await sendWithFallback(primary, fallback)(request)).toEqual(ok('{"from":"gemini"}'));
+      const primary: SendRequest = jest.fn(async () => err(aiError(code, 'gemini exhausted')));
+      const fallback: SendRequest = jest.fn(async () => ok('{"from":"gpt"}'));
+      expect(await sendWithFallback(primary, fallback)(request)).toEqual(ok('{"from":"gpt"}'));
       expect(fallback).toHaveBeenCalledTimes(1);
     },
   );
@@ -34,26 +34,26 @@ describe('sendWithFallback', () => {
     async (code) => {
       const primaryError = aiError(code, 'primary error');
       const primary: SendRequest = jest.fn(async () => err(primaryError));
-      const fallback: SendRequest = jest.fn(async () => ok('{"from":"gemini"}'));
+      const fallback: SendRequest = jest.fn(async () => ok('{"from":"gpt"}'));
       expect(await sendWithFallback(primary, fallback)(request)).toEqual(err(primaryError));
       expect(fallback).not.toHaveBeenCalled();
     },
   );
 
   const failing = (error: AiError): SendRequest => jest.fn(async () => err(error));
-  const rateLimit = aiError('rate-limited', 'GPT 한도입니다.');
+  const rateLimit = aiError('rate-limited', 'Gemini 한도입니다.');
 
   it('keeps the primary error when fallback CLI is missing', async () => {
-    const fallback = failing(aiError('missing-key', 'agy not found'));
+    const fallback = failing(aiError('missing-key', 'codex not found'));
     expect(await sendWithFallback(failing(rateLimit), fallback)(request)).toEqual(err(rateLimit));
   });
 
   it.each(['rate-limited', 'no-credit', 'connection-failed', 'invalid-key'] as const)(
     'explains both failures when the fallback cannot answer because of %s', async (code) => {
-      const fallback = failing(aiError(code, 'Gemini 문제입니다.'));
+      const fallback = failing(aiError(code, 'GPT 문제입니다.'));
       const result = await sendWithFallback(failing(rateLimit), fallback)(request);
       expect(result).toMatchObject({ ok: false, error: { code: 'rate-limited' } });
-      expect(!result.ok && result.error.message).toMatch(/GPT 한도입니다\..*Gemini 문제입니다\./);
+      expect(!result.ok && result.error.message).toMatch(/Gemini 한도입니다\..*GPT 문제입니다\./);
     });
 
   it.each(['cancelled', 'refused', 'attachment-unreadable', 'invalid-response'] as const)(

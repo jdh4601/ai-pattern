@@ -18,7 +18,8 @@ import { extractPdf } from './pdf';
 import type { ModelRequest, SendRequest } from './request';
 import { readAgyUsage } from './usage';
 
-export const AGY_FALLBACK_MODEL = 'gemini-4-neon-high';
+/** Measured on 2026-12-31 with a hard question: 55 seconds for ten solutions, against 304 for gemini-4-neon-high. */
+export const AGY_MODEL = 'gemini-helium-medium';
 
 export interface AgyCliOptions extends CliOptions { model?: string }
 
@@ -36,7 +37,7 @@ const AGY_ERRORS: CliErrors = {
   loggedOut: aiError('missing-key', 'Antigravity CLI에 로그인되어 있지 않습니다. 터미널에서 agy login으로 로그인해 주세요.'),
   usageLimit: aiError('rate-limited', 'Gemini 사용 한도에 도달했거나 요청이 많아 제한되었습니다. 한도가 초기화된 뒤 다시 보내 주세요.'),
   noCredit: aiError('no-credit', 'Google 계정의 잔액이나 결제 상태를 확인할 수 없습니다. 계정 상태를 확인해 주세요.'),
-  unavailable: aiError('invalid-key', '로그인한 Google 계정으로 Gemini 4 Neon 모델을 사용할 수 없습니다. 계정 상태와 구독을 확인해 주세요.'),
+  unavailable: aiError('invalid-key', '로그인한 Google 계정으로 Gemini Helium 모델을 사용할 수 없습니다. 계정 상태와 구독을 확인해 주세요.'),
   connection: aiError('connection-failed', '연결 실패: Gemini에 연결하지 못했거나 응답이 끊어졌습니다. 잠시 후 다시 보내 주세요.'),
   timedOut: aiError('connection-failed', '연결 실패: Gemini가 오랫동안 응답하지 않아 중단했습니다. 잠시 후 다시 보내 주세요.'),
   exited: aiError('connection-failed', '연결 실패: Antigravity CLI가 응답하지 않고 종료되었습니다. 잠시 후 다시 보내 주세요.'),
@@ -145,7 +146,7 @@ const runAgy = async (
   { executable, options, payload, settingsPath, signal }: AgyRun, prompt: string, schemaPath: string | null,
   onText?: (text: string) => void, onUsage?: (usage: ContextUsage) => void,
 ): Promise<Result<string, AiError>> => {
-  const { workingDirectory, env, readPdf: _readPdf, model = AGY_FALLBACK_MODEL, ...limits } = options;
+  const { workingDirectory, env, readPdf: _readPdf, model = AGY_MODEL, ...limits } = options;
   const imageDirectory = payload.images.length > 0 ? payload.imageDirectory : null;
   const readText = onText && createTextReader(onText);
   let result: AgyResult | null = null as AgyResult | null;
@@ -204,7 +205,7 @@ const ask = async (
   return runAgy(run, prompt, schemaPath, undefined, request.onUsage);
 };
 
-/** Uses the Antigravity CLI (Gemini 4 Neon) that is installed and logged in on this Mac. */
+/** Uses the Antigravity CLI (Gemini Helium) that is installed and logged in on this Mac. */
 export const sendWithAgyCli = (options: AgyCliOptions): SendRequest => async (request, signal) => {
   const { executable } = options;
   if (executable === null) return err(AGY_ERRORS.notInstalled);

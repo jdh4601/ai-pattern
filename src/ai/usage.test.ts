@@ -2,7 +2,7 @@ import type { ContextUsage } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import { createCliAdvisor } from './advisor';
 import { sendWithAgyCli } from './agy-cli';
-import { agyResult, createFakeAgy } from './agy-testing';
+import { agyFailure, agyResult, createFakeAgy } from './agy-testing';
 import { sendWithApi, type ApiClient } from './api';
 import { EMPTY_OUTCOME, readLine } from './cli-result';
 import { NEW_SESSION, readServerLine } from './codex-messages';
@@ -48,11 +48,14 @@ describe('usage parsers', () => {
 
   it('reads Gemini agy result usage when reported and returns null when absent or malformed', () => {
     expect(readAgyUsage({ status: 'SUCCESS', usage: { input_tokens: 800, output_tokens: 200 } }, 'gemini-4-neon-high'))
-      .toEqual({ model: 'gemini-4-neon-high', usedTokens: 1000, contextWindow: null });
+      .toEqual({ model: 'gemini-4-neon-high', usedTokens: 1000, contextWindow: 1_048_576 });
     expect(readAgyUsage({ status: 'SUCCESS', model: 'gemini-4-neon', stats: { total_tokens: 3400, context_window: 1_000_000 } }, 'gemini-4-neon-high'))
       .toEqual({ model: 'gemini-4-neon', usedTokens: 3400, contextWindow: 1_000_000 });
     expect(readAgyUsage({ status: 'SUCCESS', usage_metadata: { promptTokenCount: 500, candidatesTokenCount: 150 } }, 'gemini-4-neon-high'))
-      .toEqual({ model: 'gemini-4-neon-high', usedTokens: 650, contextWindow: null });
+      .toEqual({ model: 'gemini-4-neon-high', usedTokens: 650, contextWindow: 1_048_576 });
+    expect(readAgyUsage({ status: 'SUCCESS', usage: { total_tokens: 36_806 } }, 'gemini-helium-medium'))
+      .toEqual({ model: 'gemini-helium-medium', usedTokens: 36_806, contextWindow: 1_048_576 });
+    expect(readAgyUsage({ status: 'SUCCESS', usage: { total_tokens: 10 } }, 'some-other-model')?.contextWindow).toBeNull();
     expect(readAgyUsage({ status: 'SUCCESS', response: '{}' }, 'gemini-4-neon-high')).toBeNull();
     expect(readAgyUsage({ status: 'SUCCESS', usage: 'unexpected' }, 'gemini-4-neon-high')).toBeNull();
   });
@@ -144,6 +147,24 @@ describe('backend integration', () => {
     expect(result.ok && result.value.usage).toEqual({ model: 'gpt-6.2-sol', usedTokens: 12_920, contextWindow: 258_400 });
   });
 
+  it('asks Gemini first and GPT only when Gemini cannot answer', async () => {
+    const gpt = await createFakeServer({ events: answering(JSON.stringify(analysisReply)) });
+    const askWith = async (body: string) => {
+      const gemini = await createFakeAgy(body);
+      const result = await createCliAdvisor({
+        executable: gpt.executable, agyExecutable: gemini.executable, workingDirectory: gpt.directory, env: {},
+        readAttachment: async () => err({ message: 'missing' }),
+      }).analyze(context, undefined, () => undefined);
+      return { result, argv: (await gemini.lastCall()).argv };
+    };
+    const first = await askWith(agyResult({ status: 'SUCCESS', response: JSON.stringify(analysisReply), usage: { total_tokens: 500 } }));
+    expect(first.argv).toContain('gemini-helium-medium');
+    expect(first.result.ok && first.result.value.usage?.model).toBe('gemini-helium-medium');
+    const second = await askWith(agyFailure('RESOURCE_EXHAUSTED: quota exceeded'));
+    expect(second.result.ok).toBe(true);
+    expect(second.result.ok && second.result.value.usage?.model).not.toBe('gemini-helium-medium');
+  });
+
   it('reports Gemini usage from agy result event and succeeds normally when usage is malformed', async () => {
     const withUsage = await createFakeAgy(agyResult({
       status: 'SUCCESS',
@@ -155,7 +176,7 @@ describe('backend integration', () => {
     const send1 = sendWithAgyCli({ executable: withUsage.executable, workingDirectory: withUsage.directory, env: process.env });
     expect(await send1({ system: 's', content: [{ type: 'text', text: 'q' }], format: ANALYSIS_FORMAT, onUsage: (u) => seen.push(u) }))
       .toEqual(ok('{"ok":true}'));
-    expect(seen).toEqual([{ model: 'gemini-4-neon-high', usedTokens: 1000, contextWindow: null }]);
+    expect(seen).toEqual([{ model: 'gemini-helium-medium', usedTokens: 1000, contextWindow: 1_048_576 }]);
 
     const malformed = await createFakeAgy(agyResult({
       status: 'SUCCESS',

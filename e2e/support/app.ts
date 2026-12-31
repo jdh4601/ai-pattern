@@ -6,8 +6,11 @@ import { _electron as electron, type ElectronApplication, type Page } from '@pla
 
 export interface RunningApp { app: ElectronApplication; page: Page; folder: string; logPath: string; agyLogPath: string }
 
-/** Use a fresh profile unless a test restarts the app with its own folder. Always use fake CLIs. */
-export async function startApp(previousFolder?: string): Promise<RunningApp> {
+/**
+ * Use a fresh profile unless a test restarts the app with its own folder. Always use fake CLIs.
+ * Gemini is asked first when it is there, so it is left out unless a test is about it.
+ */
+export async function startApp(previousFolder?: string, hasGemini = false): Promise<RunningApp> {
   const folder = previousFolder ?? await mkdtemp(join(tmpdir(), 'ai-pattern-e2e-'));
   const logPath = join(folder, 'codex.jsonl');
   const agyLogPath = join(folder, 'agy.jsonl');
@@ -18,7 +21,7 @@ export async function startApp(previousFolder?: string): Promise<RunningApp> {
       ...env,
       AI_PATTERN_CODEX_PATH: resolve('e2e/support/fake-codex.mjs'),
       FAKE_CODEX_LOG: logPath,
-      AI_PATTERN_AGY_PATH: resolve('e2e/support/fake-agy.mjs'),
+      AI_PATTERN_AGY_PATH: hasGemini ? resolve('e2e/support/fake-agy.mjs') : '',
       FAKE_AGY_LOG: agyLogPath,
     },
   });

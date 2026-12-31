@@ -244,3 +244,8 @@ it('does not promise that a shorter sleeve keeps its cuff', () => {
 it('says that a body width change refits the cap to the new armhole', () => {
   expect(ANALYSIS_SYSTEM).toContain('몸판 품을 바꿔 암홀이 달라지면 앱이 소매산 높이를 새 암홀에 맞춘다');
 });
+
+it('says which rising hem asks for a longer back or front', () => {
+  expect(loadPatternRules()).toContain('뒷밑단이 들리고 등 위쪽이 당기면 뒤 상부를 늘린다');
+  expect(loadPatternRules()).toContain('앞밑단이 들리고 앞가슴 위쪽이 당기면 앞 상부를 늘린다');
+});
