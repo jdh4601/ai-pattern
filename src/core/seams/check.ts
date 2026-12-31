@@ -119,6 +119,11 @@ const placeOf = ({ pair }: SeamCheck) => `${SEAM_NAMES[pair.kind]}(${namesOf(pai
 export const lengthWarnings = ({ seams }: Pick<SeamReport, 'seams'>): string[] =>
   [...new Set(seams.filter(({ status }) => status !== 'ok').flatMap((seam) => lengthWarning(seam, placeOf(seam)) ?? []))];
 
+/** Kinks of more than 3° inside a seam. They are not refused, but settled before cutting. `told` are pieces that have their own sentence. */
+export const bendWarnings = (seams: readonly SeamCheck[], told: readonly string[]): string[] => [...new Set(seams
+  .filter(({ pair, bend }) => bend?.status === 'unresolved' && ![...pair.a, ...pair.b].some(({ pieceName }) => told.includes(pieceName)))
+  .map((seam) => `${placeOf(seam)} 안에 ${seam.bend!.change.toFixed(1)}° 꺾임이 새로 생깁니다. 재단 전에 봉제선을 곡선으로 다시 다듬거나 조정량을 줄여 주세요.`))];
+
 /** What no longer fits. Both sides of a garment give the same sentence, which is said once. */
 export const seamWarnings = ({ seams }: SeamReport): string[] => [...new Set(seams.filter(({ status }) => status !== 'ok').flatMap((seam) => {
   const where = placeOf(seam);

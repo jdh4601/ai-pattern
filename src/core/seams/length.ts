@@ -18,6 +18,8 @@ export function biggestTurn(before: readonly Point[], after: readonly Point[]): 
 }
 
 export interface SideLengthCheck {
+  /** A new kink that is to be settled before cutting. */
+  isSharp: boolean;
   lengths: readonly LengthComparison[];
   /** Short sleeves have no room between their notches for a smoother change, so a kink is reported and not refused. */
   warning: string | null;
@@ -36,7 +38,7 @@ export function checkLengthSides(before: PatternPiece, after: PatternPiece): Sid
   const status = statusOf(biggest, [2, 3]);
   const name = shape?.part === 'sleeve' ? '소매 옆선' : '옆선';
   return {
-    lengths: lines.map(({ lengths }) => lengths),
+    isSharp: status === 'unresolved', lengths: lines.map(({ lengths }) => lengths),
     warning: status === 'ok' ? null : `‘${before.name}’ ${name} 안에 ${biggest.toFixed(1)}° 꺾임이 새로 생깁니다. ${status === 'unresolved' ? '재단 전에 옆선을 곡선으로 다시 다듬거나 조정량을 줄여 주세요.' : '옆선이 매끈한지 확인해 주세요.'}`,
   };
 }

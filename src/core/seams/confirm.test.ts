@@ -2,7 +2,8 @@ import type { PatternSession, SeamKind, SeamPart } from '../../shared/pattern';
 import { distance } from '../geometry';
 import { patternEngine as engine, seamEngine } from '../index';
 import { block, dxf, line, poly, unwrap, type Pair } from '../sample';
-import { openConfirmed, openTemplate, templateText } from '../testing-templates';
+import { openConfirmed, openTemplate, pieceEnding, templateText } from '../testing-templates';
+import { bendWarnings } from './check';
 
 const { measureSeams, confirmSeam } = seamEngine;
 const LEG: readonly Pair[] = [[0, 0], [200, 0], [250, 700], [215, 722], [203, 770], [200, 960], [20, 980]];
@@ -154,4 +155,23 @@ test('a new corner inside a side seam is judged apart from its length', () => {
   expect(bendOf(20)!.change).toBeGreaterThan(bendOf(1)!.change);
   const shoulder = unwrap(engine.preview(before, { kind: 'change-length', mm: 5, pieceNames: [name] })).seams!.find(({ pair }) => pair.kind === 'shoulder')!;
   expect(shoulder.bend).toBeUndefined();
+});
+
+test('a kink of more than 3° inside a side seam is allowed, but is told once and before cutting', () => {
+  const before = openTemplate('SS17_M_POLO_REG_ASTM.DXF'), name = pieceEnding(before, 'SL1').name;
+  const { warnings, cutWarnings } = unwrap(engine.preview(before, { kind: 'change-length', mm: 30, pieceNames: [name] }));
+  const told = warnings.filter((text) => text.includes('소매 옆선 안에'));
+  expect(told).toEqual([expect.stringMatching(/5\.\d° 꺾임이 새로 생깁니다/)]);
+  expect(cutWarnings).toEqual(expect.arrayContaining(told));
+  const small = unwrap(engine.preview(openTemplate('A232F4ORU001.dxf'), { kind: 'change-length', mm: -5, pieceNames: ['L-AMX1408F22-SL_selffabric_1'] }));
+  expect(small.cutWarnings!.join(' ')).not.toMatch(/꺾임/);
+});
+
+test('any other change that bends a proven seam is told before cutting too', () => {
+  const before = openTemplate('SS17_M_POLO_REG_ASTM.DXF');
+  const seam = unwrap(engine.preview(before, { kind: 'change-length', mm: 5, pieceNames: [pieceEnding(before, 'FR').name] })).seams!.find(({ pair }) => pair.kind === 'side')!;
+  const bent = { ...seam, bend: { change: 4.2, status: 'unresolved' as const } };
+  expect(bendWarnings([bent, bent], [])).toEqual([expect.stringMatching(/옆선\(.*\) 안에 4\.2° 꺾임이 새로 생깁니다.*재단 전에/)]);
+  expect(bendWarnings([bent], [seam.pair.a[0]!.pieceName, seam.pair.b[0]!.pieceName])).toEqual([]);
+  expect(bendWarnings([{ ...seam, bend: { change: 2.5, status: 'warning' } }], [])).toEqual([]);
 });

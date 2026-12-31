@@ -148,14 +148,26 @@ function leftNote(first: PatternSession, final: PatternSession, measured: readon
   return left.length ? [capNote(first, final, left, isPartly)] : [];
 }
 
+/** The kinks inside the side seams of the pieces whose length was changed. */
+function sideNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[], isSharpOnly = false): string[] {
+  const names = namesOf(measured, 'side-kink');
+  return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
+    const next = final.pattern.pieces.find(({ id }) => id === piece.id), check = next && checkLengthSides(piece, next);
+    return check?.warning && (check.isSharp || !isSharpOnly) ? [check.warning] : [];
+  });
+}
+
+/** The pieces of which `sideNotes` tells the kinks. */
+export const sideNoted = (measured: readonly Measured[]): readonly string[] => namesOf(measured, 'side-kink');
+
 /** Those of the sentences below that must be settled before cutting. */
 export const measuredCutNotes = (first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] =>
-  [...leftNote(first, final, measured), ...unfittedNotes(namesOf(measured, 'width-unfitted')), ...neckNotes(first, final, measured.filter(({ kind }) => kind === 'neck'))];
+  [...leftNote(first, final, measured), ...unfittedNotes(namesOf(measured, 'width-unfitted')), ...neckNotes(first, final, measured.filter(({ kind }) => kind === 'neck')), ...sideNotes(first, final, measured, true)];
 
 /** Every sentence with a measurement, each once. */
 export function measuredNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
   const named = (kind: Measured['kind']) => namesOf(measured, kind);
-  const left = leftNote(first, final, measured), fitted = named('cap-fitted'), gaps = named('line-gap'), sides = named('side-kink');
+  const left = leftNote(first, final, measured), fitted = named('cap-fitted'), gaps = named('line-gap');
   const sleeveCap = named('sleeve-cap'), sleeveWidth = named('sleeve-width');
   const widened = named('cap-widened').filter((name) => !sleeveCap.includes(name) && !sleeveWidth.includes(name));
   const pieces = first.pattern.pieces;
@@ -169,9 +181,6 @@ export function measuredNotes(first: PatternSession, final: PatternSession, meas
     ...otherSleeveNotes(first, sleeveWidth, '소매통과 소매산 높이는'),
     ...gapNotes(pieces.filter(({ name }) => gaps.includes(name)), final.pattern),
     ...neckNotes(first, final, measured),
-    ...pieces.filter(({ name }) => sides.includes(name)).flatMap((piece) => {
-      const next = final.pattern.pieces.find(({ id }) => id === piece.id);
-      return next ? checkLengthSides(piece, next).warning ?? [] : [];
-    }),
+    ...sideNotes(first, final, measured),
   ];
 }
