@@ -57,8 +57,8 @@ function sendCommand(page: AppPage, command: MenuCommand): void {
 }
 
 function connect(page: AppPage): void {
-  const { handlers, ai } = createServices(dialogs, (requestId, text) => {
-    mainWindow?.webContents.send(AI_DRAFT, { requestId, text } satisfies AiDraft);
+  const { handlers, ai } = createServices(dialogs, (requestId, text, isThought) => {
+    mainWindow?.webContents.send(AI_DRAFT, { requestId, text, isThought } satisfies AiDraft);
   });
   registerIpc(ipcMain, handlers, (event) => isAppFrame(event, mainWindow?.webContents, page));
   ipcMain.on(EDIT_TEXT, (event, command: unknown) => {

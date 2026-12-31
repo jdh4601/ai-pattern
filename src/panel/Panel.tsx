@@ -13,6 +13,7 @@ import { ResizeHandle } from './ResizeHandle';
 import { SolutionActions, SolutionView } from './SolutionView';
 import { StreamingAnswer } from './StreamingAnswer';
 import { SymptomList } from './SymptomList';
+import { ThinkingNote } from './ThinkingNote';
 import { useFileDrop } from './useFileDrop';
 import { useRetry } from './useRetry';
 import { useScrollToCurrent } from './useScrollToCurrent';
@@ -26,7 +27,7 @@ function Conversation(props: PanelProps) {
       {(view.step === 'analyzing' || view.step === 'symptoms') && <QuestionBubble question={view.question} />}
       {(view.step === 'analyzing' || view.step === 'proposing') && (
         <>
-          {view.draft && <StreamingAnswer text={view.draft} />}
+          {view.draft ? <StreamingAnswer text={view.draft} /> : view.thought && <ThinkingNote text={view.thought} />}
           <PendingStatus step={view.step} isWriting={Boolean(view.draft)} onCancel={props.onCancel} />
         </>
       )}

@@ -126,8 +126,11 @@ export type AiErrorCode =
   | 'refused' | 'invalid-response' | 'attachment-unreadable' | 'cancelled';
 export interface AiError { code: AiErrorCode; message: string }
 
-/** Receives the checked text of the answer so far. An empty text means that the answer starts over. */
-export type OnDraft = (text: string) => void;
+/**
+ * Receives the checked text of the answer so far. An empty text means that the answer starts over.
+ * `isThought` marks a note about what is being looked at, which is shown only until the answer begins.
+ */
+export type OnDraft = (text: string, isThought?: boolean) => void;
 
 /** Implemented in src/ai and called only from the Electron main process. */
 export interface PatternAdvisor {

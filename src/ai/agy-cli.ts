@@ -16,10 +16,14 @@ import type { CliErrors } from './cli-result';
 import { aiError } from './errors';
 import { extractPdf } from './pdf';
 import type { ModelRequest, SendRequest } from './request';
+import type { Think } from './thinking';
 import { readAgyUsage } from './usage';
 
 /** Measured on 2026-12-31 with a hard question: 55 seconds for ten solutions, against 304 for gemini-4-neon-high. */
 export const AGY_MODEL = 'gemini-helium-medium';
+
+/** Only for the short note that is shown while the answer is worked out. */
+const THOUGHT_MODEL = 'gemini-helium-low';
 
 export interface AgyCliOptions extends CliOptions { model?: string }
 
@@ -211,4 +215,15 @@ export const sendWithAgyCli = (options: AgyCliOptions): SendRequest => async (re
   if (executable === null) return err(AGY_ERRORS.notInstalled);
   if (signal?.aborted) return err(aiError('cancelled'));
   return withTempDir('ai-pattern-agy-', (tempDir) => ask(executable, options, request, tempDir, signal));
+};
+
+export const thinkWithAgy = (options: AgyCliOptions): Think => async (prompt, onText, signal) => {
+  const { executable } = options;
+  if (executable === null) return;
+  await withTempDir('ai-pattern-thought-', async (tempDir) => {
+    const settingsPath = path.join(tempDir, 'settings.json');
+    await writeFile(settingsPath, JSON.stringify(toSettings(null, options.env.HOME || homedir())));
+    const payload: PreparedPayload = { prompt, schemaPath: '', imageDirectory: tempDir, images: [] };
+    await runAgy({ executable, options: { ...options, model: THOUGHT_MODEL }, payload, settingsPath, signal }, prompt, null, onText);
+  });
 };

@@ -151,18 +151,16 @@ describe('backend integration', () => {
     const gpt = await createFakeServer({ events: answering(JSON.stringify(analysisReply)) });
     const askWith = async (body: string) => {
       const gemini = await createFakeAgy(body);
-      const result = await createCliAdvisor({
+      return createCliAdvisor({
         executable: gpt.executable, agyExecutable: gemini.executable, workingDirectory: gpt.directory, env: {},
         readAttachment: async () => err({ message: 'missing' }),
       }).analyze(context, undefined, () => undefined);
-      return { result, argv: (await gemini.lastCall()).argv };
     };
     const first = await askWith(agyResult({ status: 'SUCCESS', response: JSON.stringify(analysisReply), usage: { total_tokens: 500 } }));
-    expect(first.argv).toContain('gemini-helium-medium');
-    expect(first.result.ok && first.result.value.usage?.model).toBe('gemini-helium-medium');
+    expect(first.ok && first.value.usage?.model).toBe('gemini-helium-medium');
     const second = await askWith(agyFailure('RESOURCE_EXHAUSTED: quota exceeded'));
-    expect(second.result.ok).toBe(true);
-    expect(second.result.ok && second.result.value.usage?.model).not.toBe('gemini-helium-medium');
+    expect(second.ok).toBe(true);
+    expect(second.ok && second.value.usage?.model).not.toBe('gemini-helium-medium');
   });
 
   it('reports Gemini usage from agy result event and succeeds normally when usage is malformed', async () => {

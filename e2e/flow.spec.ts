@@ -76,7 +76,8 @@ test('Gemini answers first and without access to files', async () => {
     await expect(page.getByRole('alert')).toBeHidden();
     expect(existsSync(logPath)).toBe(false); // GPT was not asked
     const requests = (await readFile(agyLogPath, 'utf8')).trim().split('\n');
-    expect(requests).toHaveLength(2);
+    // Both answers, and usually a note about what is looked at for each of them.
+    expect(requests.filter((request) => request.includes('[응답 형식]'))).toHaveLength(2);
     for (const request of requests) {
       const { permissions } = (JSON.parse(request) as { settings: { permissions: { allow: string[]; deny: string[] } } }).settings;
       expect(permissions.allow).toEqual([]);

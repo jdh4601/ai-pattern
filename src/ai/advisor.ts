@@ -3,7 +3,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { AiError, AttachmentEvidence, ContextUsage, DiagnosedSymptom, OnDraft, PatternAdvisor, PatternContext, SymptomAnalysis } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
-import { sendWithAgyCli } from './agy-cli';
+import { sendWithAgyCli, thinkWithAgy } from './agy-cli';
 import { sendWithApi } from './api';
 import type { ApiClient } from './api';
 import { readAttachments } from './attachments';
@@ -23,6 +23,7 @@ import {
 import { START_NUMBERS } from './start-values';
 import { finishedSentences } from './reason';
 import type { SendRequest } from './request';
+import { withThoughts } from './thinking';
 
 export type AdvisorClient = ApiClient;
 export interface AdvisorOptions { client: AdvisorClient; readAttachment: ReadAttachment }
@@ -153,8 +154,7 @@ export const createAdvisor = ({ client, readAttachment }: AdvisorOptions): Patte
  */
 export const createCliAdvisor = ({ readAttachment, agyExecutable = null, ...cli }: CliAdvisorOptions): PatternAdvisor => {
   const gpt = sendWithCli(cli);
-  const send = agyExecutable
-    ? sendWithFallback(sendWithAgyCli({ ...cli, executable: agyExecutable }), gpt)
-    : gpt;
-  return createAdvisorWith(send, readAttachment);
+  if (!agyExecutable) return createAdvisorWith(gpt, readAttachment);
+  const agy = { ...cli, executable: agyExecutable };
+  return withThoughts(createAdvisorWith(sendWithFallback(sendWithAgyCli(agy), gpt), readAttachment), thinkWithAgy(agy));
 };

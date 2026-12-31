@@ -36,6 +36,17 @@ describe('while an answer is written', () => {
     expect(screen.getByRole('button', { name: '취소' })).toBeInTheDocument();
   });
 
+  test('what is being looked at is shown until the answer begins', () => {
+    const note = () => screen.queryByLabelText('살펴보는 순서');
+    const thought = '먼저 앞뒤 균형을 봅니다.';
+    const { update } = renderPanel({ view: { step: 'analyzing', question, thought } });
+    play(2000);
+    expect(note()).toHaveTextContent(thought);
+    expect(screen.getByRole('status')).toHaveTextContent('생각하는 중');
+    update({ view: { step: 'analyzing', question, thought, draft: '답변입니다.' } });
+    expect(note()).not.toBeInTheDocument();
+  });
+
   test('a text that starts over replaces the old one', () => {
     const { update } = renderPanel({ view: { step: 'analyzing', question, draft: '첫 번째 답변입니다.' } });
     play(2000);

@@ -69,6 +69,7 @@ API 키가 없으면 이 Mac에 로그인된 Antigravity CLI(`agy`, `gemini-heli
 | AI 응답 형식 검사 | `src/ai/contract.ts` |
 | AI가 쓴 수치 검사 | `src/ai/check-numbers.ts`, `evidence.ts`, `quantities.ts`. 앱의 치수, 질문, 첨부에 없는 수치는 화면에 표시하지 않는다 |
 | 답변을 쓰는 동안 화면에 표시(스트리밍) | `src/ai/draft.ts`가 완성되지 않은 JSON에서 본문을 읽고, `advisor.ts`의 `createDraftReader`가 수치 검사를 통과한 문장만 내보낸다. 화면은 `src/panel/StreamingAnswer.tsx`, 타자 효과는 `typedText.ts` |
+| 답변이 시작되기 전에 보이는 "살펴보는 순서" | `src/ai/thinking.ts`. `agy`는 모델의 생각을 내보내지 않으므로 빠른 모델(`gemini-helium-low`)에 짧은 메모를 따로 받는다. 원인이나 수정 방법은 쓰지 않게 하고, 답변의 첫 문장이 나오면 멈춘다. 화면은 `src/panel/ThinkingNote.tsx` |
 | 모델 컨텍스트 사용량 표시 | `src/ai/usage.ts`가 Codex·Gemini·Claude 응답의 보고된 토큰 사용량을 읽고, `electron/ipc-schemas.ts`의 `contextUsage`로 검사해 화면에 넘긴다. `agy`는 전체 크기를 알려 주지 않아 공식 문서의 값을 쓴다. 화면은 `src/panel/ContextGauge.tsx` |
 | CLI 실행, 시간 제한, 취소 | `src/ai/cli-process.ts`. Codex는 `cli.ts`(스트리밍은 `codex-server.ts`), Gemini는 `agy-cli.ts`, 전환 조건은 `fallback.ts` |
 | CLI 오류 문구 | `src/ai/cli-result.ts`와 `agy-cli.ts`의 오류 표 |

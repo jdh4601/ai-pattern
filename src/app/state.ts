@@ -46,6 +46,8 @@ export type PendingStep = {
   sentSelection?: PatternSelection;
   /** The answer so far, while it is being written. */
   draft?: string;
+  /** What is being looked at, before the answer begins. */
+  thought?: string;
 };
 export type Step = SettledStep | PendingStep;
 
@@ -81,7 +83,7 @@ export type AppAction =
   | { type: 'analyzed'; requestId: string; analysis: SymptomAnalysis }
   | { type: 'propose'; requestId: string; symptomId: SymptomId }
   | { type: 'proposed'; requestId: string; summary: string; cards: readonly SolutionCard[]; evidence: readonly AttachmentEvidence[]; usage?: ContextUsage }
-  | { type: 'drafted'; requestId: string; text: string }
+  | { type: 'drafted'; requestId: string; text: string; isThought?: boolean }
   | { type: 'ai-failed'; requestId: string; error: AiError }
   | { type: 'solution-index'; index: number }
   | { type: 'restored'; conversationId: string | null; title: string; step: SettledStep; turns: readonly ConversationTurn[]; log: readonly LoggedStep[] }
@@ -279,7 +281,8 @@ export function reduce(state: AppState, action: AppAction): AppState {
         step: { name: 'proposing', requestId: action.requestId, question: step.question, previous: step, symptomId: action.symptomId },
       };
     case 'drafted':
-      return isPending(step) && step.requestId === action.requestId ? { ...state, step: { ...step, draft: action.text } } : state;
+      return isPending(step) && step.requestId === action.requestId
+        ? { ...state, step: { ...step, [action.isThought ? 'thought' : 'draft']: action.text } } : state;
     case 'analyzed':
     case 'proposed':
     case 'ai-failed': return settle(state, action);

@@ -69,7 +69,7 @@ describe('createAiService', () => {
     service.cancel('r1');
     write('첫 문장. 둘째 문장.');
     await pending;
-    expect(onDraft.mock.calls).toEqual([['r1', '첫 문장.']]);
+    expect(onDraft.mock.calls).toEqual([['r1', '첫 문장.', undefined]]);
   });
 
   it('cancels only the given request', async () => {

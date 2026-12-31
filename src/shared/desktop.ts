@@ -25,7 +25,7 @@ export interface ConversationSummary { id: string; title: string; updatedAt: str
 export interface ConversationRecord extends ConversationSummary { state: unknown }
 
 /** The checked text of an answer that is still being written. An empty text means that it starts over. */
-export interface AiDraft { requestId: string; text: string }
+export interface AiDraft { requestId: string; text: string; isThought?: boolean }
 
 export type MenuCommand = 'open' | 'export' | 'undo' | 'redo' | 'new-conversation' | 'settings' | 'toggle-panel' | 'toggle-version-history' | 'fit-view';
 
