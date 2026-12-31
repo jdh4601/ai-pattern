@@ -15,6 +15,8 @@ import { MeasureReadoutBadge, MeasureSvgLayer, SnapMarker } from './MeasureOverl
 import { PatternLayer } from './PatternLayer';
 import { CanvasPreviewOverlay } from './CanvasPreviewOverlay';
 import { alignSessionToBase } from './preview-diff';
+import { computePatternDiffBounds, revealChangedBounds } from './review-layout';
+import { ReviewBottomBar, ReviewDecisionBox } from './ReviewOverlay';
 import { UpMarks } from './UpMarks';
 import { ZoomControls } from './ZoomControls';
 import { HorizontalRuler, VerticalRuler } from './Rulers';
@@ -89,6 +91,7 @@ export function PatternCanvas({
   snapMode,
   selection,
   preview,
+  review = null,
   fitRequest,
   onSelect,
   onSnapModeChange,
@@ -103,6 +106,7 @@ export function PatternCanvas({
   const [hoverSnap, setHoverSnap] = useState<SnapResolution | null>(null);
   const [lengthMeasure, setLengthMeasure] = useState<LengthMeasurement | null>(null);
   const [tapeMeasure, setTapeMeasure] = useState<TapeMeasurement | null>(null);
+  const [showOriginal, setShowOriginal] = useState(false);
 
   useNonPassiveWheel(svgRef, setViewport);
   useWindowDrag({
@@ -138,9 +142,13 @@ export function PatternCanvas({
     () => (preview ? alignSessionToBase(session.pattern, preview.after) : null),
     [preview, session.pattern],
   );
+  const diffBounds = useMemo(
+    () => (preview ? computePatternDiffBounds(session.pattern, preview.after.pattern) : null),
+    [preview, session.pattern],
+  );
   const measureSessions = useMemo(
-    () => (alignedAfter ? [session, alignedAfter] : [session]),
-    [session, alignedAfter],
+    () => (alignedAfter && !showOriginal ? [session, alignedAfter] : [session]),
+    [session, alignedAfter, showOriginal],
   );
 
   useEffect(() => {
@@ -150,9 +158,22 @@ export function PatternCanvas({
   }, [tool, session, preview]);
 
   const prevPreviewRef = useRef(preview);
+  const prevRevealPreviewRef = useRef<typeof preview>(null);
   const prevSessionRef = useRef(session);
   const prevFitRequestRef = useRef(fitRequest);
   const hasFittedInitialRef = useRef(false);
+
+  useEffect(() => {
+    setShowOriginal(false);
+    if (!preview || !diffBounds?.unionSheetBounds) {
+      prevRevealPreviewRef.current = preview;
+      return;
+    }
+    if (prevRevealPreviewRef.current === preview) return;
+    prevRevealPreviewRef.current = preview;
+    const unionBounds = diffBounds.unionSheetBounds;
+    setViewport((current) => revealChangedBounds(current, unionBounds, size.width, size.height));
+  }, [preview, diffBounds, size.width, size.height]);
 
   const fitTargetPattern = useMemo(
     () =>
@@ -314,7 +335,7 @@ export function PatternCanvas({
             transform={`translate(${viewport.offsetX}, ${viewport.offsetY}) scale(${viewport.scale})`}
           >
             <PatternLayer pattern={session.pattern} selectedKeys={selectedKeys} />
-            {preview && <CanvasPreviewOverlay basePattern={session.pattern} preview={preview} />}
+            {preview && !showOriginal && <CanvasPreviewOverlay basePattern={session.pattern} preview={preview} />}
             <MeasureSvgLayer
               lengthMeasure={lengthMeasure}
               tapeMeasure={tapeMeasure}
@@ -339,8 +360,26 @@ export function PatternCanvas({
           hoverPoint={hoverSnap?.point ?? null}
           viewport={viewport}
         />
+        {preview && review && (
+          <ReviewDecisionBox
+            review={review}
+            pieces={diffBounds?.pieces ?? []}
+            viewport={viewport}
+            canvasSize={size}
+          />
+        )}
         {session.pattern.pieces.length > 0 && (
           <div className={styles.bottomDock}>
+            {preview && review && (
+              <div className={styles.bottomCenter}>
+                <ReviewBottomBar
+                  review={review}
+                  changedPieceCount={diffBounds?.pieces.length ?? 0}
+                  showOriginal={showOriginal}
+                  onToggleOriginal={() => setShowOriginal((v) => !v)}
+                />
+              </div>
+            )}
             <div className={styles.bottomRight}>
               <ZoomControls
                 scale={viewport.scale}

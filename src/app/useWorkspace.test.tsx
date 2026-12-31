@@ -114,12 +114,15 @@ test('asking and choosing a modifiable diagnosis reaches the solutions', async (
   expect(desktop.propose.mock.calls[0]![1]).toMatchObject({ symptomId: 'neck-tension', question: '카라가 처져요', measurements: m });
 });
 
-test('a proposal that breaks the outline is left out and reported', async () => {
+test('a proposal that breaks the outline is left out and reported in step.skipped instead of notice', async () => {
   const { current, reachSolutions } = setup();
   await reachSolutions();
   const { step } = current().state;
   expect(step.name === 'solutions' && step.cards.map(({ preview }) => preview.adjustment.kind)).toEqual(['narrow-neck', 'match-collar']);
-  expect(current().notice).toContain('1개');
+  expect(step.name === 'solutions' && step.skipped).toEqual([
+    expect.objectContaining({ title: expect.any(String) as string, reason: expect.any(String) as string }),
+  ]);
+  expect(current().notice).toBeNull();
 });
 
 test('no usable proposal is an error, not an empty screen', async () => {

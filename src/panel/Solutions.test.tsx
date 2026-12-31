@@ -64,6 +64,7 @@ const solutions = (
   summary = '제안 요약입니다.',
   evidence: readonly AttachmentEvidence[] = [],
   attachments: readonly AttachmentInfo[] = question.attachments,
+  skipped?: readonly { readonly title: string; readonly reason: string }[],
 ): PanelView => ({
   step: 'solutions',
   question: { ...question, attachments },
@@ -71,6 +72,7 @@ const solutions = (
   cards: list,
   index,
   evidence,
+  ...(skipped ? { skipped } : {}),
 });
 const all = [cards.raise, cards.narrow, cards.match];
 
@@ -292,4 +294,60 @@ test('notes that affect cutting stand above the description with a label, and th
   expect(urgent.compareDocumentPosition(screen.getByText('설명 첫 줄')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const rest = screen.getByRole('region', { name: '확인할 점' });
   expect(within(rest).getAllByRole('listitem').map((item) => item.textContent)).toEqual([warnings[1]]);
+});
+
+test('shows the selected solution title next to the footer actions and lists skipped solutions inside a collapsed details block', async () => {
+  const skipped = [
+    { title: '소매통 6cm 늘리기', reason: '소매산 이음각이 기준을 넘어 적용할 수 없습니다.' },
+    { title: '카라 8cm 줄이기', reason: '카라 길이가 최소 범위를 벗어납니다.' },
+  ];
+  renderPanel({
+    view: solutions(all, 1, '제안 요약입니다.', [], question.attachments, skipped),
+  });
+
+  // Footer shows current solution title next to 돌아가기 / 적용하기
+  const applyButton = screen.getByRole('button', { name: '적용하기' });
+  const footer = applyButton.closest('div')?.parentElement as HTMLElement;
+  expect(within(footer).getByText(cards.narrow.title)).toHaveAttribute('title', cards.narrow.title);
+
+  // Skipped solutions are inside a collapsed <details> with full reasons intact
+  const summary = screen.getByText('제외한 해결안 2개');
+  const details = summary.closest('details') as HTMLDetailsElement;
+  expect(details).toBeInTheDocument();
+  expect(details.open).toBe(false);
+  await userEvent.click(summary);
+  expect(details.open).toBe(true);
+  expect(details).toHaveTextContent('소매통 6cm 늘리기');
+  expect(details).toHaveTextContent('소매산 이음각이 기준을 넘어 적용할 수 없습니다.');
+  expect(details).toHaveTextContent('카라 8cm 줄이기');
+  expect(details).toHaveTextContent('카라 길이가 최소 범위를 벗어납니다.');
+});
+
+test('scrolls the solution header to the top when solutions arrive, unless the user scrolled while proposing', () => {
+  const tops = jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function top(this: Element) {
+    if (this.hasAttribute('data-solution-head')) return { top: 420 } as DOMRect;
+    if (this.hasAttribute('data-current')) return { top: 200 } as DOMRect;
+    return { top: 0 } as DOMRect;
+  });
+
+  try {
+    // 1. User did NOT scroll while proposing -> scrolls [data-solution-head] to top
+    const { update, unmount } = renderPanel({ view: { step: 'proposing', question, draft: '검토 중입니다.' } });
+    const scroller1 = screen.getByTestId('conversation');
+    scroller1.scrollTop = 50;
+    update({ view: solutions(all, 0) });
+    // 50 + (420 - 0 - 14) = 456
+    expect(scroller1.scrollTop).toBe(456);
+    unmount();
+
+    // 2. User manually scrolled while proposing -> keeps their scroll position
+    const second = renderPanel({ view: { step: 'proposing', question, draft: '검토 중입니다.' } });
+    const scroller2 = screen.getByTestId('conversation');
+    scroller2.scrollTop = 90;
+    scroller2.dispatchEvent(new Event('scroll'));
+    second.update({ view: solutions(all, 0) });
+    expect(scroller2.scrollTop).toBe(90);
+  } finally {
+    tops.mockRestore();
+  }
 });

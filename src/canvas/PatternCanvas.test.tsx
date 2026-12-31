@@ -517,7 +517,7 @@ describe('PatternCanvas (Task 4: Cursor-style diff preview overlay)', () => {
       ?.getAttribute('d');
     expect(container.querySelector('[data-part="preview-overlay"]')).not.toBeInTheDocument();
 
-    // Enter preview: base pattern outlines stay identical to session, no dimmed before-edges, orange overlay shows changed parts
+    // Enter preview: base pattern outlines stay identical to session, changed original segments are faint dashed, orange overlay shows new parts
     rerender(<PatternCanvas {...baseProps} preview={preview} />);
     expect(
       container.querySelector('[data-piece-id="front"] [data-part="outline"]')?.getAttribute('d'),
@@ -525,7 +525,11 @@ describe('PatternCanvas (Task 4: Cursor-style diff preview overlay)', () => {
     expect(
       container.querySelector('[data-piece-id="collar"] [data-part="outline"]')?.getAttribute('d'),
     ).toBe(collarOutlineBefore);
-    expect(container.querySelectorAll('[data-part="preview-before-edge"]')).toHaveLength(0);
+    const beforeEdges = [...container.querySelectorAll('[data-part="preview-before-edge"]')];
+    expect(beforeEdges.length).toBeGreaterThan(0);
+    expect(beforeEdges.some((e) => e.getAttribute('data-piece-id') === 'front')).toBe(true);
+    expect(beforeEdges.some((e) => e.getAttribute('data-piece-id') === 'collar')).toBe(true);
+    expect(beforeEdges.some((e) => e.getAttribute('data-piece-id') === 'back')).toBe(false);
 
     const afterEdges = [...container.querySelectorAll('[data-part="preview-after-edge"]')];
     expect(afterEdges.length).toBeGreaterThan(0);
@@ -867,6 +871,97 @@ describe('PatternCanvas (Item 2: auto-fit on measured size and bottom-right zoom
     empty.pattern.pieces = [];
     render(<PatternCanvas {...makeProps({ session: empty })} />);
     expect(screen.queryByRole('button', { name: '전체 보기' })).not.toBeInTheDocument();
+  });
+});
+
+describe('PatternCanvas (Item 1: on-drawing decision box, bottom review bar, and original toggle)', () => {
+  it('shows the decision box near changed lines and the bottom review bar, and toggles original shape visibility', () => {
+    const before = createSampleSession();
+    const preview = createNeckRaisePreview(before);
+    const onApply = jest.fn();
+    const onCancel = jest.fn();
+    const onIndexChange = jest.fn();
+    const onSelect = jest.fn();
+    const title = '앞목 중심을 5mm 올리고 카라 달림선을 함께 줄이기';
+
+    const { container, rerender } = render(
+      <PatternCanvas
+        {...makeProps({
+          session: before,
+          preview,
+          onSelect,
+          review: {
+            title,
+            index: 0,
+            count: 3,
+            hasCutWarnings: true,
+            onIndexChange,
+            onApply,
+            onCancel,
+          },
+        })}
+      />,
+    );
+
+    // Decision box shows full title in title attribute, cut warning text, and [취소] [적용]
+    const decisionBox = screen.getByRole('region', { name: '해결안 결정' });
+    expect(decisionBox).toHaveTextContent(title);
+    expect(decisionBox.querySelector(`[title="${title}"]`)).toBeInTheDocument();
+    expect(decisionBox).toHaveTextContent('확인 필요');
+
+    fireEvent.click(screen.getByRole('button', { name: '적용' }));
+    expect(onApply).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    // Dragging or wheeling over decision box does not trigger canvas drag selection
+    fireEvent.mouseDown(decisionBox, { button: 0, clientX: 200, clientY: 200 });
+    fireEvent.mouseMove(window, { clientX: 300, clientY: 300 });
+    fireEvent.mouseUp(window, { clientX: 300, clientY: 300 });
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // Bottom review bar shows changed piece count, pager, and original toggle (no duplicate apply button)
+    const reviewBar = screen.getByRole('region', { name: '해결안 탐색' });
+    expect(reviewBar).toHaveTextContent('바뀌는 조각 2개');
+    expect(reviewBar).toHaveTextContent('1 / 3');
+    expect(reviewBar.querySelector('button[aria-label="이전 안"]')).toBeDisabled();
+    fireEvent.click(reviewBar.querySelector('button[aria-label="다음 안"]')!);
+    expect(onIndexChange).toHaveBeenCalledWith(1);
+
+    const toggleOriginal = screen.getByRole('button', { name: '원래 모양 보기' });
+    expect(toggleOriginal).toHaveAttribute('aria-pressed', 'false');
+    expect(container.querySelector('[data-part="preview-overlay"]')).toBeInTheDocument();
+
+    // Toggling original shape hides ONLY the orange/dashed preview overlay
+    fireEvent.click(toggleOriginal);
+    expect(toggleOriginal).toHaveAttribute('aria-pressed', 'true');
+    expect(container.querySelector('[data-part="preview-overlay"]')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '해결안 결정' })).toBeInTheDocument();
+
+    // Switching to another preview automatically shows the new orange preview again
+    const otherPreview = createCollarMatchPreview(before);
+    rerender(
+      <PatternCanvas
+        {...makeProps({
+          session: before,
+          preview: otherPreview,
+          onSelect,
+          review: {
+            title: '카라만 맞추기',
+            index: 1,
+            count: 3,
+            hasCutWarnings: false,
+            onIndexChange,
+            onApply,
+            onCancel,
+          },
+        })}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '원래 모양 보기' })).toHaveAttribute('aria-pressed', 'false');
+    expect(container.querySelector('[data-part="preview-overlay"]')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '해결안 결정' })).not.toHaveTextContent('확인 필요');
+    expect(screen.getByRole('region', { name: '해결안 탐색' })).toHaveTextContent('바뀌는 조각 1개');
   });
 });
 

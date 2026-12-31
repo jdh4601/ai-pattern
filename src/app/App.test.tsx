@@ -197,15 +197,58 @@ test('compare selects a proposal without applying and can reopen after undo', as
   expect(within(dialog).getAllByRole('button', { name: /^해결안 \d+/ })).toHaveLength(3);
   fireEvent.click(within(dialog).getByRole('button', { name: '해결안 3 앞목 4mm 올리기' }));
   expect(dialog).not.toBeInTheDocument();
-  expect(screen.getByText('3 / 3')).toBeInTheDocument();
+  const panel = screen.getByRole('complementary', { name: '도우미' });
+  expect(within(panel).getByText('3 / 3')).toBeInTheDocument();
+  expect(within(screen.getByRole('region', { name: '해결안 탐색' })).getByText('3 / 3')).toBeInTheDocument();
   expect(desktop.appendVersion).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '모두 비교' }));
+  // Decision box and bottom review bar are hidden while compare view is open
+  expect(screen.queryByRole('region', { name: '해결안 결정' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: '해결안 탐색' })).not.toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole('button', { name: '해결안 3 앞목 4mm 올리기' }), { key: 'Escape' });
   expect(screen.queryByRole('dialog', { name: '해결안 비교' })).not.toBeInTheDocument();
-  expect(screen.getByText('3 / 3')).toBeInTheDocument();
+  expect(within(panel).getByText('3 / 3')).toBeInTheDocument();
+  // Collapsing the panel keeps the decision box and bottom review bar visible on the drawing
+  fireEvent.click(screen.getByRole('button', { name: '창 접기' }));
+  expect(screen.getByRole('region', { name: '해결안 결정' })).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: '해결안 탐색' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '대화 열기' }));
   fireEvent.click(screen.getByRole('button', { name: '적용하기' }));
   expect(screen.queryByRole('button', { name: '모두 비교' })).not.toBeInTheDocument();
   await triggerMenu('undo');
   expect(screen.getByRole('button', { name: '모두 비교' })).toBeInTheDocument();
-  expect(screen.getByText('3 / 3')).toBeInTheDocument();
+  expect(within(screen.getByRole('complementary', { name: '도우미' })).getByText('3 / 3')).toBeInTheDocument();
+});
+
+test('moves skipped proposals from a floating notice into a collapsed details block in the panel', async () => {
+  const { desktop, triggerMenu } = createDesktop();
+  desktop.analyze.mockResolvedValueOnce(ok({
+    conversationTitle: '제외 테스트', heading: '진단', intro: '요약',
+    symptoms: [{ id: 's1', title: '당김', summary: '당김', checkPoint: '확인', canModify: true }], evidence: [],
+  }));
+  desktop.propose.mockResolvedValueOnce(ok({
+    summary: '요약', evidence: [],
+    proposals: [
+      {
+        adjustment: { kind: 'match-collar' }, title: '카라 맞춤', guide: '안내',
+        description: ['설명'], appliedSummary: '완료', reason: '',
+      },
+      {
+        adjustment: { kind: 'raise-front-neck', mm: 500 }, title: '앞목 과도하게 올리기', guide: '안내',
+        description: ['설명'], appliedSummary: '완료', reason: '',
+      },
+    ],
+  }));
+  render(<App desktop={desktop} />);
+  await triggerMenu('open');
+  fireEvent.change(screen.getByRole('textbox', { name: '질문' }), { target: { value: '질문' } });
+  fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+  fireEvent.click(await screen.findByRole('button', { name: /당김/ }));
+
+  const summary = await screen.findByText('제외한 해결안 1개');
+  const details = summary.closest('details') as HTMLDetailsElement;
+  expect(details.open).toBe(false);
+  expect(details).toHaveTextContent('앞목 과도하게 올리기');
+  // Floating status notice over drawing must not appear for skipped proposals
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });

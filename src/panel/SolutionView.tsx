@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react';
 
 import type { AttachmentEvidence, AttachmentInfo } from '../shared/ai';
 import type { SolutionPreview } from '../shared/pattern';
-import type { ReadCard, SolutionCard } from '../shared/ui';
+import type { ReadCard, SkippedSolution, SolutionCard } from '../shared/ui';
 import { EvidenceDetails } from './EvidenceDetails';
 import { InlineMarkdown, Markdown } from './Markdown';
 import { measureColumns } from './measureColumns';
@@ -15,6 +15,7 @@ interface SolutionViewProps {
   cards: readonly SolutionCard[];
   index: number;
   evidence: readonly AttachmentEvidence[];
+  skipped?: readonly SkippedSolution[];
   attachments: readonly AttachmentInfo[];
   renderDrawing(preview: SolutionPreview): ReactNode;
   onIndexChange(index: number): void;
@@ -100,7 +101,24 @@ export function PastSolutions({ summary, cards }: { summary: string; cards: read
   );
 }
 
-export function SolutionView({ summary, cards, index, evidence, attachments, renderDrawing, onIndexChange, isComparing, onCompare }: SolutionViewProps) {
+function SkippedSolutions({ skipped }: { skipped?: readonly SkippedSolution[] }) {
+  if (!skipped || skipped.length === 0) return null;
+  return (
+    <details className={styles.skipped}>
+      <summary>제외한 해결안 {skipped.length}개</summary>
+      <dl className={styles.skippedList}>
+        {skipped.map(({ title, reason }, i) => (
+          <div key={`${i}-${title}`}>
+            <dt>{title}</dt>
+            <dd>{reason}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+export function SolutionView({ summary, cards, index, evidence, skipped, attachments, renderDrawing, onIndexChange, isComparing, onCompare }: SolutionViewProps) {
   const card = cards[index];
   if (!card) {
     return (
@@ -109,13 +127,14 @@ export function SolutionView({ summary, cards, index, evidence, attachments, ren
           <Markdown text={summary || '이 패턴에 안전하게 적용할 수 있는 해결안이 없습니다.'} />
         </div>
         <EvidenceDetails evidence={evidence} attachments={attachments} />
+        <SkippedSolutions skipped={skipped} />
       </div>
     );
   }
   return (
     <div>
       {summary.trim() !== '' && <div className={styles.summary}><Markdown text={summary} /></div>}
-      <div className={styles.head}>
+      <div className={styles.head} data-solution-head="">
         <SolutionLabel guide={card.guide} />
         <Pager index={index} count={cards.length} onIndexChange={onIndexChange} />
       </div>
@@ -124,18 +143,24 @@ export function SolutionView({ summary, cards, index, evidence, attachments, ren
       <SolutionBody card={card} seamTable={<SeamTable seams={card.preview.seams ?? []} questions={card.preview.seamQuestions ?? []} />} />
       <div className={styles.evidenceWrap}>
         <EvidenceDetails evidence={evidence} attachments={attachments} />
+        <SkippedSolutions skipped={skipped} />
       </div>
     </div>
   );
 }
 
-interface SolutionActionsProps { canApply: boolean; isComparing: boolean; onBack(): void; onApply(): void }
+interface SolutionActionsProps { title?: string; canApply: boolean; isComparing: boolean; onBack(): void; onApply(): void }
 
-export function SolutionActions({ canApply, isComparing, onBack, onApply }: SolutionActionsProps) {
+export function SolutionActions({ title, canApply, isComparing, onBack, onApply }: SolutionActionsProps) {
   return (
     <div className={styles.footer}>
-      <button type="button" className={styles.back} onClick={onBack}>돌아가기</button>
-      {canApply && <button type="button" className={styles.apply} disabled={isComparing} onClick={onApply}>적용하기</button>}
+      {canApply && title && (
+        <span className={styles.footerTitle} title={title}>{title}</span>
+      )}
+      <div className={styles.footerButtons}>
+        <button type="button" className={styles.back} onClick={onBack}>돌아가기</button>
+        {canApply && <button type="button" className={styles.apply} disabled={isComparing} onClick={onApply}>적용하기</button>}
+      </div>
     </div>
   );
 }

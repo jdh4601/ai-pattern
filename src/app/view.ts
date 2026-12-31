@@ -8,8 +8,8 @@ export function toPanelView({ step, failedSymptomId }: AppState): PanelView {
     case 'proposing': return { step: step.name, question: step.question, draft: step.draft, thought: step.thought };
     case 'symptoms': return { step: 'symptoms', question: step.question, analysis: step.analysis, failedSymptomId };
     case 'solutions': {
-      const { question, summary, cards, index, evidence } = step;
-      return { step: 'solutions', question, summary, cards, index, evidence };
+      const { question, summary, cards, index, evidence, skipped } = step;
+      return { step: 'solutions', question, summary, cards, index, evidence, ...(skipped && skipped.length > 0 ? { skipped } : {}) };
     }
     case 'applied': {
       const card = step.from.cards[step.from.index];

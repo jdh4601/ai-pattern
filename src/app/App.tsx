@@ -43,6 +43,17 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   if (compareFor && compareFor !== cards) setCompareFor(null);
   const comparing = compareFor !== null && compareFor === cards && cards.length > 1;
   const shownCard = step.name === 'solutions' ? step.cards[step.index] : undefined;
+  const review = step.name === 'solutions' && shownCard && !comparing
+    ? {
+        title: shownCard.title,
+        index: step.index,
+        count: step.cards.length,
+        hasCutWarnings: (shownCard.preview.cutWarnings?.length ?? 0) > 0,
+        onIndexChange: workspace.showSolution,
+        onApply: workspace.apply,
+        onCancel: workspace.back,
+      }
+    : null;
   const session = document?.session ?? EMPTY_SESSION;
   const overview = useMemo(() => (document ? seamEngine.measureSeams(document.session) : { seams: [], questions: [] }), [document]);
   const originals = useMemo(() => {
@@ -93,6 +104,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                   snapMode={snapMode}
                   selection={selection}
                   preview={shownCard?.preview ?? null}
+                  review={review}
                   fitRequest={workspace.fitRequest}
                   onSelect={workspace.selectOnDrawing}
                   onSnapModeChange={setSnapMode}

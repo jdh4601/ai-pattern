@@ -12,6 +12,16 @@ export interface PatternSelection { areas: readonly SelectedArea[] }
 
 // ---- src/canvas/index.ts exports PatternCanvas, Toolbar, StatusBar, SolutionDrawing ----
 
+export interface SolutionReview {
+  readonly title: string;
+  readonly index: number;
+  readonly count: number;
+  readonly hasCutWarnings: boolean;
+  onIndexChange(index: number): void;
+  onApply(): void;
+  onCancel(): void;
+}
+
 export interface PatternCanvasProps {
   session: PatternSession;
   engine: Pick<PatternEngine, 'selectEdges' | 'snap'>;
@@ -20,7 +30,9 @@ export interface PatternCanvasProps {
   selection: PatternSelection;
   /** Draws `after`, with the changed edges highlighted and the original edges faint. */
   preview: SolutionPreview | null;
-  /** Each increase fits the main pieces into the view. The first value does nothing. */
+  /** On-drawing decision box and bottom bar while reviewing a solution; null during compare or outside solutions. */
+  review?: SolutionReview | null;
+  /** Each increase fits all pieces into the view. The first value does nothing. */
   fitRequest: number;
   /** The whole new selection. Shift + drag adds an area to the current ones, and no areas clears the selection. */
   onSelect(selection: PatternSelection): void;
@@ -76,6 +88,11 @@ export interface MeasuredChange extends Pick<SolutionPreview, 'measurementsBefor
 /** A solution that can still be read but not chosen. */
 export interface ReadCard extends Omit<SolutionCard, 'preview'> { preview: MeasuredChange }
 
+export interface SkippedSolution {
+  readonly title: string;
+  readonly reason: string;
+}
+
 export type PanelView =
   | { step: 'compose' }
   /** `draft` is the checked text of the answer so far, `thought` what is being looked at before it begins. */
@@ -85,6 +102,7 @@ export type PanelView =
   | {
       step: 'solutions'; question: SentQuestion; summary: string; cards: readonly SolutionCard[]; index: number;
       evidence: readonly AttachmentEvidence[];
+      skipped?: readonly SkippedSolution[];
     }
   | { step: 'applied'; card: SolutionCard };
 
