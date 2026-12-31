@@ -48,7 +48,13 @@ export function checkMeasurements(engine: PatternEngine, screen: Screen, session
   if (notices.length > 0) screen.showNotice(notices.join(' '));
 }
 
-export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Screen, stopRequest: (requestId: string) => Promise<void>) {
+export function useFiles(
+  desktop: DesktopApi,
+  engine: PatternEngine,
+  screen: Screen,
+  stopRequest: (requestId: string) => Promise<void>,
+  onOpened?: () => void,
+) {
   const openFile = (file: OpenedDxf, options: OpenOptions = {}) => {
     const opened = engine.open(file.text, {
       ...options, ...(file.pieceUp ? { pieceUp: file.pieceUp } : {}), ...(file.seamPairs ? { seamPairs: file.seamPairs } : {}),
@@ -64,6 +70,7 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
     if (isPending(step)) void stopRequest(step.requestId);
     screen.leave();
     screen.dispatch({ type: 'opened', documentId: file.documentId, fileName: file.fileName, session: opened.value });
+    onOpened?.();
     screen.showNotice(null);
     checkMeasurements(engine, screen, opened.value);
   };

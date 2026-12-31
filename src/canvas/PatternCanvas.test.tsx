@@ -517,7 +517,7 @@ describe('PatternCanvas (Task 4: Cursor-style diff preview overlay)', () => {
       ?.getAttribute('d');
     expect(container.querySelector('[data-part="preview-overlay"]')).not.toBeInTheDocument();
 
-    // Enter preview: base pattern outlines stay identical to session, no dimmed before-edges, orange overlay shows changed parts
+    // Enter preview: base pattern outlines stay identical to session, changed original segments are faint dashed, orange overlay shows new parts
     rerender(<PatternCanvas {...baseProps} preview={preview} />);
     expect(
       container.querySelector('[data-piece-id="front"] [data-part="outline"]')?.getAttribute('d'),
@@ -525,7 +525,11 @@ describe('PatternCanvas (Task 4: Cursor-style diff preview overlay)', () => {
     expect(
       container.querySelector('[data-piece-id="collar"] [data-part="outline"]')?.getAttribute('d'),
     ).toBe(collarOutlineBefore);
-    expect(container.querySelectorAll('[data-part="preview-before-edge"]')).toHaveLength(0);
+    const beforeEdges = [...container.querySelectorAll('[data-part="preview-before-edge"]')];
+    expect(beforeEdges.length).toBeGreaterThan(0);
+    expect(beforeEdges.some((e) => e.getAttribute('data-piece-id') === 'front')).toBe(true);
+    expect(beforeEdges.some((e) => e.getAttribute('data-piece-id') === 'collar')).toBe(true);
+    expect(beforeEdges.some((e) => e.getAttribute('data-piece-id') === 'back')).toBe(false);
 
     const afterEdges = [...container.querySelectorAll('[data-part="preview-after-edge"]')];
     expect(afterEdges.length).toBeGreaterThan(0);
@@ -763,21 +767,431 @@ describe('PatternCanvas (cross-review fixes 1-6)', () => {
     expect(selectEdges).toHaveBeenCalledTimes(1);
   });
 
-  it('#6 fits primary pieces when fitRequest increases, without altering initial open viewport', () => {
+  it('#6 fits all pieces when fitRequest increases, without fitting before container size is measured', () => {
     const props = makeProps({ fitRequest: 3 });
     const { container, rerender } = render(<PatternCanvas {...props} />);
     const stage = container.querySelector('[data-part="viewport-stage"]');
 
-    // Initial render ignores initial fitRequest value and keeps Figma opening viewport
+    // Initial render has unknown (0x0) container size in jsdom, so it keeps DEFAULT_VIEWPORT
     expect(stage).toHaveAttribute('transform', 'translate(82.8, 36) scale(1.08)');
 
-    // Increasing fitRequest (e.g. Cmd+0) fits primary pieces into 958x750
+    // Increasing fitRequest (e.g. Cmd+0) fits ALL pieces (including distant sleeve) into 958x750
     rerender(<PatternCanvas {...props} fitRequest={4} />);
     const fittedTransform = stage?.getAttribute('transform') ?? '';
     expect(fittedTransform).not.toBe('translate(82.8, 36) scale(1.08)');
     const scale = Number(fittedTransform.match(/scale\(([^)]+)\)/)?.[1]);
-    expect(scale).toBeGreaterThan(0.82);
-    expect(scale).toBeLessThan(0.95);
+    expect(scale).toBeCloseTo(878 / 1250, 3);
+  });
+});
+
+describe('PatternCanvas (Item 2: auto-fit on measured size and bottom-right zoom controls)', () => {
+  it('waits until the viewport container reports a non-zero size, then fits all pieces automatically once', () => {
+    let rect = { width: 0, height: 0 } as DOMRect;
+    let observerCallback: ResizeObserverCallback | null = null;
+    const origRO = globalThis.ResizeObserver;
+    const rectSpy = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => rect);
+    globalThis.ResizeObserver = class {
+      constructor(cb: ResizeObserverCallback) { observerCallback = cb; }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+
+    try {
+      const { container } = render(<PatternCanvas {...makeProps()} />);
+      const stage = container.querySelector('[data-part="viewport-stage"]');
+      // First render has 0x0 size -> must NOT fit yet
+      expect(stage).toHaveAttribute('transform', 'translate(82.8, 36) scale(1.08)');
+
+      // Container gets measured at 1000x700 -> fits all pieces (1250x760 -> scale = (1000-80)/1250 = 0.736)
+      rect = { width: 1000, height: 700 } as DOMRect;
+      act(() => {
+        observerCallback?.([] as ResizeObserverEntry[], {} as ResizeObserver);
+      });
+      const scaleAfterMeasure = Number((stage?.getAttribute('transform') ?? '').match(/scale\(([^)]+)\)/)?.[1]);
+      expect(scaleAfterMeasure).toBeCloseTo((1000 - 80) / 1250, 3);
+
+      // Subsequent resize does NOT clobber the user's current zoom
+      fireEvent.click(screen.getByRole('button', { name: '확대' }));
+      const zoomedTransform = stage?.getAttribute('transform');
+      rect = { width: 800, height: 700 } as DOMRect;
+      act(() => {
+        observerCallback?.([] as ResizeObserverEntry[], {} as ResizeObserver);
+      });
+      expect(stage?.getAttribute('transform')).toBe(zoomedTransform);
+    } finally {
+      rectSpy.mockRestore();
+      globalThis.ResizeObserver = origRO;
+    }
+  });
+
+  it('provides [-], zoom %, [+], and [전체 보기] controls centered on screen with min/max disabled states', () => {
+    const props = makeProps();
+    const { container } = render(<PatternCanvas {...props} />);
+    const stage = container.querySelector('[data-part="viewport-stage"]');
+
+    const zoomOut = screen.getByRole('button', { name: '축소' });
+    const zoomIn = screen.getByRole('button', { name: '확대' });
+    const fitAll = screen.getByRole('button', { name: '전체 보기' });
+    const readout = screen.getByTestId('zoom-percent');
+
+    expect(readout).toHaveTextContent('108%');
+    expect(zoomOut).toBeEnabled();
+    expect(zoomIn).toBeEnabled();
+
+    // Zoom in around center (958/2, 750/2)
+    fireEvent.click(zoomIn);
+    expect(readout).toHaveTextContent('135%');
+    const afterZoomIn = stage?.getAttribute('transform') ?? '';
+    expect(Number(afterZoomIn.match(/scale\(([^)]+)\)/)?.[1])).toBeCloseTo(1.08 * 1.25, 4);
+
+    // Zoom out returns to 108%
+    fireEvent.click(zoomOut);
+    expect(readout).toHaveTextContent('108%');
+
+    // Fit all sets scale to 878/1250 (~70%)
+    fireEvent.click(fitAll);
+    expect(readout).toHaveTextContent('70%');
+
+    // Repeated zoom out hits MIN_SCALE and disables [-]
+    for (let i = 0; i < 20; i += 1) fireEvent.click(zoomOut);
+    expect(zoomOut).toBeDisabled();
+    expect(zoomIn).toBeEnabled();
+    expect(readout).toHaveTextContent('15%');
+
+    // Repeated zoom in hits MAX_SCALE and disables [+]
+    for (let i = 0; i < 30; i += 1) fireEvent.click(zoomIn);
+    expect(zoomIn).toBeDisabled();
+    expect(zoomOut).toBeEnabled();
+    expect(readout).toHaveTextContent('2000%');
+  });
+
+  it('hides zoom controls when there are no pattern pieces', () => {
+    const empty = createSampleSession();
+    empty.pattern.pieces = [];
+    render(<PatternCanvas {...makeProps({ session: empty })} />);
+    expect(screen.queryByRole('button', { name: '전체 보기' })).not.toBeInTheDocument();
+  });
+
+  it('fits patterns wider than 6m below 15%, disables [-] at effectiveMinScale, and handles [+] and wheel smoothly', () => {
+    const huge = createSampleSession();
+    const basePiece = huge.pattern.pieces[0]!;
+    huge.pattern.pieces = [
+      {
+        ...basePiece,
+        outline: [
+          { x: 0, y: 0 },
+          { x: 7000, y: 0 },
+          { x: 7000, y: 800 },
+          { x: 0, y: 800 },
+        ],
+      },
+    ];
+    huge.pattern.placements = [{ pieceId: basePiece.id, matrix: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } }];
+
+    render(<PatternCanvas {...makeProps({ session: huge })} />);
+    const svg = screen.getByRole('img', { name: '패턴 도면' });
+    const zoomOut = screen.getByRole('button', { name: '축소' });
+    const zoomIn = screen.getByRole('button', { name: '확대' });
+    const fitAll = screen.getByRole('button', { name: '전체 보기' });
+    const readout = screen.getByTestId('zoom-percent');
+
+    fireEvent.click(fitAll);
+    // (958 - 80) / 7000 = 0.1254 -> 13% (< 15%)
+    expect(readout).toHaveTextContent('13%');
+    expect(zoomOut).toBeDisabled();
+    expect(zoomIn).toBeEnabled();
+
+    // Wheel zoom out while at effectiveMinScale stays at 13% (never jumps up to 15%)
+    dispatchWheel(svg, { deltaY: 120, wheelDeltaY: -120, clientX: 400, clientY: 300 });
+    expect(readout).toHaveTextContent('13%');
+    expect(zoomOut).toBeDisabled();
+
+    // [+] zooms in cleanly and re-enables [-]
+    fireEvent.click(zoomIn);
+    expect(readout).toHaveTextContent('16%');
+    expect(zoomOut).toBeEnabled();
+
+    // [-] returns cleanly to 13% and disables [-] again
+    fireEvent.click(zoomOut);
+    expect(readout).toHaveTextContent('13%');
+    expect(zoomOut).toBeDisabled();
+  });
+});
+
+describe('PatternCanvas (Item 1: on-drawing decision box, bottom review bar, and original toggle)', () => {
+  it('shows the decision box near changed lines and the bottom review bar, and toggles original shape visibility', () => {
+    const before = createSampleSession();
+    const preview = createNeckRaisePreview(before);
+    const onApply = jest.fn();
+    const onCancel = jest.fn();
+    const onIndexChange = jest.fn();
+    const onSelect = jest.fn();
+    const title = '앞목 중심을 5mm 올리고 카라 달림선을 함께 줄이기';
+
+    const { container, rerender } = render(
+      <PatternCanvas
+        {...makeProps({
+          session: before,
+          preview,
+          onSelect,
+          review: {
+            title,
+            index: 0,
+            count: 3,
+            cutWarnings: [
+              '소매산을 함께 확인해 주세요. 시접 여유도 점검하세요.',
+              '노치 위치를 확인해 주세요.',
+            ],
+            onIndexChange,
+            onApply,
+            onCancel,
+          },
+        })}
+      />,
+    );
+
+    // Decision box shows full title in title attribute, cut warning text + first sentence + '외 1개', and [취소] [적용]
+    const decisionBox = screen.getByRole('region', { name: '해결안 결정' });
+    expect(decisionBox).toHaveTextContent(title);
+    expect(decisionBox.querySelector(`[title="${title}"]`)).toBeInTheDocument();
+    expect(decisionBox).toHaveTextContent('확인 필요');
+    expect(decisionBox).toHaveTextContent('소매산을 함께 확인해 주세요.');
+    expect(decisionBox).not.toHaveTextContent('시접 여유도 점검하세요.');
+    expect(decisionBox).toHaveTextContent('외 1개');
+    const warningEl = decisionBox.querySelector('[data-part="cut-warning-summary"]');
+    expect(warningEl).toHaveAttribute(
+      'title',
+      '소매산을 함께 확인해 주세요. 시접 여유도 점검하세요.\n노치 위치를 확인해 주세요.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '적용' }));
+    expect(onApply).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    // Dragging or wheeling over decision box does not trigger canvas drag selection
+    fireEvent.mouseDown(decisionBox, { button: 0, clientX: 200, clientY: 200 });
+    fireEvent.mouseMove(window, { clientX: 300, clientY: 300 });
+    fireEvent.mouseUp(window, { clientX: 300, clientY: 300 });
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // Bottom review bar shows changed piece count, pager, and original toggle (no duplicate apply button)
+    const reviewBar = screen.getByRole('region', { name: '해결안 탐색' });
+    expect(reviewBar).toHaveTextContent('바뀌는 조각 2개');
+    expect(reviewBar).toHaveTextContent('1 / 3');
+    expect(reviewBar.querySelector('button[aria-label="이전 안"]')).toBeDisabled();
+    fireEvent.click(reviewBar.querySelector('button[aria-label="다음 안"]')!);
+    expect(onIndexChange).toHaveBeenCalledWith(1);
+
+    const toggleOriginal = screen.getByRole('button', { name: '원래 모양 보기' });
+    expect(toggleOriginal).toHaveAttribute('aria-pressed', 'false');
+    expect(container.querySelector('[data-part="preview-overlay"]')).toBeInTheDocument();
+
+    // Toggling original shape hides ONLY the orange/dashed preview overlay
+    fireEvent.click(toggleOriginal);
+    expect(toggleOriginal).toHaveAttribute('aria-pressed', 'true');
+    expect(container.querySelector('[data-part="preview-overlay"]')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '해결안 결정' })).toBeInTheDocument();
+
+    // Switching to another preview automatically shows the new orange preview again
+    const otherPreview = createCollarMatchPreview(before);
+    rerender(
+      <PatternCanvas
+        {...makeProps({
+          session: before,
+          preview: otherPreview,
+          onSelect,
+          review: {
+            title: '카라만 맞추기',
+            index: 1,
+            count: 3,
+            cutWarnings: [],
+            onIndexChange,
+            onApply,
+            onCancel,
+          },
+        })}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '원래 모양 보기' })).toHaveAttribute('aria-pressed', 'false');
+    expect(container.querySelector('[data-part="preview-overlay"]')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '해결안 결정' })).not.toHaveTextContent('확인 필요');
+    expect(screen.getByRole('region', { name: '해결안 탐색' })).toHaveTextContent('바뀌는 조각 1개');
+  });
+
+  it('auto-focuses [적용] with Enter hint, applies on Enter from button or body, respects guards, and restores focus on pointer nav only', () => {
+    const before = createSampleSession();
+    const preview = createNeckRaisePreview(before);
+    const onApply = jest.fn();
+    const onCancel = jest.fn();
+    const onIndexChange = jest.fn();
+
+    const makeReview = (overrides = {}) => ({
+      title: '앞목 올리기',
+      index: 0,
+      count: 3,
+      cutWarnings: [] as readonly string[],
+      onIndexChange,
+      onApply,
+      onCancel,
+      ...overrides,
+    });
+
+    // 1. Auto-focuses [적용] when solutions appear (also when empty composer textarea had focus)
+    const { rerender, unmount } = render(
+      <div>
+        <textarea aria-label="질문" defaultValue="" />
+        <PatternCanvas {...makeProps({ session: before, preview: null })} />
+      </div>,
+    );
+    const emptyComposer = screen.getByRole('textbox', { name: '질문' });
+    emptyComposer.focus();
+    expect(emptyComposer).toHaveFocus();
+
+    rerender(
+      <div>
+        <textarea aria-label="질문" defaultValue="" />
+        <PatternCanvas {...makeProps({ session: before, preview, review: makeReview() })} />
+      </div>,
+    );
+    const applyBtn = screen.getByRole('button', { name: '적용' });
+    expect(applyBtn).toHaveAttribute('aria-keyshortcuts', 'Enter');
+    expect(applyBtn).toHaveTextContent('적용↵');
+    expect(applyBtn).toHaveFocus();
+
+    // Mouse click on [다음 안] (detail: 1) returns focus to [적용]; keyboard click (detail: 0) keeps focus
+    const nextBtn = screen.getByRole('button', { name: '다음 안' });
+    nextBtn.focus();
+    fireEvent.click(nextBtn, { detail: 1 });
+    expect(applyBtn).toHaveFocus();
+
+    nextBtn.focus();
+    fireEvent.click(nextBtn, { detail: 0 });
+    expect(nextBtn).toHaveFocus();
+
+    // Mouse click on [원래 모양 보기] returns focus to [적용]
+    const toggleBtn = screen.getByRole('button', { name: '원래 모양 보기' });
+    toggleBtn.focus();
+    fireEvent.click(toggleBtn, { detail: 1 });
+    expect(applyBtn).toHaveFocus();
+
+    // Enter when focus is on [취소] does NOT apply
+    const cancelBtn = screen.getByRole('button', { name: '취소' });
+    cancelBtn.focus();
+    fireEvent.keyDown(cancelBtn, { key: 'Enter' });
+    expect(onApply).not.toHaveBeenCalled();
+
+    // Repeated Enter (event.repeat) is ignored
+    cancelBtn.blur();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(window, { key: 'Enter', repeat: true });
+    expect(onApply).not.toHaveBeenCalled();
+
+    // Enter on document.body applies once (and second immediate Enter does not double-apply)
+    fireEvent.keyDown(window, { key: 'Enter', repeat: false });
+    fireEvent.keyDown(window, { key: 'Enter', repeat: false });
+    expect(onApply).toHaveBeenCalledTimes(1);
+    unmount();
+
+    // 2. Non-empty composer, other inputs, open dialog, and IME composition block focus & Enter apply
+    onApply.mockClear();
+    const second = render(
+      <div>
+        <textarea aria-label="질문" defaultValue="작성 중인 질문" />
+        <input aria-label="다른 입력" defaultValue="" />
+        <PatternCanvas {...makeProps({ session: before, preview: null })} />
+      </div>,
+    );
+    const filledComposer = screen.getByRole('textbox', { name: '질문' });
+    filledComposer.focus();
+    second.rerender(
+      <div>
+        <textarea aria-label="질문" defaultValue="작성 중인 질문" />
+        <input aria-label="다른 입력" defaultValue="" />
+        <PatternCanvas {...makeProps({ session: before, preview, review: makeReview() })} />
+      </div>,
+    );
+    expect(filledComposer).toHaveFocus();
+    fireEvent.keyDown(filledComposer, { key: 'Enter' });
+    expect(onApply).not.toHaveBeenCalled();
+
+    // Another input element also keeps focus
+    const otherInput = screen.getByLabelText('다른 입력');
+    otherInput.focus();
+    second.rerender(
+      <div>
+        <textarea aria-label="질문" defaultValue="작성 중인 질문" />
+        <input aria-label="다른 입력" defaultValue="" />
+        <PatternCanvas {...makeProps({ session: before, preview, review: makeReview({ focusApplyRequest: 2 }) })} />
+      </div>,
+    );
+    expect(otherInput).toHaveFocus();
+
+    // Open dialog prevents Enter from applying even when body has focus
+    otherInput.blur();
+    second.rerender(
+      <div>
+        <div role="dialog" aria-modal="true">열린 대화 상자</div>
+        <PatternCanvas {...makeProps({ session: before, preview, review: makeReview({ focusApplyRequest: 3 }) })} />
+      </div>,
+    );
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(onApply).not.toHaveBeenCalled();
+    second.unmount();
+
+    // 3. Held Enter from before decision box mounts is ignored until keyup
+    onApply.mockClear();
+    fireEvent.keyDown(window, { key: 'Enter' });
+    const third = render(
+      <PatternCanvas {...makeProps({ session: before, preview, review: makeReview() })} />,
+    );
+    const thirdApply = screen.getByRole('button', { name: '적용' });
+    thirdApply.blur();
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(onApply).not.toHaveBeenCalled();
+    fireEvent.keyUp(window, { key: 'Enter' });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(onApply).toHaveBeenCalledTimes(1);
+    third.unmount();
+
+    // 4. IME composition blocks focus theft
+    onApply.mockClear();
+    fireEvent.compositionStart(window);
+    const fourth = render(
+      <PatternCanvas {...makeProps({ session: before, preview, review: makeReview() })} />,
+    );
+    expect(screen.getByRole('button', { name: '적용' })).not.toHaveFocus();
+    fireEvent.keyDown(window, { key: 'Enter', isComposing: true });
+    expect(onApply).not.toHaveBeenCalled();
+    fireEvent.compositionEnd(window);
+    fourth.unmount();
+  });
+});
+
+describe('PatternCanvas while a box that leaves the drawing usable is open', () => {
+  const setUp = () => {
+    const before = createSampleSession();
+    const review = { title: '앞목 올리기', index: 0, count: 1, cutWarnings: [], onIndexChange: jest.fn(), onApply: jest.fn(), onCancel: jest.fn() };
+    const box = <div role="dialog" aria-label="봉제선 확인"><button type="button">봉제선 닫기</button></div>;
+    const { rerender } = render(<>{box}<PatternCanvas {...makeProps({ session: before, preview: null })} /></>);
+    const show = () => rerender(<>{box}<PatternCanvas {...makeProps({ session: before, preview: createNeckRaisePreview(before), review })} /></>);
+    return { review, show };
+  };
+
+  it('applies when [적용] is pressed', () => {
+    const { review, show } = setUp();
+    show();
+    fireEvent.click(screen.getByRole('button', { name: '적용' }), { detail: 1 });
+    expect(review.onApply).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not take the focus out of that box', () => {
+    const { show } = setUp();
+    const close = screen.getByRole('button', { name: '봉제선 닫기' });
+    close.focus();
+    show();
+    expect(close).toHaveFocus();
   });
 });
 

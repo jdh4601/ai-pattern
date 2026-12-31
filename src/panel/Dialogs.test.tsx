@@ -352,3 +352,37 @@ test('Dialog handles Tab without focusable children and reclaims focus when the 
   await userEvent.click(screen.getByRole('button', { name: '실행' }));
   expect(dialog).toHaveFocus();
 });
+
+test('PieceDialog renders a drawing for each piece via renderPieceDrawing, keeps confirm outside the scroll area, and identifies piece ownership in edges', () => {
+  const renderPieceDrawing = jest.fn((pieceId: string) => <svg data-testid={`piece-svg-${pieceId}`} />);
+  pieceDialog({
+    pieces: [
+      { id: 'a', name: 'Body_Front', role: 'front' },
+      { id: 'b', name: 'Body_Back', role: 'back' },
+      { id: 'c', name: 'Collar_Stand', role: 'collar' },
+    ],
+    edges: [
+      { ref: { pieceId: 'a', edgeId: 'e1' }, label: '1번 선 (위쪽, 가로 곡선)', role: 'other' },
+      { ref: { pieceId: 'b', edgeId: 'e2' }, label: '2번 선 (오른쪽, 세로 곡선)', role: 'other' },
+    ],
+    renderPieceDrawing,
+  });
+
+  expect(renderPieceDrawing).toHaveBeenCalledWith('a');
+  expect(renderPieceDrawing).toHaveBeenCalledWith('b');
+  expect(renderPieceDrawing).toHaveBeenCalledWith('c');
+  expect(screen.getAllByTestId('piece-svg-a').length).toBeGreaterThanOrEqual(1);
+  expect(screen.getAllByTestId('piece-svg-b').length).toBeGreaterThanOrEqual(1);
+  expect(screen.getAllByTestId('piece-svg-c').length).toBeGreaterThanOrEqual(1);
+
+  // Scrollable list container holds the pieces/edges while the confirm button stays outside it
+  const scrollArea = screen.getByTestId('piece-dialog-scroll');
+  const confirmButton = screen.getByRole('button', { name: '확인' });
+  expect(scrollArea).toContainElement(screen.getByRole('combobox', { name: 'Body_Front' }));
+  expect(scrollArea).not.toContainElement(confirmButton);
+
+  // Edge list identifies which piece each edge belongs to
+  const edgeSection = screen.getByRole('group', { name: '선' });
+  expect(edgeSection).toHaveTextContent('Body_Front');
+  expect(edgeSection).toHaveTextContent('Body_Back');
+});

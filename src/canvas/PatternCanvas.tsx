@@ -15,8 +15,12 @@ import { MeasureReadoutBadge, MeasureSvgLayer, SnapMarker } from './MeasureOverl
 import { PatternLayer } from './PatternLayer';
 import { CanvasPreviewOverlay } from './CanvasPreviewOverlay';
 import { alignSessionToBase } from './preview-diff';
+import { computePatternDiffBounds, revealChangedBounds } from './review-layout';
+import { ReviewBottomBar, ReviewDecisionBox } from './ReviewOverlay';
+import { computeSolutionView } from './solution-view';
 import { UpMarks } from './UpMarks';
-import { HorizontalRuler, VerticalRuler } from './Rulers';
+import { ZoomControls } from './ZoomControls';
+import { HorizontalRuler, VerticalRuler, buildGridPaths } from './Rulers';
 import {
   buildSheetDragRect,
   clampPointToBounds,
@@ -33,29 +37,17 @@ import {
   type DragBox,
 } from './useCanvasInput';
 import {
+  BOTTOM_BAR_INSET,
   DEFAULT_VIEWPORT,
-  computeRulerTicks,
+  ZOOM_STEP_FACTOR,
+  effectiveMinScale,
   fitPatternViewport,
   screenToSheet,
   shouldFitAfterApply,
+  zoomViewportAtCenter,
   type Viewport,
 } from './viewport';
 import styles from './PatternCanvas.module.css';
-
-function buildGridPaths(width: number, height: number, viewport: Viewport) {
-  const xTicks = computeRulerTicks(width, viewport.offsetX, viewport.scale);
-  const yTicks = computeRulerTicks(height, viewport.offsetY, viewport.scale);
-  const minor: string[] = [];
-  const major: string[] = [];
-
-  for (const tick of xTicks) {
-    (tick.major ? major : minor).push(`M ${tick.positionPx} 0 V ${height}`);
-  }
-  for (const tick of yTicks) {
-    (tick.major ? major : minor).push(`M 0 ${tick.positionPx} H ${width}`);
-  }
-  return { minor: minor.join(' '), major: major.join(' ') };
-}
 
 function SelectionRect({
   rect,
@@ -86,9 +78,11 @@ export function PatternCanvas({
   snapMode,
   selection,
   preview,
+  review = null,
   fitRequest,
   onSelect,
   onSnapModeChange,
+  onShowOriginalChange,
 }: PatternCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -100,8 +94,31 @@ export function PatternCanvas({
   const [hoverSnap, setHoverSnap] = useState<SnapResolution | null>(null);
   const [lengthMeasure, setLengthMeasure] = useState<LengthMeasurement | null>(null);
   const [tapeMeasure, setTapeMeasure] = useState<TapeMeasurement | null>(null);
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [localFocusTick, setLocalFocusTick] = useState(0);
 
-  useNonPassiveWheel(svgRef, setViewport);
+  const alignedAfter = useMemo(
+    () => (preview ? alignSessionToBase(session.pattern, preview.after) : null),
+    [preview, session.pattern],
+  );
+  const fitTargetPattern = useMemo(
+    () =>
+      alignedAfter
+        ? {
+            ...session.pattern,
+            pieces: [...session.pattern.pieces, ...alignedAfter.pattern.pieces],
+            placements: [...alignedAfter.pattern.placements, ...session.pattern.placements],
+          }
+        : session.pattern,
+    [alignedAfter, session.pattern],
+  );
+  const bottomFitExtra = preview && review && size.width <= 600 ? 92 : BOTTOM_BAR_INSET;
+  const minScale = useMemo(
+    () => effectiveMinScale(fitTargetPattern, size.width, size.height, 40, bottomFitExtra),
+    [fitTargetPattern, size.width, size.height, bottomFitExtra],
+  );
+
+  useNonPassiveWheel(svgRef, setViewport, minScale);
   useWindowDrag({
     svgRef,
     size,
@@ -131,13 +148,17 @@ export function PatternCanvas({
     onSnapModeChange,
   );
 
-  const alignedAfter = useMemo(
-    () => (preview ? alignSessionToBase(session.pattern, preview.after) : null),
+  const diffBounds = useMemo(
+    () => (preview ? computePatternDiffBounds(session.pattern, preview.after.pattern) : null),
     [preview, session.pattern],
   );
+  const focusPieceIds = useMemo(
+    () => (preview ? computeSolutionView(preview).focusPieceIds : []),
+    [preview],
+  );
   const measureSessions = useMemo(
-    () => (alignedAfter ? [session, alignedAfter] : [session]),
-    [session, alignedAfter],
+    () => (alignedAfter && !showOriginal ? [session, alignedAfter] : [session]),
+    [session, alignedAfter, showOriginal],
   );
 
   useEffect(() => {
@@ -147,8 +168,30 @@ export function PatternCanvas({
   }, [tool, session, preview]);
 
   const prevPreviewRef = useRef(preview);
+  const prevRevealPreviewRef = useRef<typeof preview>(null);
   const prevSessionRef = useRef(session);
   const prevFitRequestRef = useRef(fitRequest);
+  const hasFittedInitialRef = useRef(false);
+
+  useEffect(() => setShowOriginal(false), [preview]);
+  useEffect(() => onShowOriginalChange?.(showOriginal), [showOriginal, onShowOriginalChange]);
+
+  useEffect(() => {
+    if (!preview || !diffBounds?.unionSheetBounds) {
+      prevRevealPreviewRef.current = preview;
+      return;
+    }
+    if (prevRevealPreviewRef.current === preview) return;
+    prevRevealPreviewRef.current = preview;
+    const unionBounds = diffBounds.unionSheetBounds;
+    setViewport((current) => revealChangedBounds(current, unionBounds, size.width, size.height, minScale));
+  }, [preview, diffBounds, size.width, size.height, minScale]);
+
+  useEffect(() => {
+    if (!size.measured || hasFittedInitialRef.current || session.pattern.pieces.length === 0) return;
+    hasFittedInitialRef.current = true;
+    setViewport(fitPatternViewport(session.pattern, size.width, size.height, 40, bottomFitExtra));
+  }, [size.measured, size.width, size.height, session.pattern, bottomFitExtra]);
 
   useEffect(() => {
     const prevPreview = prevPreviewRef.current;
@@ -158,25 +201,32 @@ export function PatternCanvas({
     if (prevPreview !== null && preview === null && prevSession !== session) {
       setViewport((current) =>
         shouldFitAfterApply(prevSession.pattern, session.pattern, current, size.width, size.height)
-          ? fitPatternViewport(session.pattern, size.width, size.height)
+          ? fitPatternViewport(session.pattern, size.width, size.height, 40, bottomFitExtra)
           : current,
       );
     }
-  }, [preview, session, size.width, size.height]);
+  }, [preview, session, size.width, size.height, bottomFitExtra]);
 
   useEffect(() => {
     if (fitRequest > prevFitRequestRef.current) {
-      const targetPattern = alignedAfter
-        ? {
-            ...session.pattern,
-            pieces: [...session.pattern.pieces, ...alignedAfter.pattern.pieces],
-            placements: [...alignedAfter.pattern.placements, ...session.pattern.placements],
-          }
-        : session.pattern;
-      setViewport(fitPatternViewport(targetPattern, size.width, size.height));
+      hasFittedInitialRef.current = true;
+      setViewport(fitPatternViewport(fitTargetPattern, size.width, size.height, 40, bottomFitExtra));
     }
     prevFitRequestRef.current = fitRequest;
-  }, [fitRequest, session.pattern, alignedAfter, size.width, size.height]);
+  }, [fitRequest, fitTargetPattern, size.width, size.height, bottomFitExtra]);
+
+  const handleZoomOut = () => {
+    hasFittedInitialRef.current = true;
+    setViewport((current) => zoomViewportAtCenter(current, size.width, size.height, 1 / ZOOM_STEP_FACTOR, minScale));
+  };
+  const handleZoomIn = () => {
+    hasFittedInitialRef.current = true;
+    setViewport((current) => zoomViewportAtCenter(current, size.width, size.height, ZOOM_STEP_FACTOR, minScale));
+  };
+  const handleFitAll = () => {
+    hasFittedInitialRef.current = true;
+    setViewport(fitPatternViewport(fitTargetPattern, size.width, size.height, 40, bottomFitExtra));
+  };
 
   const handleMeasureClick = (screenPt: Point) => {
     const sheetPt = screenToSheet(screenPt, viewport);
@@ -285,7 +335,7 @@ export function PatternCanvas({
             transform={`translate(${viewport.offsetX}, ${viewport.offsetY}) scale(${viewport.scale})`}
           >
             <PatternLayer pattern={session.pattern} selectedKeys={selectedKeys} />
-            {preview && <CanvasPreviewOverlay basePattern={session.pattern} preview={preview} />}
+            {preview && !showOriginal && <CanvasPreviewOverlay basePattern={session.pattern} preview={preview} />}
             <MeasureSvgLayer
               lengthMeasure={lengthMeasure}
               tapeMeasure={tapeMeasure}
@@ -310,6 +360,42 @@ export function PatternCanvas({
           hoverPoint={hoverSnap?.point ?? null}
           viewport={viewport}
         />
+        {preview && review && (
+          <ReviewDecisionBox
+            review={review}
+            basePattern={session.pattern}
+            afterPattern={preview.after.pattern}
+            pieces={diffBounds?.pieces ?? []}
+            focusPieceIds={focusPieceIds}
+            viewport={viewport}
+            canvasSize={size}
+            localFocusTick={localFocusTick}
+          />
+        )}
+        {session.pattern.pieces.length > 0 && (
+          <div className={styles.bottomDock}>
+            {preview && review && (
+              <div className={styles.bottomCenter}>
+                <ReviewBottomBar
+                  review={review}
+                  changedPieceCount={diffBounds?.pieces.length ?? 0}
+                  showOriginal={showOriginal}
+                  onToggleOriginal={() => setShowOriginal((v) => !v)}
+                  onPointerNav={() => setLocalFocusTick((n) => n + 1)}
+                />
+              </div>
+            )}
+            <div className={styles.bottomRight}>
+              <ZoomControls
+                scale={viewport.scale}
+                minScale={minScale}
+                onZoomOut={handleZoomOut}
+                onZoomIn={handleZoomIn}
+                onFitAll={handleFitAll}
+              />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -31,10 +31,13 @@
 .changedValue { display: inline-flex; align-items: center; gap: 4px; }
 .changedMark { padding: 0 4px; border: 1px solid var(--change); border-radius: 4px; background: var(--change-fill); color: var(--change); font-size: 10px; font-weight: 600; line-height: 1.4; }
 
-.footer { display: flex; flex: none; justify-content: flex-end; gap: 8px; padding: 4px 20px; }
-.back, .apply { padding: 7px 16px; border-radius: 8px; font-weight: 500; }
+.footer { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 20px; border-top: 1px solid var(--separator); }
+.footerTitle { min-width: 0; flex: 1; overflow: hidden; color: var(--secondary); font-size: 12px; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.footerButtons { display: flex; flex: none; gap: 8px; margin-left: auto; }
+.back, .apply { min-height: 28px; padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; }
 .back { background: var(--control); }
 .apply { background: var(--label); color: var(--dark); }
+.back:focus-visible, .apply:focus-visible { outline: 2px solid var(--label); outline-offset: 2px; }
 
 .applied { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-top: 6px; }
 .applied .title, .applied .description { margin: 0; }
@@ -45,8 +48,14 @@
 .applied .warnings { margin-top: 0; }
 .warningList { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
 .warningList li + li { margin-top: 3px; }
-.evidenceWrap { margin-top: 12px; }
+.evidenceWrap { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .evidenceWrap:empty { display: none; }
+.skipped { padding: 8px 12px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--card); font-size: 12px; }
+.skipped summary { color: var(--secondary); font-weight: 600; cursor: pointer; }
+.skipped summary:focus-visible { outline: 2px solid var(--label); outline-offset: 2px; border-radius: 4px; }
+.skippedList { margin: 8px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.skippedList dt { font-weight: 600; color: var(--label); overflow-wrap: anywhere; }
+.skippedList dd { margin: 2px 0 0; color: var(--secondary); overflow-wrap: anywhere; }
 
 .pastSolutions { display: flex; flex-direction: column; gap: 12px; user-select: text; }
 .pastSolutions .summary { margin: 0; }

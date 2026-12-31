@@ -38,9 +38,11 @@ function Conversation(props: PanelProps) {
           cards={view.cards}
           index={view.index}
           evidence={view.evidence}
+          skipped={view.skipped}
           attachments={view.question.attachments}
           renderDrawing={props.renderDrawing}
           onIndexChange={props.onSolutionIndexChange}
+          onPointerNav={props.onSolutionPointerNav}
           isComparing={props.isComparingSolutions}
           onCompare={props.onCompareSolutions}
         />
@@ -55,11 +57,13 @@ export function Panel(props: PanelProps) {
   const { step } = view;
   const retry = useRetry(props);
   const { isDraggingFiles, handlers } = useFileDrop(props.onDropFiles);
-  const { scrollerRef, currentRef } = useScrollToCurrent(`${props.title}-${step}-${props.past.length}`, {
-    isWriting: (view.step === 'analyzing' || view.step === 'proposing') && Boolean(view.draft),
-    isAnswered: (step === 'symptoms' || step === 'solutions') && !props.error,
-  });
   const isPending = step === 'analyzing' || step === 'proposing';
+  const { scrollerRef, currentRef } = useScrollToCurrent(`${props.title}-${step}-${props.past.length}`, {
+    isPending,
+    isWriting: isPending && Boolean(view.draft),
+    isAnswered: step === 'symptoms' && !props.error,
+    isSolutions: step === 'solutions' && !props.error,
+  });
   const isFirstQuestion = step === 'compose' && props.past.length === 0;
   return (
     <aside
@@ -77,7 +81,13 @@ export function Panel(props: PanelProps) {
         </div>
       </div>
       {props.view.step === 'solutions' && (
-        <SolutionActions canApply={props.view.cards.length > 0} isComparing={props.isComparingSolutions} onBack={props.onBack} onApply={props.onApply} />
+        <SolutionActions
+          title={props.view.cards[props.view.index]?.title}
+          canApply={props.view.cards.length > 0}
+          isComparing={props.isComparingSolutions}
+          onBack={props.onBack}
+          onApply={props.onApply}
+        />
       )}
       <div className={styles.inputArea}>
         {props.error && <ErrorNotice error={props.error} onRetry={retry} onOpenSettings={props.onOpenSettings} />}

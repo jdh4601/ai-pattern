@@ -52,6 +52,27 @@ test('selection is active at launch and works without clicking a tool', async ({
   await expect(panel(page).getByText('선택한 부분')).toHaveCount(0);
 });
 
+test('the attach button lights up under the pointer, sinks while pressed and stays lit while its menu is open', async ({ desktop }) => {
+  const { page } = desktop;
+  const button = panel(page).getByRole('button', { name: '첨부', exact: true });
+  const background = () => button.evaluate((node) => getComputedStyle(node).backgroundColor);
+  const width = async () => (await button.boundingBox())!.width;
+  const [restingColor, restingWidth] = [await background(), await width()];
+
+  await button.hover();
+  await expect.poll(background).not.toBe(restingColor);
+  await page.mouse.down();
+  await expect.poll(width).toBeLessThan(restingWidth);
+  await page.mouse.up();
+  await expect.poll(width).toBe(restingWidth);
+
+  await expect(page.getByRole('menu', { name: '첨부' })).toBeVisible();
+  await page.mouse.move(10, 10);
+  await expect.poll(background).not.toBe(restingColor);
+  await page.keyboard.press('Escape');
+  await expect.poll(background).toBe(restingColor);
+});
+
 test('the history button in the toolbar toggles the panel without a floating button', async ({ desktop }) => {
   const { page } = desktop;
   await openPattern(desktop);
@@ -71,7 +92,7 @@ test('the history button in the toolbar toggles the panel without a floating but
       return rect.right > box.x && rect.left < box.x + box.width &&
         rect.bottom > box.y && rect.top < box.y + box.height;
     }).map(button => button.ariaLabel || button.textContent), canvas!);
-  expect(floating).toEqual([]);
+  expect(floating).toEqual(['축소', '확대', '전체 보기']);
   await toggle.click();
   await expect(history).toBeVisible();
 });

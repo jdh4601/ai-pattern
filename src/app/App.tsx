@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { CompareView } from '../canvas/CompareView';
 import { PatternCanvas, SolutionDrawing, StatusBar, Toolbar } from '../canvas';
@@ -16,6 +16,7 @@ import type { SolutionCard, Tool } from '../shared/ui';
 import { Dialogs } from './Dialogs';
 import { originalGaps } from './original-gaps';
 import { SeamPairDialog } from './SeamPairDialog';
+import { StartScreen } from './StartScreen';
 import { countUnknownDirections } from './piece-states';
 import { useWorkspace } from './useWorkspace';
 import { statusMessage, toPanelView, toPastBlocks } from './view';
@@ -39,10 +40,34 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   const { state, notice, isPanelOpen } = workspace;
   const { document, step, draft, selection } = state;
   const [compareFor, setCompareFor] = useState<readonly SolutionCard[] | null>(null);
+  const [applyFocusRequest, setApplyFocusRequest] = useState(0);
+  const [isOriginalShown, setIsOriginalShown] = useState(false);
+  const [suppressApplyFocus, setSuppressApplyFocus] = useState(false);
   const cards = step.name === 'solutions' ? step.cards : null;
   if (compareFor && compareFor !== cards) setCompareFor(null);
   const comparing = compareFor !== null && compareFor === cards && cards.length > 1;
   const shownCard = step.name === 'solutions' ? step.cards[step.index] : undefined;
+  const prevSolutionsCardsRef = useRef<readonly SolutionCard[] | null>(null);
+  useEffect(() => {
+    const prev = prevSolutionsCardsRef.current;
+    prevSolutionsCardsRef.current = cards;
+    if (cards && cards.length > 0 && prev !== cards) {
+      setSuppressApplyFocus(false);
+      setApplyFocusRequest((n) => n + 1);
+    }
+  }, [cards]);
+  const review = step.name === 'solutions' && shownCard && !comparing
+    ? {
+        title: shownCard.title,
+        index: step.index,
+        count: step.cards.length,
+        cutWarnings: shownCard.preview.cutWarnings ?? [],
+        focusApplyRequest: suppressApplyFocus ? 0 : applyFocusRequest,
+        onIndexChange: workspace.showSolution,
+        onApply: workspace.apply,
+        onCancel: workspace.back,
+      }
+    : null;
   const session = document?.session ?? EMPTY_SESSION;
   const overview = useMemo(() => (document ? seamEngine.measureSeams(document.session) : { seams: [], questions: [] }), [document]);
   const originals = useMemo(() => {
@@ -86,23 +111,43 @@ export function App({ desktop }: { desktop: DesktopApi }) {
             <div className={styles.canvas}>
               <div className={styles.drawing} inert={comparing} aria-hidden={comparing || undefined}>
                 <PatternCanvas
-                  key={document?.id ?? 'empty'}
+                  key={document ? `${document.id}:${workspace.openCount}` : 'empty'}
                   session={session}
                   engine={patternEngine}
                   tool={tool}
                   snapMode={snapMode}
                   selection={selection}
                   preview={shownCard?.preview ?? null}
+                  review={review}
                   fitRequest={workspace.fitRequest}
                   onSelect={workspace.selectOnDrawing}
                   onSnapModeChange={setSnapMode}
+                  onShowOriginalChange={setIsOriginalShown}
                 />
               </div>
+              {!document && (
+                <StartScreen
+                  isReadOnlyConversation={state.log.length > 0}
+                  onOpen={() => void workspace.open()}
+                  onOpenTemplates={() => void workspace.openTemplates()}
+                />
+              )}
               {comparing && step.name === 'solutions' && <CompareView cards={step.cards} index={step.index}
-                onClose={() => setCompareFor(null)} onSelect={(index) => {
+                onClose={() => {
+                  setSuppressApplyFocus(true);
+                  setCompareFor(null);
+                }} onSelect={(index) => {
+                  setSuppressApplyFocus(false);
+                  setApplyFocusRequest((n) => n + 1);
                   setCompareFor(null);
                   workspace.showSolution(index);
                 }} />}
+              {notice && (
+                <div className={styles.notice} role="status">
+                  <span>{notice}</span>
+                  <button type="button" onClick={workspace.dismissNotice}>닫기</button>
+                </div>
+              )}
             </div>
             {!comparing && document && seamsFor === document.id && (
               <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions} confirmed={confirmedSeams} originals={originals} unchecked={unchecked}
@@ -115,7 +160,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                 }} />
             )}
           </div>
-          <StatusBar tool={tool} message={comparing ? '해결안을 골라 비교 화면에서 돌아갈 수 있습니다' : statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode}>
+          <StatusBar tool={tool} message={comparing ? '해결안을 골라 비교 화면에서 돌아갈 수 있습니다' : statusMessage(state, isOriginalShown)} snapMode={snapMode} onSnapModeChange={setSnapMode}>
             {document && hasSeamBox && (
               <button type="button" className={styles.pieces} disabled={isPending(step) || workspace.isSaving}
                 onClick={() => setSeamsFor(seamsFor === document.id ? null : document.id)}>
@@ -158,6 +203,10 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               onChooseSymptom={(id) => void workspace.chooseSymptom(id)}
               onAnswerSymptom={(id, answer) => void workspace.answerSymptom(id, answer)}
               onSolutionIndexChange={workspace.showSolution}
+              onSolutionPointerNav={() => {
+                setSuppressApplyFocus(false);
+                setApplyFocusRequest((n) => n + 1);
+              }}
               isComparingSolutions={comparing}
               onCompareSolutions={() => setCompareFor(comparing ? null : cards)}
               onApply={workspace.apply}
@@ -172,12 +221,6 @@ export function App({ desktop }: { desktop: DesktopApi }) {
           <button type="button" className={styles.reopen} onClick={workspace.togglePanel}>대화 열기</button>
         )}
       </div>
-      {notice && (
-        <div className={styles.notice} role="status">
-          <span>{notice}</span>
-          <button type="button" onClick={workspace.dismissNotice}>닫기</button>
-        </div>
-      )}
       <Dialogs workspace={workspace} />
     </>
   );

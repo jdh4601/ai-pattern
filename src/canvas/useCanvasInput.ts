@@ -81,7 +81,7 @@ function isBlockedSpaceContext(e: KeyboardEvent, pointerOverCanvas: boolean): bo
 }
 
 export function useContainerSize(ref: RefObject<HTMLDivElement | null>) {
-  const [size, setSize] = useState({ width: FALLBACK_WIDTH, height: FALLBACK_HEIGHT });
+  const [size, setSize] = useState({ width: FALLBACK_WIDTH, height: FALLBACK_HEIGHT, measured: false });
 
   useEffect(() => {
     const el = ref.current;
@@ -89,7 +89,11 @@ export function useContainerSize(ref: RefObject<HTMLDivElement | null>) {
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        setSize({ width: rect.width, height: rect.height });
+        setSize((prev) =>
+          prev.measured && prev.width === rect.width && prev.height === rect.height
+            ? prev
+            : { width: rect.width, height: rect.height, measured: true },
+        );
       }
     };
     updateSize();
@@ -171,7 +175,10 @@ export function useCanvasKeys(
 export function useNonPassiveWheel(
   svgRef: RefObject<SVGSVGElement | null>,
   setViewport: Dispatch<SetStateAction<Viewport>>,
+  minScale?: number,
 ) {
+  const minScaleRef = useRef(minScale);
+  minScaleRef.current = minScale;
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
@@ -190,6 +197,7 @@ export function useNonPassiveWheel(
             shiftKey: e.shiftKey,
           },
           pointer,
+          minScaleRef.current,
         ),
       );
     };

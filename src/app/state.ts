@@ -1,7 +1,7 @@
 import type { AiError, AttachmentEvidence, AttachmentInfo, ContextUsage, ConversationTurn, SymptomAnalysis, SymptomId } from '../shared/ai';
 import type { EdgeRef, PatternSession } from '../shared/pattern';
 import { NO_SELECTION, selectedEdges } from '../shared/selection';
-import type { PatternSelection, ReadCard, SentQuestion, SolutionCard } from '../shared/ui';
+import type { PatternSelection, ReadCard, SentQuestion, SkippedSolution, SolutionCard } from '../shared/ui';
 import { CALCULATION_VERSION, ORIGINAL_VERSION, type VersionRecord } from '../shared/version-history';
 import { emptyHistory, entryOf, mergeRecords, redoAfterVisit, sessionOf, turnsAt, withReplay, type ConversationCheckpoint, type ReplayResult, type TrackedTurn, type VersionHistory } from './versions';
 
@@ -20,6 +20,7 @@ interface SolutionsStep {
   cards: readonly SolutionCard[];
   index: number;
   evidence: readonly AttachmentEvidence[];
+  skipped?: readonly SkippedSolution[];
 }
 export type SettledStep =
   | { name: 'compose' }
@@ -82,7 +83,7 @@ export type AppAction =
   | { type: 'answer'; requestId: string; text: string }
   | { type: 'analyzed'; requestId: string; analysis: SymptomAnalysis }
   | { type: 'propose'; requestId: string; symptomId: SymptomId }
-  | { type: 'proposed'; requestId: string; summary: string; cards: readonly SolutionCard[]; evidence: readonly AttachmentEvidence[]; usage?: ContextUsage }
+  | { type: 'proposed'; requestId: string; summary: string; cards: readonly SolutionCard[]; evidence: readonly AttachmentEvidence[]; skipped?: readonly SkippedSolution[]; usage?: ContextUsage }
   | { type: 'drafted'; requestId: string; text: string; isThought?: boolean }
   | { type: 'ai-failed'; requestId: string; error: AiError }
   | { type: 'solution-index'; index: number }
@@ -184,7 +185,15 @@ function settle(state: AppState, action: Extract<AppAction, { type: 'analyzed' |
   return {
     ...state,
     contextUsage: action.usage ?? null,
-    step: { ...step.previous, name: 'solutions', summary: action.summary, cards: action.cards, index: 0, evidence: action.evidence },
+    step: {
+      ...step.previous,
+      name: 'solutions',
+      summary: action.summary,
+      cards: action.cards,
+      index: 0,
+      evidence: action.evidence,
+      ...(action.skipped && action.skipped.length > 0 ? { skipped: action.skipped } : {}),
+    },
   };
 }
 

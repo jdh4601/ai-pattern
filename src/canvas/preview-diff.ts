@@ -13,8 +13,10 @@ export interface NotchMark {
 
 export interface PieceDiff {
   readonly pieceId: string;
+  readonly beforeOutlinePaths: readonly (readonly Point[])[];
   readonly outlinePaths: readonly (readonly Point[])[];
   readonly diffFill: { readonly before: readonly Point[]; readonly after: readonly Point[] } | null;
+  readonly beforeInternalPaths: readonly (readonly Point[])[];
   readonly internalPaths: readonly (readonly Point[])[];
   readonly seamPaths: readonly (readonly Point[])[];
   readonly grainline: readonly [Point, Point] | null;
@@ -259,6 +261,9 @@ export function alignSessionToBase(base: Pattern, session: PatternSession): Patt
 }
 
 export function computePieceDiff(beforePiece: PatternPiece | undefined, afterPiece: PatternPiece): PieceDiff | null {
+  const beforeOutlinePaths = beforePiece
+    ? diffPolyline(afterPiece.outline, beforePiece.outline, true, true)
+    : [];
   const outlinePaths = beforePiece
     ? diffPolyline(beforePiece.outline, afterPiece.outline, true, true)
     : afterPiece.outline.length >= 2
@@ -270,6 +275,9 @@ export function computePieceDiff(beforePiece: PatternPiece | undefined, afterPie
     afterPiece.outline.length >= 3 &&
     !samePolyline(beforePiece.outline, afterPiece.outline);
   const diffFill = outlineChanged ? { before: beforePiece.outline, after: afterPiece.outline } : null;
+  const beforeInternalPaths = beforePiece
+    ? diffInternalLines(afterPiece.internalLines, beforePiece.internalLines)
+    : [];
   const internalPaths = beforePiece
     ? diffInternalLines(beforePiece.internalLines, afterPiece.internalLines)
     : afterPiece.internalLines.filter((line) => line.length >= 2);
@@ -282,8 +290,10 @@ export function computePieceDiff(beforePiece: PatternPiece | undefined, afterPie
     afterPiece.internalLines,
   );
   if (
+    beforeOutlinePaths.length === 0 &&
     outlinePaths.length === 0 &&
     !diffFill &&
+    beforeInternalPaths.length === 0 &&
     internalPaths.length === 0 &&
     seamPaths.length === 0 &&
     !grainline &&
@@ -291,7 +301,17 @@ export function computePieceDiff(beforePiece: PatternPiece | undefined, afterPie
   ) {
     return null;
   }
-  return { pieceId: afterPiece.id, outlinePaths, diffFill, internalPaths, seamPaths, grainline, notches };
+  return {
+    pieceId: afterPiece.id,
+    beforeOutlinePaths,
+    outlinePaths,
+    diffFill,
+    beforeInternalPaths,
+    internalPaths,
+    seamPaths,
+    grainline,
+    notches,
+  };
 }
 
 export function computePatternDiff(basePattern: Pattern, afterPattern: Pattern): readonly PieceDiff[] {

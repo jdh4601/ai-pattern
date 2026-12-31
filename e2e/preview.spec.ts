@@ -21,18 +21,19 @@ test('overlays only changed parts in orange before apply and switches to normal 
     expect(originalOutlines.length).toBeGreaterThan(0);
     await expect(overlay).toHaveCount(0);
 
+    const panel = page.getByRole('complementary', { name: '도우미' });
     await ask(page, '카라가 처져요');
     await page.getByRole('button', { name: /달림선/ }).click();
-    await expect(page.getByText('1 / 3')).toBeVisible();
-    await expect(page.getByText('주황색 선이 수정될 모양입니다. 적용하기를 누르면 바뀝니다')).toBeVisible();
+    await expect(panel.getByText('1 / 3')).toBeVisible();
+    await expect(page.getByText('주황색 선이 수정될 모양입니다. 적용을 누르면 바뀝니다')).toBeVisible();
 
     expect(await pathList(baseOutlines)).toEqual(originalOutlines);
-    await expect(overlay.locator('[data-part="preview-before-edge"]')).toHaveCount(0);
+    expect(await overlay.locator('[data-part="preview-before-edge"]').count()).toBeGreaterThan(0);
     const firstOverlay = await pathList(orangeEdges);
     expect(firstOverlay.length).toBeGreaterThan(0);
 
     await page.getByRole('button', { name: '다음 해결안' }).click();
-    await expect(page.getByText('2 / 3')).toBeVisible();
+    await expect(panel.getByText('2 / 3')).toBeVisible();
     expect(await pathList(baseOutlines)).toEqual(originalOutlines);
     expect(await pathList(orangeEdges)).not.toEqual(firstOverlay);
 
@@ -41,7 +42,7 @@ test('overlays only changed parts in orange before apply and switches to normal 
     expect(await pathList(baseOutlines)).toEqual(originalOutlines);
 
     await page.getByRole('button', { name: /달림선/ }).click();
-    await expect(page.getByText('1 / 3')).toBeVisible();
+    await expect(panel.getByText('1 / 3')).toBeVisible();
     const transformBeforeApply = await stage.getAttribute('transform');
 
     await page.getByRole('button', { name: '적용하기' }).click();

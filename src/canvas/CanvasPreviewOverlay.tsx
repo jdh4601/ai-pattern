@@ -21,6 +21,42 @@ export function PieceDiffLayer({ diff, matrix }: { readonly diff: PieceDiff; rea
           className={styles.previewDiffFill}
         />
       )}
+      {diff.beforeOutlinePaths.map((line, i) => (
+        <g key={`before-outline-${i}`}>
+          <path
+            data-part="preview-before-mask"
+            data-piece-id={diff.pieceId}
+            d={pointsToPath(line, false)}
+            className={styles.previewBeforeMask}
+            vectorEffect="non-scaling-stroke"
+          />
+          <path
+            data-part="preview-before-edge"
+            data-piece-id={diff.pieceId}
+            d={pointsToPath(line, false)}
+            className={styles.previewBeforeEdge}
+            vectorEffect="non-scaling-stroke"
+          />
+        </g>
+      ))}
+      {diff.beforeInternalPaths.map((line, i) => (
+        <g key={`before-internal-${i}`}>
+          <path
+            data-part="preview-before-mask"
+            data-piece-id={diff.pieceId}
+            d={pointsToPath(line, false)}
+            className={styles.previewBeforeMask}
+            vectorEffect="non-scaling-stroke"
+          />
+          <path
+            data-part="preview-before-internal"
+            data-piece-id={diff.pieceId}
+            d={pointsToPath(line, false)}
+            className={styles.previewBeforeEdge}
+            vectorEffect="non-scaling-stroke"
+          />
+        </g>
+      ))}
       {diff.internalPaths.map((line, i) => (
         <path
           key={`internal-${i}`}

@@ -37,7 +37,7 @@ test('a sideways drawing is shortened, a direction is confirmed and the file kee
     await ask(page, '기장을 3cm 줄여 주세요');
     await page.getByRole('button', { name: /몸판 기장 3cm 줄이기/ }).click();
     await expect(page.getByText('74.0')).toHaveCount(2);
-    await page.getByRole('button', { name: /적용/ }).click();
+    await page.getByRole('button', { name: '적용하기' }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
 
     await confirm('Pocket');

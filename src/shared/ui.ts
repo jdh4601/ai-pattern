@@ -12,6 +12,18 @@ export interface PatternSelection { areas: readonly SelectedArea[] }
 
 // ---- src/canvas/index.ts exports PatternCanvas, Toolbar, StatusBar, SolutionDrawing ----
 
+export interface SolutionReview {
+  readonly title: string;
+  readonly index: number;
+  readonly count: number;
+  readonly cutWarnings: readonly string[];
+  /** Increments when the decision box [적용] button should receive focus; 0 suppresses auto-focus. */
+  readonly focusApplyRequest?: number;
+  onIndexChange(index: number): void;
+  onApply(): void;
+  onCancel(): void;
+}
+
 export interface PatternCanvasProps {
   session: PatternSession;
   engine: Pick<PatternEngine, 'selectEdges' | 'snap'>;
@@ -20,11 +32,15 @@ export interface PatternCanvasProps {
   selection: PatternSelection;
   /** Draws `after`, with the changed edges highlighted and the original edges faint. */
   preview: SolutionPreview | null;
-  /** Each increase fits the main pieces into the view. The first value does nothing. */
+  /** On-drawing decision box and bottom bar while reviewing a solution; null during compare or outside solutions. */
+  review?: SolutionReview | null;
+  /** Each increase fits all pieces into the view. The first value does nothing. */
   fitRequest: number;
   /** The whole new selection. Shift + drag adds an area to the current ones, and no areas clears the selection. */
   onSelect(selection: PatternSelection): void;
   onSnapModeChange(mode: SnapMode): void;
+  /** The review hides or shows the changed lines. */
+  onShowOriginalChange?(isShown: boolean): void;
 }
 /** Leaves the first 80px free for the native window buttons and is the window drag region. */
 export interface ToolbarProps {
@@ -76,6 +92,11 @@ export interface MeasuredChange extends Pick<SolutionPreview, 'measurementsBefor
 /** A solution that can still be read but not chosen. */
 export interface ReadCard extends Omit<SolutionCard, 'preview'> { preview: MeasuredChange }
 
+export interface SkippedSolution {
+  readonly title: string;
+  readonly reason: string;
+}
+
 export type PanelView =
   | { step: 'compose' }
   /** `draft` is the checked text of the answer so far, `thought` what is being looked at before it begins. */
@@ -85,6 +106,7 @@ export type PanelView =
   | {
       step: 'solutions'; question: SentQuestion; summary: string; cards: readonly SolutionCard[]; index: number;
       evidence: readonly AttachmentEvidence[];
+      skipped?: readonly SkippedSolution[];
     }
   | { step: 'applied'; card: SolutionCard };
 
@@ -125,6 +147,8 @@ export interface PanelProps {
   /** Sends the picked answer to the question of an unclear diagnosis. */
   onAnswerSymptom(id: SymptomId, answer: string): void;
   onSolutionIndexChange(index: number): void;
+  /** Called when the panel pager buttons are clicked with a pointer so focus can return to the drawing [적용] button. */
+  onSolutionPointerNav?: () => void;
   isComparingSolutions: boolean;
   onCompareSolutions(): void;
   onApply(): void;
@@ -155,6 +179,8 @@ export interface PieceDialogProps {
   /** Empty when only pieces are missing. */
   edges: readonly { ref: EdgeRef; label: string; role: EdgeRole }[];
   message: string;
+  /** The panel cannot import src/canvas, so the app passes a per-piece drawing renderer in. */
+  renderPieceDrawing?: (pieceId: string) => ReactNode;
   onCancel(): void;
   onConfirm(roles: { pieceRoles: Readonly<Record<string, PieceRole>>; edgeRoles: Readonly<Record<string, EdgeRole>> }): void;
 }

@@ -23,7 +23,8 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
   const [fitRequest, setFitRequest] = useState(0);
-  const files = useFiles(desktop, engine, screen, (requestId) => stopRequest(desktop, requestId));
+  const [openCount, setOpenCount] = useState(0);
+  const files = useFiles(desktop, engine, screen, (requestId) => stopRequest(desktop, requestId), () => setOpenCount((count) => count + 1));
   const templates = useTemplates(desktop, engine, screen, files.openFile);
   const questions = useQuestions(desktop, engine, screen);
   const attachments = useAttachments(desktop, screen);
@@ -63,7 +64,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
   useEffect(() => desktop.onAiDraft((draft) => dispatch({ type: 'drafted', ...draft })), [desktop, dispatch]);
 
   return {
-    state, dialog, notice, isPanelOpen, isVersionHistoryOpen, fitRequest, togglePanel, toggleVersionHistory, confirmExport,
+    state, dialog, notice, isPanelOpen, isVersionHistoryOpen, fitRequest, openCount, togglePanel, toggleVersionHistory, confirmExport,
     ...versions,
     ...files, ...templates, ...questions, ...attachments, ...settings, ...conversations,
     setDraftText: (text: string) => dispatch({ type: 'draft-text', text }),
