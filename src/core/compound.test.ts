@@ -190,3 +190,14 @@ test('the preview holds nothing but data', () => {
   expect(result).not.toHaveProperty('measured');
   expect(result.warnings[0]).toBe(CUT_LINE);
 });
+
+test('the notes that affect cutting are named, and general reminders are not', () => {
+  const before = openTemplate(POLO);
+  const cutOf = (adjustment: Adjustment) => { const { cutWarnings, warnings } = unwrap(engine.preview(before, adjustment)); expect(warnings).toEqual(expect.arrayContaining([...cutWarnings!])); return cutWarnings!; };
+  const left = cutOf({ kind: 'change-armhole', basis: 'depth', mm: -5 });
+  expect(left[0]).toMatch(/^소매산은 함께 고치지 못했습니다/);
+  expect(left.join(' ')).toMatch(/길이 차이가 새로/);
+  expect(left).not.toContain(CUT_LINE);
+  expect(cutOf({ kind: 'change-armhole', basis: 'depth', mm: 2 })).toEqual([]);
+  expect(cutOf({ kind: 'change-length', mm: -30, pieceNames: [pieceEnding(before, 'FR').name] })).toEqual([expect.stringMatching(/옆선.*3\.0cm/)]);
+});

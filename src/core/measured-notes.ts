@@ -123,15 +123,28 @@ function otherSleeveNotes({ pattern: { pieces } }: PatternSession, names: readon
   });
 }
 
+const namesOf = (measured: readonly Measured[], kind: Measured['kind']) =>
+  [...new Set(measured.flatMap((item) => (item.kind === kind && 'pieceNames' in item ? item.pieceNames : [])))];
+
+function leftNote(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
+  const left = namesOf(measured, 'cap-left');
+  const isPartly = measured.some(({ kind }) => kind === 'cap-fitted' || kind === 'cap-widened' || kind === 'sleeve-cap');
+  return left.length ? [capNote(first, final, left, isPartly)] : [];
+}
+
+/** Those of the sentences below that must be settled before cutting. */
+export const measuredCutNotes = (first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] =>
+  [...leftNote(first, final, measured), ...neckNotes(first, final, measured.filter(({ kind }) => kind === 'neck'))];
+
 /** Every sentence with a measurement, each once. */
 export function measuredNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
-  const named = (kind: Measured['kind']) => [...new Set(measured.flatMap((item) => (item.kind === kind && 'pieceNames' in item ? item.pieceNames : [])))];
-  const left = named('cap-left'), fitted = named('cap-fitted'), gaps = named('line-gap'), sides = named('side-kink');
+  const named = (kind: Measured['kind']) => namesOf(measured, kind);
+  const left = leftNote(first, final, measured), fitted = named('cap-fitted'), gaps = named('line-gap'), sides = named('side-kink');
   const sleeveCap = named('sleeve-cap');
   const widened = named('cap-widened').filter((name) => !sleeveCap.includes(name));
   const pieces = first.pattern.pieces;
   return [
-    ...(left.length ? [capNote(first, final, left, fitted.length + widened.length + sleeveCap.length > 0)] : fitted.length ? [CAP_FITTED] : []),
+    ...(left.length ? left : fitted.length ? [CAP_FITTED] : []),
     ...(widened.length ? [widthNote(first, final, widened)] : []),
     ...sleeveCapNotes(first, final, sleeveCap),
     ...otherSleeveNotes(first, sleeveCap),

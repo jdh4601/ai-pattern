@@ -101,9 +101,15 @@ function lengthWarning({ pair, newGap, sections, note }: SeamCheck, where: strin
   return `${where}의 길이 차이가 새로 ${formatCm(Math.abs(largest))}cm 생깁니다. 맞물리는 조각을 함께 고쳐 주세요.`;
 }
 
+const placeOf = ({ pair }: SeamCheck) => `${SEAM_NAMES[pair.kind]}(${namesOf(pair.a)}와 ${namesOf(pair.b)})`;
+
+/** The new differences in length, which are part of `seamWarnings`. */
+export const lengthWarnings = ({ seams }: Pick<SeamReport, 'seams'>): string[] =>
+  [...new Set(seams.filter(({ status }) => status !== 'ok').flatMap((seam) => lengthWarning(seam, placeOf(seam)) ?? []))];
+
 /** What no longer fits. Both sides of a garment give the same sentence, which is said once. */
 export const seamWarnings = ({ seams }: SeamReport): string[] => [...new Set(seams.filter(({ status }) => status !== 'ok').flatMap((seam) => {
-  const where = `${SEAM_NAMES[seam.pair.kind]}(${namesOf(seam.pair.a)}와 ${namesOf(seam.pair.b)})`;
+  const where = placeOf(seam);
   const kinks = seam.joints.filter(({ status }) => status !== 'ok').map(({ at, change, ...angles }) => isStraighter(angles)
     ? `${where}: ${at}의 이음각이 ${angles.before.toFixed(1)}°에서 ${angles.after.toFixed(1)}°로 바뀌어 더 완만해집니다. 의도한 모양인지 확인해 주세요.`
     : `${where}: 봉제했을 때 ${at}에 ${Math.abs(change).toFixed(1)}° 꺾임이 새로 생깁니다. 이음선을 자연스럽게 다듬어 주세요.`);

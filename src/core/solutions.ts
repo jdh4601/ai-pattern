@@ -11,11 +11,11 @@ import { applyCompound } from './compound';
 import { adjustFit, isFit, seamProblem } from './fit';
 import { settleCorners } from './fit/seam-notes';
 import { changeLength, lengthPieces, pieceLength } from './hem';
-import { CUT_LINE_NOTE, measuredNotes, type Measured } from './measured-notes';
+import { CUT_LINE_NOTE, measuredCutNotes, measuredNotes, type Measured } from './measured-notes';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
 import { refusalOf } from './refusals';
-import { checkSeams, seamWarnings } from './seams/check';
+import { checkSeams, lengthWarnings, seamWarnings } from './seams/check';
 import { checkLengthSides } from './seams/length';
 import { resizeCollar, shiftNeck } from './transform';
 import { agrees, brokenPieces, changedPieceError, isSimple, near, outlineError } from './validation';
@@ -251,7 +251,8 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
   const report = checkSeams(before, draft.after, steps.find((step) => step.kind === 'match-collar')?.ratio);
   const { seams, notes: corners } = steps.some(({ kind }) => kind === 'shift-shoulder-seam') ? settleCorners(report.seams) : { seams: report.seams, notes: [] };
   const warnings = [...draft.warnings, ...measuredNotes(before, draft.after, measured), ...corners, ...seamWarnings({ ...report, seams })];
+  const cutWarnings = [...measuredCutNotes(before, draft.after, measured), ...lengthWarnings({ seams })];
   // Every step of a compound has its own words for the same reminder.
   const isDraft = adjustment.kind === 'compound';
-  return ok({ ...draft, ...report, seams, warnings: isDraft ? [CUT_LINE_NOTE, ...warnings.filter((text) => text !== CUT_LINE_NOTE && !SEAM_NOTES.includes(text))] : warnings });
+  return ok({ ...draft, ...report, seams, cutWarnings, warnings: isDraft ? [CUT_LINE_NOTE, ...warnings.filter((text) => text !== CUT_LINE_NOTE && !SEAM_NOTES.includes(text))] : warnings });
 }
