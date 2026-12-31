@@ -118,7 +118,8 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
     const recognized = block.paths.some(p => p.layer === 14)
       ? piece : recognize(piece, paths(block, 6, factorFor(units)), options);
     const attached = kinds[i] === 'auxiliary' ? attachedPart(withCategory(block, doc)) : undefined;
-    pieces.push(attached ? { ...recognized, attached } : recognized);
+    const isShortSleeve = options.shortSleeves?.includes(block.id);
+    pieces.push({ ...recognized, ...(attached ? { attached } : {}), ...(isShortSleeve ? { isShortSleeve } : {}) });
     sources.push(block);
   }
   if (!pieces.length) return invalid(blocks[0]!);

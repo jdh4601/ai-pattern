@@ -54,6 +54,8 @@ export interface PatternPiece {
    * `grainline`, only its arrow says so, in a file where no direction is proven.
    */
   upHint?: 'shape' | 'grainline';
+  /** Its side seams are shorter than those of any sleeve that is recognized by its shape. See `OpenOptions.shortSleeves`. */
+  isShortSleeve?: true;
   /** Set when it is known which way is down, so that the hem can be moved. Otherwise `blocked` says why not. */
   canChangeLength?: true;
   /** `direction`: can be changed once the user has said which end is up. `message` is Korean copy. */
@@ -296,6 +298,8 @@ export interface OpenOptions {
   edgeRoles?: Readonly<Record<string, EdgeRole>>;
   /** Every seam that the user has confirmed. Answers for another size are used too when the piece is drawn the same way. */
   seamPairs?: readonly ConfirmedSeam[];
+  /** Ids of sleeves that a change has made so short that their side seams are only found when they are known to be there. */
+  shortSleeves?: readonly string[];
 }
 
 /** Immutable. `source` is the complete DXF text including every applied change. */

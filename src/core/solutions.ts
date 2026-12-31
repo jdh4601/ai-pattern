@@ -136,7 +136,7 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   const broken = brokenPieces(doc.value, before.pattern);
   const drawn = drawLength(doc.value, before, pieces.value, adjustment.mm);
   if (!drawn.ok) return drawn;
-  const { doc: changed, slid } = drawn.value, pattern = readPattern(changed, before.options);
+  const { doc: changed, slid, options } = drawn.value, pattern = readPattern(changed, options);
   if (!pattern.ok) return pattern;
   const afterError = outlineError(changed, pattern.value, broken);
   if (afterError) return err({ code: 'invalid-geometry', message: afterError });
@@ -156,7 +156,7 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   return ok({
     adjustment, before, pieceLengths,
     after: {
-      source: serializeDxf(changed), options: before.options, measurements, brokenPieces: broken,
+      source: serializeDxf(changed), options, measurements, brokenPieces: broken,
       pattern: { ...pattern.value, placements: before.pattern.placements },
     },
     measurementsBefore: before.measurements.ok ? before.measurements.value : null,

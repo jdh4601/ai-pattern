@@ -1,6 +1,6 @@
 import type { Adjustment, PatternPiece, PatternSession, SolutionPreview } from '../shared/pattern';
 import { cross, distance, dot, last, unit, span } from './geometry';
-import { patternEngine as engine } from './index';
+import { patternEngine as engine, seamEngine } from './index';
 import { upDirection } from './neck';
 import { unwrap } from './sample';
 import { readSeams } from './seams/shape';
@@ -51,8 +51,26 @@ test('the band of the cuff is named with the millimetres it needs', () => {
   expect(Math.abs(told - change)).toBeLessThan(0.5);
 });
 
+/** The angle between the two ends of the cuff when the sleeve is sewn. */
+const cuffJoint = (preview: SolutionPreview, name: string) => preview.seams!.find(({ pair }) => pair.kind === 'underarm' && pair.a[0]!.pieceName === name)!.joints.find(({ at }) => at === '소매부리')!;
+
+test.each([[POLO, 'SL1'], [GMX, 'SS1'], ['GMX1416S18_AAMA.DXF', 'SS1'], ['GMH1006F18_AAMA.DXF', 'FSL']])('%s: no length of %s turns the end of the cuff by more than 3°', (file, ending) => {
+  const before = openTemplate(file), piece = pieceEnding(before, ending);
+  for (const mm of [-20, -15, -10, -8, -5, -3, 3, 5, 8, 10, 15, 20]) {
+    const preview = unwrap(engine.preview(before, lengthOf(before, [ending], mm)));
+    expect([mm, Math.abs(cuffJoint(preview, piece.name).change) <= 3]).toEqual([mm, true]);
+  }
+});
+
+test('the end of the cuff is compared with the opened drawing', () => {
+  const before = openTemplate(POLO), name = pieceEnding(before, 'SL1').name, step = lengthOf(before, ['SL1'], -5);
+  const second = unwrap(engine.preview(unwrap(engine.preview(before, step)).after, step));
+  expect(Math.abs(cuffJoint(second, name).change)).toBeLessThanOrEqual(3);
+  expect(second.cutWarnings!.join(' ')).toMatch(/옆선을 따라/);
+});
+
 test('up to 3° the cuff keeps its width as before, and says so', () => {
-  const before = openTemplate(POLO), piece = pieceEnding(before, 'SL1'), preview = unwrap(engine.preview(before, lengthOf(before, ['SL1'], -10)));
+  const before = openTemplate(POLO), piece = pieceEnding(before, 'SL1'), preview = unwrap(engine.preview(before, lengthOf(before, ['SL1'], -5)));
   expect(cuffOf(afterOf(preview, piece))).toBeCloseTo(cuffOf(piece), 2);
   expect(preview.warnings.join(' ')).toMatch(/소매부리 폭\(37\.1cm\)을 그대로/);
 });
@@ -61,4 +79,14 @@ test('a body changed together with a sleeve is the same as without the new way',
   const before = openTemplate(POLO), all = lengthOf(before, ['FR', 'BK', 'SL1'], -20), old = unwrap(engine.replayLegacy!(before, all, 2)), now = unwrap(engine.preview(before, all));
   for (const ending of ['FR', 'BK']) expect(afterOf(now, pieceEnding(before, ending)).outline).toEqual(afterOf(old, pieceEnding(before, ending)).outline);
   expect(cuffOf(afterOf(now, pieceEnding(before, 'SL1')))).toBeGreaterThan(cuffOf(pieceEnding(before, 'SL1')) + 5);
+});
+
+test.each([[GMX, '56'], [GMX, '70'], ['GMX1416S18_AAMA.DXF', '70']])('%s size %s: a short sleeve keeps its direction, so it can be changed again', (file, size) => {
+  const before = openTemplate(file, { size }), step = (mm: number) => lengthOf(before, ['SS1'], mm);
+  const first = unwrap(engine.preview(before, step(-30)));
+  expect(first.cutWarnings!.join(' ')).toMatch(/부리선이 \d+\.\dmm 넓어/);
+  expect(engine.preview(first.after, step(5)).ok).toBe(true);
+  // Its seams are still compared, so a change of the body still asks for the cap.
+  const kinds = seamEngine.measureSeams(first.after).seams.map(({ pair }) => pair.kind);
+  expect(kinds).toEqual(seamEngine.measureSeams(before).seams.map(({ pair }) => pair.kind));
 });
