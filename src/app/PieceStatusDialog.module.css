@@ -2,7 +2,7 @@
 .list { max-height: calc(100vh - 320px); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .row { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-top: 1px solid var(--border); }
 .picture { display: flex; flex: none; flex-direction: column; align-items: center; gap: 2px; width: 92px; color: var(--secondary); font-size: 11px; }
-.accept { margin-bottom: 8px; }
+.accept { margin-bottom: 8px; padding: 6px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--control); font-weight: 500; }
 .drawing { width: 92px; height: 92px; padding: 4px; border-radius: 6px; background: var(--canvas); pointer-events: none; }
 .text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .detail { color: var(--secondary); font-size: 11px; }
