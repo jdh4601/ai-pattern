@@ -72,7 +72,10 @@
 .sendActive { background: var(--label); }
 
 .attach { position: relative; flex: none; }
-.attachButton { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 13px; background: var(--control); }
+.attachButton { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 13px; background: var(--control); transition: background 120ms ease-out, transform 120ms ease-out; }
+.attachButton:hover, .attachButton[aria-expanded='true'] { background: var(--border-strong); }
+.attachButton:active { background: var(--border); transform: scale(0.9); }
+@media (prefers-reduced-motion: reduce) { .attachButton { transition: none; } }
 .menu {
   position: absolute;
   bottom: calc(100% + 12px);
