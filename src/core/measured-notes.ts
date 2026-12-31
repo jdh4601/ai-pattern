@@ -4,7 +4,7 @@ import type { Measurements, PatternSession } from '../shared/pattern';
 import { gapNotes } from './fit/seam-notes';
 import { capFrameOf } from './fit/sleeve-cap';
 import { distance, dot, last, length } from './geometry';
-import { provenSeams } from './seams/check';
+import { checkSeams, provenSeams } from './seams/check';
 import { checkLengthSides } from './seams/length';
 import { readSeams } from './seams/shape';
 import { originOf } from './seams/since';
@@ -16,7 +16,7 @@ import { hasUnderarm } from './width-shape';
  * drawing, because the measurements between two steps of a compound are of no use to anyone.
  */
 export type Measured =
-  | { kind: 'cap-left' | 'cap-fitted' | 'cap-widened' | 'sleeve-cap' | 'sleeve-width' | 'width-unfitted' | 'line-gap' | 'side-kink'; pieceNames: readonly string[] }
+  | { kind: 'cap-left' | 'cap-fitted' | 'cap-widened' | 'sleeve-cap' | 'sleeve-width' | 'width-unfitted' | 'body-width' | 'cap-gap' | 'line-gap' | 'side-kink'; pieceNames: readonly string[] }
   | { kind: 'neck' }
   | { kind: 'collar-ratio'; ratio: number };
 
@@ -124,6 +124,24 @@ function sleeveWidthNotes(first: PatternSession, final: PatternSession, names: r
   });
 }
 
+/** The armhole of a changed body gives the height of the cap. The sleeve keeps its width. */
+function bodyWidthNotes(first: PatternSession, final: PatternSession, names: readonly string[]): string[] {
+  return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
+    const next = final.pattern.pieces.find(({ id }) => id === piece.id), cap = readSeams(piece)?.cap?.points, moved = next && readSeams(next)?.cap?.points;
+    const old = cap && capFrameOf(piece, cap), now = next && moved && capFrameOf(next, moved);
+    return old && now ? [`‘${piece.name}’: 품을 바꿔 암홀 길이가 달라졌으므로 소매산 높이를 ${formatCm(old.height)}cm → ${formatCm(now.height)}cm로 바꿔 새 암홀 길이와 기존 이세에 맞추고 소매산 노치를 함께 옮겼습니다. 소매통과 소매부리는 그대로이고 소매 기장(정점~부리)은 소매산 높이만큼 달라집니다. 소매 안감을 확인해 주세요.`] : [];
+  });
+}
+
+/** Too little to refuse, but the pattern maker has to know it to a tenth of a millimetre. */
+function capGapNotes(first: PatternSession, final: PatternSession, names: readonly string[]): string[] {
+  return names.flatMap((name) => {
+    const gaps = checkSeams(first, final).seams.filter(({ pair }) => pair.kind === 'armhole-cap' && pair.b[0]!.pieceName === name)
+      .flatMap((seam) => [seam, ...seam.sections]).map(({ newGap }) => Math.abs(newGap));
+    return gaps.length ? [`암홀과 소매산의 길이 차이가 ‘${name}’에서 최대 ${Math.max(...gaps).toFixed(1)}mm 달라집니다. 소매산을 맞추지 못했으니 재단하기 전에 손으로 맞춰 주세요.`] : [];
+  });
+}
+
 const quoted = (names: readonly string[]) => names.map((name) => `‘${name}’`).join(', ');
 
 function unfittedNotes({ pattern: { pieces } }: PatternSession, names: readonly string[]): string[] {
@@ -172,7 +190,7 @@ export const sideNoted = (measured: readonly Measured[]): readonly string[] => n
 
 /** Those of the sentences below that must be settled before cutting. */
 export const measuredCutNotes = (first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] =>
-  [...leftNote(first, final, measured), ...unfittedNotes(first, namesOf(measured, 'width-unfitted')), ...neckNotes(first, final, measured.filter(({ kind }) => kind === 'neck')), ...sideNotes(first, final, measured, true)];
+  [...leftNote(first, final, measured), ...capGapNotes(first, final, namesOf(measured, 'cap-gap')), ...unfittedNotes(first, namesOf(measured, 'width-unfitted')), ...neckNotes(first, final, measured.filter(({ kind }) => kind === 'neck')), ...sideNotes(first, final, measured, true)];
 
 /** Every sentence with a measurement, each once. */
 export function measuredNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
@@ -186,6 +204,8 @@ export function measuredNotes(first: PatternSession, final: PatternSession, meas
     ...(widened.length ? [widthNote(first, final, widened)] : []),
     ...sleeveCapNotes(first, final, sleeveCap),
     ...sleeveWidthNotes(first, final, sleeveWidth),
+    ...bodyWidthNotes(first, final, named('body-width').filter((name) => !sleeveCap.includes(name) && !sleeveWidth.includes(name))),
+    ...capGapNotes(first, final, named('cap-gap')),
     ...unfittedNotes(first, named('width-unfitted')),
     ...otherSleeveNotes(first, sleeveCap, '소매산 높이는'),
     ...otherSleeveNotes(first, sleeveWidth, '소매통과 소매산 높이는'),

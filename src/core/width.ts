@@ -3,6 +3,7 @@ import { err, ok, type Result } from '../shared/result';
 import { axis, isBody, isSleeve, safePiece, widthBodyShape, widthSleeveShape } from './armhole-shape';
 import { applyWarp, matchesWarp, reachAfterSteps } from './armhole-warp';
 import { parseDxf, serializeDxf, type DxfDocument } from './dxf/document';
+import { fitToBody } from './fit/body-width';
 import { fitCapHeights, sewnCaps, widthProblem, withoutArmhole } from './fit/sleeve-width';
 import { CUT_LINE_NOTE, type Measured } from './measured-notes';
 import { measureGarment } from './neck';
@@ -122,9 +123,11 @@ export function adjustWidth(before: PatternSession, adjustment: WidthAdjustment,
   if (!steps.every(({ warp }) => drawn.value.after.pattern.pieces.some(piece => piece.id === warp.piece.id && matchesWarp(warp, piece)))) return cannotMove;
   const fitted = caps.length ? fitCapHeights(doc, first, drawn.value.after.pattern, caps) : ok(doc);
   if (!fitted.ok) return fitted;
-  const final = caps.length ? read(before, fitted.value, broken) : drawn;
+  const sewn = caps.length ? read(before, fitted.value, broken) : drawn;
+  if (!sewn.ok) return sewn;
+  const final = adjustment.part === 'body' ? fitToBody(sewn.value, first, (next) => read(before, next, broken)) : ok({ drawn: sewn.value, measured: [] });
   if (!final.ok) return final;
-  const { after } = final.value;
+  const { after } = final.value.drawn;
   const pieces = steps.flatMap(({ warp, amount: own, before: started }, i) => {
     const next = after.pattern.pieces.find(p => p.id === warp.piece.id);
     const width = next ? widthAt(next.outline, warp.up, warp.level) : null;
@@ -138,7 +141,8 @@ export function adjustWidth(before: PatternSession, adjustment: WidthAdjustment,
   if (!compare(before, after, width)) return cannotMove;
   const problem = adjustment.part === 'sleeve' ? widthProblem(first, after, names) : null;
   if (problem) return err({ code: 'invalid-geometry', message: problem });
-  return ok({ after, width, ...notesOf(adjustment.part, caps.map(({ b }) => b[0]!.pieceName), adjustment.part === 'sleeve' ? withoutArmhole(first, names) : []) });
+  if (adjustment.part === 'body') return ok({ after, width, ...bodyNotes(final.value.measured) });
+  return ok({ after, width, ...sleeveNotes(caps.map(({ b }) => b[0]!.pieceName), withoutArmhole(first, names)) });
 }
 
 function read(before: PatternSession, doc: DxfDocument, broken: readonly string[]): Result<Drawn, PatternError> {
@@ -151,8 +155,13 @@ function read(before: PatternSession, doc: DxfDocument, broken: readonly string[
 
 const ALLOWANCE = '수정한 선의 시접과 노치 위치를 확인해 주세요.';
 
-function notesOf(part: Target['part'], fitted: readonly string[], left: readonly string[]): { warnings: readonly string[]; measured: readonly Measured[] } {
-  if (part === 'body') return { warnings: [ALLOWANCE, '품 또는 소매통이 바뀌었으므로 암홀과 소매산, 맞물리는 조각의 봉제선을 확인해 주세요.'], measured: [] };
+interface Notes { warnings: readonly string[]; measured: readonly Measured[] }
+
+const bodyNotes = (measured: readonly Measured[]): Notes => ({
+  warnings: [...(measured.length ? [CUT_LINE_NOTE] : []), ALLOWANCE, '품 또는 소매통이 바뀌었으므로 암홀과 소매산, 맞물리는 조각의 봉제선을 확인해 주세요.'], measured,
+});
+
+function sleeveNotes(fitted: readonly string[], left: readonly string[]): Notes {
   return {
     warnings: [CUT_LINE_NOTE, ALLOWANCE],
     measured: [...(fitted.length ? [{ kind: 'sleeve-width', pieceNames: fitted } as const] : []), ...(left.length ? [{ kind: 'width-unfitted', pieceNames: left } as const] : [])],

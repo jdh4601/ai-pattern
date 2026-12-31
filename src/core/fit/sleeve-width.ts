@@ -5,7 +5,7 @@ import { add, length } from '../geometry';
 import { readPattern } from '../pattern';
 import { checkSeams, provenSeams, SEAM } from '../seams/check';
 import { readSeams } from '../seams/shape';
-import { judgeGap } from '../seams/since';
+import { judgeGap, startOf } from '../seams/since';
 import { followed } from '../seams/walk';
 import { capField, capHeightOf, moveCapNotches } from './cap';
 import { applyField } from './field';
@@ -43,13 +43,13 @@ function riseFor(pattern: Pattern, { b: [cap] }: SeamPair, target: number): numb
   return (low + high) / 2;
 }
 
-/** Raises or lowers the caps of sleeves that became narrower or wider, so that each keeps its armhole and the ease of the first drawing. */
+/** Raises or lowers the caps of sleeves that became narrower or wider, so that each fits its armhole with the ease of the opened drawing. */
 export function fitCapHeights(doc: DxfDocument, first: PatternSession, changed: Pattern, caps: readonly SeamPair[]): Result<DxfDocument, PatternError> {
   let current = doc;
   for (const pair of caps) {
     const now = followed(first.pattern, changed, pair), name = pair.b[0]!.pieceName;
     if (!now) return refuse(`‘${name}’의 소매산과 암홀을 다시 짝지을 수 없어 수정하지 않았습니다.`);
-    const rise = riseFor(changed, now, total(now.a) + total(pair.b) - total(pair.a));
+    const ease = startOf(first, pair)?.pair ?? pair, rise = riseFor(changed, now, total(now.a) + total(ease.b) - total(ease.a));
     if (rise === null) return refuse(`‘${name}’의 소매산 길이를 암홀에 맞추려면 소매산 높이를 한도(원래 높이의 10%, 최대 ${MAX_HEIGHT}mm) 이상 바꿔야 해서 수정하지 않았습니다. 소매통 조정량을 줄여 주세요.`);
     const piece = changed.pieces.find(({ id }) => id === now.b[0]!.pieceId)!; // followed() has found it
     current = applyField(current, changed, piece, capField(piece, now.b[0]!.points, rise));

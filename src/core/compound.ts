@@ -105,6 +105,6 @@ export function applyCompound(before: PatternSession, adjustment: Compound, chan
       ...(hasCap && hasArmhole ? [ARMHOLE_CAP_NOTE] : []),
     ])],
     // The last steps have fitted the caps to what the other steps left.
-    measured: measured.filter(({ kind }) => !isCapFitted || kind !== 'cap-left'),
+    measured: measured.filter(({ kind }) => !isCapFitted || (kind !== 'cap-left' && kind !== 'cap-gap')),
   });
 }
