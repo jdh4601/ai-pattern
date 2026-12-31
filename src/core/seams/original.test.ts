@@ -90,14 +90,14 @@ test('a collar ratio that the user asked for starts its comparison anew', () => 
 });
 
 test('small kinks inside a side seam are added up from the opened drawing', () => {
-  const before = openTemplate('GMX1016S18_AAMA.DXF'), sleeve = pieceEnding(before, 'SS').name;
-  const adjustment = (mm: number): Adjustment => ({ kind: 'change-length', mm, pieceNames: [sleeve] });
-  const [first, second] = repeat(before, adjustment(-5), 2).map((result) => unwrap(result));
-  const whole = unwrap(engine.preview(before, adjustment(-10)));
-  const bend = (preview: SolutionPreview) => seamOf(preview, 'underarm', 'SS').bend!.change;
+  const before = openTemplate('GLX4802S19_AAMA.DXF'), leg = pieceEnding(before, 'SLS').name;
+  const adjustment = (mm: number): Adjustment => ({ kind: 'change-length', mm, pieceNames: [leg] });
+  const [first, second] = repeat(before, adjustment(10), 2).map((result) => unwrap(result));
+  const whole = unwrap(engine.preview(before, adjustment(20)));
+  const bend = (preview: SolutionPreview) => preview.seams!.find(({ pair }) => pair.a[0]!.pieceName === leg)!.bend!.change;
   expect(bend(second!)).toBeGreaterThan(bend(first!) + 0.5);
   expect(Math.abs(bend(second!) - bend(whole))).toBeLessThan(0.5);
-  expect(second!.warnings.join(' ')).toMatch(/소매 옆선 안에 원본보다 \d\.\d° 꺾임/);
+  expect(second!.warnings.join(' ')).toMatch(/옆선 안에 원본보다 \d\.\d° 꺾임/);
 });
 
 test('a step of a compound may go beyond the limit when a later one comes back', () => {

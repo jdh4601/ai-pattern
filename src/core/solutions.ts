@@ -10,7 +10,7 @@ import { adjustWidth } from './width';
 import { applyCompound } from './compound';
 import { adjustFit, isFit, seamProblem } from './fit';
 import { settleCorners } from './fit/seam-notes';
-import { changeLength, lengthPieces, pieceLength } from './hem';
+import { lengthPieces, pieceLength } from './hem';
 import { CUT_LINE_NOTE, measuredCutNotes, measuredNotes, sideNoted, type Measured } from './measured-notes';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
@@ -19,6 +19,8 @@ import { bendWarnings, checkSeams, lengthWarnings, seamWarnings } from './seams/
 import { checkLengthSides } from './seams/length';
 import { rulesOf } from './rules';
 import { sharpProblem } from './seams/sharp';
+import { amountText, largestAmount } from './amount';
+import { drawLength } from './cuff';
 import { resizeCollar, shiftNeck } from './transform';
 import { agrees, brokenPieces, changedPieceError, isSimple, near, outlineError } from './validation';
 
@@ -132,13 +134,13 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   const beforeError = changedPieceError(doc.value, before.pattern, pieces.value);
   if (beforeError) return err({ code: 'invalid-geometry', message: beforeError });
   const broken = brokenPieces(doc.value, before.pattern);
-  const changed = changeLength(doc.value, before.pattern, pieces.value, adjustment.mm);
-  if (!changed.ok) return changed;
-  const pattern = readPattern(changed.value, before.options);
+  const drawn = drawLength(doc.value, before, pieces.value, adjustment.mm);
+  if (!drawn.ok) return drawn;
+  const { doc: changed, slid } = drawn.value, pattern = readPattern(changed, before.options);
   if (!pattern.ok) return pattern;
-  const afterError = outlineError(changed.value, pattern.value, broken);
+  const afterError = outlineError(changed, pattern.value, broken);
   if (afterError) return err({ code: 'invalid-geometry', message: afterError });
-  const measurements = measureGarment(pattern.value, changed.value);
+  const measurements = measureGarment(pattern.value, changed);
   const checked = pieces.value.flatMap((piece) => {
     const next = pattern.value.pieces.find(({ id }) => id === piece.id);
     return next && isSimple(next.outline) ? [{ piece, next, sides: checkLengthSides(piece, next) }] : [];
@@ -154,14 +156,17 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   return ok({
     adjustment, before, pieceLengths,
     after: {
-      source: serializeDxf(changed.value), options: before.options, measurements, brokenPieces: broken,
+      source: serializeDxf(changed), options: before.options, measurements, brokenPieces: broken,
       pattern: { ...pattern.value, placements: before.pattern.placements },
     },
     measurementsBefore: before.measurements.ok ? before.measurements.value : null,
     measurementsAfter: measurements.ok ? measurements.value : null,
     changedEdges: changes(before.pattern, pattern.value),
     warnings: [SEAM_NOTE, '맞물리는 옆판, 안단, 안감의 기장도 같은 양만큼 바뀌었는지 확인해 주세요.', ...pieces.value.flatMap(movedEnd)],
-    measured: [{ kind: 'side-kink', pieceNames: pieces.value.map(({ name }) => name) }],
+    measured: [
+      { kind: 'side-kink', pieceNames: pieces.value.map(({ name }) => name) }, { kind: 'cuff-slid', pieceNames: slid },
+      { kind: 'cuff-kept', pieceNames: pieces.value.filter(({ kind, name }) => kind === 'sleeve' && !slid.includes(name)).map(({ name }) => name) },
+    ],
   });
 }
 
@@ -264,18 +269,12 @@ function possibleAmount(before: PatternSession, adjustment: Adjustment): string 
   const steps = adjustment.kind === 'compound' ? adjustment.steps : [adjustment], lengths = steps.filter(({ kind }) => kind === 'change-length');
   const target = adjustment.kind === 'compound' ? (lengths.length === 1 ? lengths[0] : undefined) : adjustment;
   if (!target || !('mm' in target)) return '조정량을 줄여 주세요.';
-  const sign = Math.sign(target.mm), isPossible = (amount: number) => {
-    const smaller = steps.map((step) => (step === target ? withAmount(step, sign * amount) : step));
+  const amount = largestAmount(target.mm, (mm) => {
+    const smaller = steps.map((step) => (step === target ? withAmount(step, mm) : step));
     const result = change(before, adjustment.kind === 'compound' ? { ...adjustment, steps: smaller } : smaller[0]!);
     return result.ok && !sharpProblem(before, result.value.after);
-  };
-  let low = 0, high = Math.ceil(Math.abs(target.mm));
-  while (high - low > 1) {
-    const middle = Math.floor((low + high) / 2);
-    if (isPossible(middle)) low = middle; else high = middle;
-  }
-  const what = adjustment.kind === 'compound' ? '기장은 이 도면에서' : '이 도면에서는';
-  return low ? `${what} ${sign > 0 ? '+' : '-'}${low}mm까지 바꿀 수 있습니다.` : `${what} 이 방향으로 1mm도 바꿀 수 없습니다.`;
+  });
+  return amountText(amount, adjustment.kind === 'compound' ? '기장은 이 도면에서' : undefined);
 }
 
 /** Every change ends with a check of the seams that the changed lines belong to. */

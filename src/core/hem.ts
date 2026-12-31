@@ -17,7 +17,7 @@ interface Range { low: number; high: number }
 const LOWEST = 0.1, HIGHEST = 0.5;
 /** Spreading the change over some height keeps the side seams smooth. */
 const SPREAD = 0.15;
-const MAX_CHANGE = 0.25;
+export const MAX_CHANGE = 0.25;
 /** Shortening needs more height than the amount, or lines would fold over each other. */
 const ROOM = 1.25;
 
@@ -64,9 +64,13 @@ function fixedRanges(piece: PatternPiece): Range[] {
 /** The tallest free height that all pieces share, so that seams sewn together change alike. */
 function freeRange(pieces: readonly PatternPiece[]): Range {
   const total = Math.min(...pieces.map(pieceLength));
+  return freeWithin(pieces, { low: LOWEST * total, high: HIGHEST * total });
+}
+
+export function freeWithin(pieces: readonly PatternPiece[], limits: Range): Range {
   const taken = pieces.flatMap(fixedRanges).sort((a, b) => a.low - b.low);
-  const top = HIGHEST * total;
-  let best: Range = { low: 0, high: 0 }, low = LOWEST * total;
+  const top = limits.high;
+  let best: Range = { low: 0, high: 0 }, { low } = limits;
   for (const range of [...taken, { low: top, high: top }]) {
     const high = Math.min(range.low, top);
     if (high - low > best.high - best.low) best = { low, high };
@@ -86,15 +90,18 @@ export function lengthPieces(pattern: Pattern, { mm, pieceNames }: LengthChange)
   return ok(pieces);
 }
 
-/** Moves everything below the free height with the hem and stretches or shortens only the lines within it. */
-export function changeLength(doc: DxfDocument, pattern: Pattern, pieces: readonly PatternPiece[], mm: number): Result<DxfDocument, PatternError> {
+/**
+ * Moves everything below the free height with the hem and stretches or shortens only the lines within it.
+ * The height is free in all `pieces`, but only those in `drawn` are changed.
+ */
+export function changeLength(doc: DxfDocument, pattern: Pattern, pieces: readonly PatternPiece[], mm: number, drawn = pieces): Result<DxfDocument, PatternError> {
   const { low, high } = freeRange(pieces);
   const shortest = Math.min(...pieces.map(pieceLength));
   if (Math.abs(mm) > MAX_CHANGE * shortest || high - low <= 0 || (mm < 0 && high - low < ROOM * -mm)) {
     return err({ code: 'invalid-geometry', message: '다트나 노치를 피해 기장을 이만큼 바꿀 자리가 없습니다. 조정량을 줄여 주세요.' });
   }
   const start = Math.max(low, high - Math.max(SPREAD * shortest, 2 * Math.abs(mm)));
-  return ok(pieces.reduce((current, piece) => {
+  return ok(drawn.reduce((current, piece) => {
     const { up, above } = heights(piece);
     return transform(current, piece.id, pattern, (p) => {
       const share = Math.min(1, Math.max(0, (high - above(p)) / (high - start)));
