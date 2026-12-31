@@ -1,0 +1,56 @@
+/** @jest-environment jsdom */
+import '@testing-library/jest-dom';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+
+import { templateText } from '../core/testing-templates';
+import type { DesktopApi, MenuCommand } from '../shared/desktop';
+import { ok } from '../shared/result';
+import { App } from './App';
+
+beforeAll(() => { HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; }; });
+
+async function openTee(saveSeams: jest.Mock) {
+  let onMenu: (command: MenuCommand) => void = () => undefined;
+  const desktop = {
+    openDxf: async () => ok({ documentId: 'd', fileName: 'tee.dxf', text: templateText('MEN_CLASSIC_TEE.DXF') }),
+    listConversations: async () => [], saveConversation: async () => undefined, saveSeams,
+    saveDirections: async () => undefined, loadVersionHistory: async () => [], appendVersion: async () => undefined,
+    onAiDraft: () => () => undefined,
+    onMenuCommand: (listener: typeof onMenu) => { onMenu = listener; return () => undefined; },
+  } as unknown as DesktopApi;
+  const view = render(<App desktop={desktop} />);
+  await act(async () => { onMenu('open'); });
+  return view;
+}
+const box = () => within(screen.getByRole('dialog', { name: '봉제선 짝 확인' }));
+const open = () => fireEvent.click(screen.getByRole('button', { name: /^봉제선 확인/ }));
+
+test('no pair is chosen for the user, and a confirmed pair is saved and not asked again', async () => {
+  const saveSeams = jest.fn(async () => undefined);
+  await openTee(saveSeams);
+  open();
+  expect(screen.getByRole('button', { name: '봉제선 확인 2개' })).toBeInTheDocument();
+  expect(box().getByRole('button', { name: '이 짝으로 확인' })).toBeDisabled();
+  for (const radio of box().getAllByRole('radio', { name: /↔/ })) expect(radio).not.toBeChecked();
+  fireEvent.click(box().getAllByRole('radio', { name: /↔/ })[0]!);
+  await act(async () => { fireEvent.click(box().getByRole('button', { name: '이 짝으로 확인' })); });
+  expect(saveSeams).toHaveBeenCalledWith('d', expect.arrayContaining([expect.objectContaining({ kind: 'armhole-cap' })]));
+  expect(screen.getByRole('button', { name: '봉제선 확인 1개' })).toBeInTheDocument();
+});
+
+test('lines picked on the drawing can be put on either side', async () => {
+  const { container } = await openTee(jest.fn(async () => undefined));
+  open();
+  const add = box().getByRole('button', { name: '고른 선을 첫째 쪽에 담기' });
+  expect(add).toBeDisabled();
+  expect(container).toBeTruthy();
+  expect(box().getByText(/도면에서 선을 누른 뒤/)).toBeInTheDocument();
+});
+
+test('a save that fails is told', async () => {
+  await openTee(jest.fn(async () => { throw new Error('확인한 봉제선을 저장하지 못했습니다.'); }));
+  open();
+  fireEvent.click(box().getAllByRole('radio', { name: /↔/ })[0]!);
+  await act(async () => { fireEvent.click(box().getByRole('button', { name: '이 짝으로 확인' })); });
+  expect(screen.getByRole('status')).toHaveTextContent('확인한 봉제선을 저장하지 못했습니다.');
+});

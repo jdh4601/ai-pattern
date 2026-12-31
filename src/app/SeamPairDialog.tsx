@@ -1,0 +1,81 @@
+import { useState } from 'react';
+
+import { SEAM_KINDS } from '../panel/SeamTable';
+import type { EdgeRef, Pattern, SeamKind, SeamPart, SeamQuestion } from '../shared/pattern';
+import { pickedParts } from './seam-parts';
+import styles from './SeamPairDialog.module.css';
+
+interface SeamPairDialogProps {
+  pattern: Pattern;
+  questions: readonly SeamQuestion[];
+  /** The lines selected on the drawing now. */
+  selection: readonly EdgeRef[];
+  isBusy: boolean;
+  /** Returns why the lines cannot be a seam, or null. */
+  onConfirm(kind: SeamKind, a: readonly SeamPart[], b: readonly SeamPart[]): string | null;
+  onClose(): void;
+}
+
+type Sides = readonly [readonly SeamPart[], readonly SeamPart[]];
+const NOTHING: Sides = [[], []];
+const SIDES = ['첫째', '둘째'] as const;
+
+const lengthOf = (parts: readonly SeamPart[]): number => parts.reduce((sum, { points, copies }) => sum + copies
+  * points.slice(1).reduce((line, point, i) => line + Math.hypot(point.x - points[i]!.x, point.y - points[i]!.y), 0), 0);
+const describe = (parts: readonly SeamPart[]): string =>
+  `${parts.map(({ pieceName }) => pieceName).join(' + ')} ${lengthOf(parts).toFixed(1)}mm`;
+
+/** Stays beside the drawing instead of covering it, so that lines can be picked there. */
+export function SeamPairDialog({ pattern, questions, selection, isBusy, onConfirm, onClose }: SeamPairDialogProps) {
+  const [asked, setAsked] = useState(0);
+  const [option, setOption] = useState<number | null>(null);
+  const [picked, setPicked] = useState<Sides>(NOTHING);
+  const [problem, setProblem] = useState<string | null>(null);
+  const question = questions[asked] ?? questions[0];
+  if (!question) return null;
+
+  const reset = () => { setOption(null); setPicked(NOTHING); setProblem(null); };
+  const choice = option === null ? undefined : question.options?.[option];
+  const [a, b] = choice ? [choice.a, choice.b] : picked;
+  const lines = pickedParts(pattern, selection, question.candidates);
+
+  const put = (side: 0 | 1) => {
+    setOption(null);
+    setPicked(side === 0 ? [lines, picked[1]] : [picked[0], lines]);
+  };
+  const confirm = () => {
+    const failure = onConfirm(choice?.kind ?? question.kind, a, b);
+    if (failure === null) { reset(); setAsked(0); } else setProblem(failure);
+  };
+
+  return (
+    <div role="dialog" aria-labelledby="seam-title" className={styles.box}>
+      <h2 id="seam-title">봉제선 짝 확인</h2>
+      {questions.length > 1 && (
+        <select aria-label="확인할 봉제선" value={questions.indexOf(question)}
+          onChange={(event) => { setAsked(Number(event.target.value)); reset(); }}>
+          {questions.map(({ kind }, i) => <option key={i} value={i}>{i + 1}. {SEAM_KINDS[kind]}</option>)}
+        </select>
+      )}
+      <p>{question.reason}</p>
+      {question.options?.map((pair, i) => (
+        <label key={pair.id} className={styles.option}>
+          <input type="radio" name="seam-option" checked={option === i} onChange={() => { setOption(i); setProblem(null); }} />
+          {describe(pair.a)} ↔ {describe(pair.b)}
+        </label>
+      ))}
+      <p className={styles.help}>직접 고르려면 도면에서 선을 누른 뒤 담기를 누르세요.</p>
+      {SIDES.map((side, i) => (
+        <div key={side} className={styles.side}>
+          <button type="button" disabled={lines.length === 0} onClick={() => put(i as 0 | 1)}>고른 선을 {side} 쪽에 담기</button>
+          <span>{picked[i]!.length > 0 ? describe(picked[i]!) : '담은 선 없음'}</span>
+        </div>
+      ))}
+      {problem && <p role="alert">{problem}</p>}
+      <div className={styles.actions}>
+        <button type="button" onClick={onClose}>닫기</button>
+        <button type="button" disabled={isBusy || a.length === 0 || b.length === 0} onClick={confirm}>이 짝으로 확인</button>
+      </div>
+    </div>
+  );
+}

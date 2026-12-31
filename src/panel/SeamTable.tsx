@@ -1,7 +1,7 @@
 import type { SeamCheck, SeamKind, SeamQuestion, SeamStatus } from '../shared/pattern';
 import styles from './SeamTable.module.css';
 
-const KINDS: Readonly<Record<SeamKind, string>> = {
+export const SEAM_KINDS: Readonly<Record<SeamKind, string>> = {
   side: '옆선', shoulder: '어깨선', 'armhole-cap': '암홀·소매산', 'neck-collar': '목둘레·카라',
   underarm: '소매 밑선', inseam: '안솔기', outseam: '바깥솔기',
 };
@@ -25,7 +25,7 @@ function SeamRow({ seam }: { seam: SeamCheck }) {
   return (
     <tr>
       <th scope="row">
-        {KINDS[pair.kind]}
+        {SEAM_KINDS[pair.kind]}
         <span className={styles.detail}>{names}</span>
         {notes.map((text) => <span key={text} className={styles.detail}>{text}</span>)}
       </th>
@@ -53,7 +53,7 @@ export function SeamTable({ seams, questions }: { seams: readonly SeamCheck[]; q
       )}
       {questions.length > 0 && (
         <ul className={styles.questions} aria-label="확인하지 못한 봉제선">
-          {questions.map(({ kind, reason }, i) => <li key={`${i}-${reason}`}>{KINDS[kind]}: {reason}</li>)}
+          {questions.map(({ kind, reason }, i) => <li key={`${i}-${reason}`}>{SEAM_KINDS[kind]}: {reason}</li>)}
         </ul>
       )}
     </section>
