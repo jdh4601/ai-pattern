@@ -183,39 +183,36 @@ test('Shift drag keeps the draft and sends both selected lines to Codex', async 
     .toEqual(['선택한 선: 뒤어깨선', '선택한 선: 앞어깨선']);
 });
 
-// The composer includes the send row. Its midpoint is different from the text's baseline.
+/** The space below the box that holds the question and the send button. */
 async function position(page: Page) {
   return question(page).evaluate(async input => {
     await document.fonts.ready;
     const aside = input.closest('aside')!;
-    const header = aside.querySelector('header')!.getBoundingClientRect();
     const bottom = aside.getBoundingClientRect().bottom;
     let box = input;
     while (!box.querySelector('[aria-label="보내기"]')) box = box.parentElement!;
-    const rect = box.getBoundingClientRect();
-    const center = (rect.top + rect.bottom) / 2;
-    return { center, offset: Math.abs(center - (header.bottom + bottom) / 2), gap: bottom - rect.bottom };
+    return { gap: bottom - box.getBoundingClientRect().bottom };
   });
 }
 
-test('the first composer stays centered with a selection, docks after sending and recenters on new chat', async ({ desktop }) => {
+test('the composer stays at the bottom before, during and after a conversation', async ({ desktop }) => {
   const { page } = desktop;
+  const expectAtBottom = async () => {
+    await expect.poll(async () => (await position(page)).gap).toBeLessThanOrEqual(24);
+    expect((await position(page)).gap).toBeGreaterThanOrEqual(0);
+  };
+  await expectAtBottom();
   await openPattern(desktop);
-  // Allow 8 CSS px for asymmetric wrapper padding and rounding, less than half a normal text row.
-  const centered = () => expect.poll(async () => (await position(page)).offset).toBeLessThanOrEqual(8);
-  await centered();
-  const before = await position(page);
+  await expectAtBottom();
   await dragArea(page, 'front-shoulder');
   await expectAreas(page, 1);
-  await centered();
-  expect(Math.abs((await position(page)).center - before.center)).toBeLessThanOrEqual(2);
+  await expectAtBottom();
   await page.keyboard.insertText('어깨선이 맞나요?');
   await send(page).click();
   await expect(page.getByRole('list', { name: '진단 항목', exact: true })).toBeVisible();
-  await expect.poll(async () => (await position(page)).gap).toBeLessThanOrEqual(24);
-  expect((await position(page)).gap).toBeGreaterThanOrEqual(0);
+  await expectAtBottom();
   await panel(page).getByRole('button', { name: '새 대화' }).click();
-  await centered();
+  await expectAtBottom();
 });
 
 // Establish the left margin before a selection can change the text field's width or indentation.

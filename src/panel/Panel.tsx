@@ -59,12 +59,11 @@ export function Panel(props: PanelProps) {
     isAnswered: (step === 'symptoms' || step === 'solutions') && !props.error,
   });
   const isPending = step === 'analyzing' || step === 'proposing';
-  const isCentered = step === 'compose' && props.past.length === 0;
+  const isFirstQuestion = step === 'compose' && props.past.length === 0;
   return (
     <aside
       ref={ref}
-      className={isCentered ? `${styles.panel} ${styles.centered}` : styles.panel}
-      data-composer-position={isCentered ? 'center' : 'bottom'}
+      className={styles.panel}
       aria-label="도우미"
       {...handlers}
     >
@@ -81,7 +80,7 @@ export function Panel(props: PanelProps) {
       )}
       <div className={styles.inputArea}>
         {props.error && <ErrorNotice error={props.error} onRetry={retry} onOpenSettings={props.onOpenSettings} />}
-        <Composer {...props} isPending={isPending} isFirstQuestion={isCentered} isDraggingFiles={isDraggingFiles} />
+        <Composer {...props} isPending={isPending} isFirstQuestion={isFirstQuestion} isDraggingFiles={isDraggingFiles} />
       </div>
     </aside>
   );
