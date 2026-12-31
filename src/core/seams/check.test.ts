@@ -35,6 +35,12 @@ test('matching notches divide a seam, and other notches do not', () => {
   expect(sections('A232F4ORU001.dxf', 'side')).toEqual([]);
 });
 
+test('notches without a partner are counted on their side of the seam', () => {
+  const counts = (file: string) => measureSeams(openTemplate(file)).seams.filter(({ pair }) => pair.kind === 'armhole-cap').map(({ unmatchedNotches }) => unmatchedNotches);
+  expect(counts(POLO)).toEqual([{ a: 0, b: 0 }]);
+  expect(counts('A232F4ORU001.dxf')).toEqual([{ a: 0, b: 1 }, { a: 0, b: 0 }, { a: 0, b: 1 }, { a: 0, b: 0 }]);
+});
+
 test('shortening only the front leaves a new difference at the side seam', () => {
   const before = openTemplate(POLO);
   const result = change(before, shorten(before, -30, 'FR'));

@@ -7,7 +7,7 @@ import { COLLAR, judgeCollar } from './collar';
 import { isStraighter, jointsOf } from './kink';
 import { statusOf, worst, type Limit } from './limits';
 import { findSeams, type SeamFindings } from './pairs';
-import { followed, sectionsOf, walk } from './walk';
+import { followed, sectionsOf, unmatchedOf, walk } from './walk';
 
 /** Set by the pattern maker for woven fabric in rounds/plan-maker.md. Knits allow more, but the file does not name the fabric. */
 export const SEAM: Limit = [1, 2];
@@ -35,10 +35,13 @@ const isCutLine = (pattern: Pattern, { a, b }: SeamPair) => [...a, ...b].some(({
 /** Every seam that the drawing proves, with its lengths, and the reasons for those that it does not prove. */
 export function measureSeams(session: PatternSession): { seams: readonly MeasuredSeam[]; questions: readonly SeamQuestion[] } {
   const { pairs, questions } = find(session);
-  const seams = pairs.map((pair): MeasuredSeam => ({
-    pair, length: measure(pair), isCuttingLine: isCutLine(session.pattern, pair),
-    sections: (sectionsOf(session.pattern, walk(session.pattern, pair)) ?? []).map(([a, b]) => compare(a, b)),
-  }));
+  const seams = pairs.map((pair): MeasuredSeam => {
+    const walked = walk(session.pattern, pair);
+    return {
+      pair, length: measure(pair), isCuttingLine: isCutLine(session.pattern, pair), unmatchedNotches: unmatchedOf(session.pattern, walked),
+      sections: (sectionsOf(session.pattern, walked) ?? []).map(([a, b]) => compare(a, b)),
+    };
+  });
   return { seams, questions };
 }
 
