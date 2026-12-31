@@ -17,24 +17,6 @@ beforeEach(() => setWindowWidth(1416));
 
 const separator = () =>screen.getByRole('separator', { name: '대화 패널 폭 조절' });
 
-test('the compose view lists the selected and related measurements in centimetres', () => {
-  renderPanel({
-    view: {
-      step: 'compose',
-      selected: [{ label: '앞목너비 (반쪽)', mm: 81.2 }],
-      related: [{ label: '카라 달림선', mm: 430 }],
-    },
-  });
-  expect(screen.getByRole('region', { name: '선택한 부분' })).toHaveTextContent('앞목너비 (반쪽)8.1');
-  expect(screen.getByRole('region', { name: '함께 확인할 곳' })).toHaveTextContent('카라 달림선43.0');
-});
-
-test('headings without rows are not shown', () => {
-  renderPanel();
-  expect(screen.queryByText('선택한 부분')).not.toBeInTheDocument();
-  expect(screen.queryByText('함께 확인할 곳')).not.toBeInTheDocument();
-});
-
 test('the header starts a new conversation and collapses the panel', async () => {
   const { props } = renderPanel({ title: '카라 처짐' });
   expect(screen.getByRole('heading', { name: '카라 처짐' })).toBeInTheDocument();
@@ -97,15 +79,6 @@ test('Escape that closes the history is marked as handled, so the drawing keeps 
   expect(fireEvent.keyDown(trigger, { key: 'Escape' })).toBe(false);
   expect(screen.queryByRole('group', { name: '대화 기록' })).not.toBeInTheDocument();
   expect(fireEvent.keyDown(trigger, { key: 'Escape' })).toBe(true);
-});
-
-test('several lines with the same name are all listed', () => {
-  const error = jest.spyOn(console, 'error').mockImplementation(() => {});
-  const line = { label: '선택한 선 길이' };
-  renderPanel({ view: { step: 'compose', selected: [{ ...line, mm: 100 }, { ...line, mm: 200 }], related: [] } });
-  expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual(['10.0', '20.0']);
-  expect(error).not.toHaveBeenCalled();
-  error.mockRestore();
 });
 
 test('a narrow window limits the panel so that the toolbar keeps its room', () => {
@@ -203,7 +176,7 @@ test('the history popover closes automatically when a request starts and stays c
   expect(screen.getByRole('button', { name: '새 대화' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '창 접기' })).toBeEnabled();
 
-  update({ view: { step: 'compose', selected: [], related: [] } });
+  update({ view: { step: 'compose' } });
   expect(screen.queryByRole('group', { name: '대화 기록' })).not.toBeInTheDocument();
 });
 
@@ -280,7 +253,7 @@ describe('composer position in a new conversation', () => {
     const { update } = renderPanel();
     expect(panel()).toHaveAttribute('data-composer-position', 'center');
 
-    update({ past: pastQuestion, view: { step: 'compose', selected: [], related: [] } });
+    update({ past: pastQuestion, view: { step: 'compose' } });
     expect(panel()).toHaveAttribute('data-composer-position', 'bottom');
 
     update({ past: [], view: { step: 'analyzing', question } });
@@ -292,7 +265,7 @@ describe('composer position in a new conversation', () => {
     });
     expect(panel()).toHaveAttribute('data-composer-position', 'bottom');
 
-    update({ past: [], view: { step: 'compose', selected: [], related: [] } });
+    update({ past: [], view: { step: 'compose' } });
     expect(panel()).toHaveAttribute('data-composer-position', 'center');
   });
 
@@ -308,26 +281,10 @@ describe('composer position in a new conversation', () => {
     expect(textarea).toHaveFocus();
     expect(textarea).toHaveValue('입력 중');
 
-    update({ past: [], view: { step: 'compose', selected: [], related: [] }, draft: { text: '입력 중', attachments: [], selectionCount: 0 } });
+    update({ past: [], view: { step: 'compose' }, draft: { text: '입력 중', attachments: [], selectionCount: 0 } });
     expect(panel()).toHaveAttribute('data-composer-position', 'center');
     expect(screen.getByRole('textbox', { name: '질문' })).toBe(textarea);
     expect(textarea).toHaveFocus();
-  });
-
-  test('keeps MeasureList in the scrollable region above the centered composer', () => {
-    renderPanel({
-      view: {
-        step: 'compose',
-        selected: [{ label: '앞목너비 (반쪽)', mm: 81.2 }],
-        related: [{ label: '카라 달림선', mm: 430 }],
-      },
-    });
-    expect(panel()).toHaveAttribute('data-composer-position', 'center');
-    const scroller = screen.getByTestId('conversation');
-    const selectedRegion = screen.getByRole('region', { name: '선택한 부분' });
-    const textarea = screen.getByRole('textbox', { name: '질문' });
-    expect(scroller).toContainElement(selectedRegion);
-    expect(scroller.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test('attach menu, error notice, and file drop still work while centered', async () => {

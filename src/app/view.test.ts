@@ -14,7 +14,7 @@ const at = (step: AppState['step'], rest: Partial<AppState> = {}): AppState => (
 
 describe('toPanelView', () => {
   test('without a pattern there are no measurements', () => {
-    expect(toPanelView(initialState)).toEqual({ step: 'compose', selected: [], related: [] });
+    expect(toPanelView(initialState)).toEqual({ step: 'compose' });
   });
 
   test('symptoms carry the diagnosis that failed', () => {

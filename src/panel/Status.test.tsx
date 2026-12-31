@@ -168,7 +168,7 @@ test('a proposal that failed before the panel was reopened can still be asked ag
 });
 
 test.each<PanelView>([
-  { step: 'compose', selected: [], related: [] },
+  { step: 'compose' },
   { step: 'solutions', question, summary: '요약', cards: [], index: 0, evidence: [] },
 ])('there is no retry when the draft is blank whitespace on %o', (view) => {
   renderPanel({ view, draft: { text: '   \n ', attachments: [], selectionCount: 0 }, error: failed('connection-failed') });

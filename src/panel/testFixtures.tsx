@@ -12,7 +12,7 @@ export const drawing: AttachmentInfo = { id: 'dxf', name: 'SAMPLE.dxf', kind: 'd
 export function panelProps(overrides: Partial<PanelProps> = {}): PanelProps {
   return {
     title: '새 대화',
-    view: { step: 'compose', selected: [], related: [] },
+    view: { step: 'compose' },
     past: [],
     draft: { text: '', attachments: [], selectionCount: 0 },
     focusRequest: 0,

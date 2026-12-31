@@ -48,13 +48,6 @@
 .inputArea { flex: none; padding: 10px 16px 16px; }
 .centered .inputArea { padding: 10px 16px; }
 
-.measures + .measures { margin-top: 20px; }
-.measures dl { margin: 4px 0 0; }
-.sectionTitle { margin: 0; font-size: 14px; font-weight: 600; }
-.measureRow { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; }
-.measureRow dt { color: var(--secondary); }
-.measureRow dd { margin: 0; }
-
 .thread { display: flex; flex-direction: column; gap: 16px; padding-bottom: 8px; }
 .solving { gap: 12px; padding-bottom: 0; }
 .past { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; }

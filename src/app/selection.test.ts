@@ -20,16 +20,11 @@ const session = {
 const engine = { preview: () => err({ code: 'invalid-geometry', message: '' } as const) };
 const pick = (...ids: EdgeRole[]) => describeSelection(session, ids.map((edgeId) => ({ pieceId: 'p', edgeId })));
 
-test('the front neck and shoulder give the rows of screen 1-1', () => {
+test('the front neck and shoulder give their measurements', () => {
   expect(pick('front-neck', 'front-shoulder')).toEqual({
     labels: ['앞목둘레', '앞어깨선'],
     selected: [{ label: '앞목너비 (반쪽)', mm: 78 }, { label: '앞어깨선', mm: 146.5 }],
-    related: [{ label: '뒤어깨선', mm: 145.8 }, { label: '카라 달림선', mm: 439.8 }],
   });
-});
-
-test('a selected line is not repeated as a related one', () => {
-  expect(pick('front-shoulder', 'back-shoulder').related).toEqual([]);
 });
 
 test('edges sharing a role make one row', () => {
@@ -37,14 +32,14 @@ test('edges sharing a role make one row', () => {
   expect(twice.selected).toHaveLength(1);
 });
 
-test('an unnamed line shows its own length', () => {
-  expect(pick('other')).toEqual({ labels: ['선택한 선'], selected: [{ label: '선택한 선 길이', mm: 50 }], related: [] });
+test('an unnamed line gives its own length', () => {
+  expect(pick('other')).toEqual({ labels: ['선택한 선'], selected: [{ label: '선택한 선 길이', mm: 50 }] });
 });
 
 test('named lines fall back to their own length when the garment cannot be measured', () => {
   const unmeasured = { ...session, measurements: { ok: false, error: { code: 'pieces-unidentified', message: '' } } } as PatternSession;
   expect(describeSelection(unmeasured, [{ pieceId: 'p', edgeId: 'front-neck' }]))
-    .toEqual({ labels: ['앞목둘레'], selected: [{ label: '앞목둘레 길이', mm: 50 }], related: [] });
+    .toEqual({ labels: ['앞목둘레'], selected: [{ label: '앞목둘레 길이', mm: 50 }] });
 });
 
 test('the AI context carries the question, the selection and every attachment', () => {
