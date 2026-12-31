@@ -32,18 +32,48 @@ function sharedStart(names: readonly string[]): string {
   return rest.every((name) => name.length > cut) ? first.slice(0, cut) : '';
 }
 
-function SeamItem({ seam, start }: { seam: SeamCheck; start: string }) {
-  const { pair, before, after, joints, bend, note } = seam;
+/** The middle of the first side, where the seam is drawn. */
+function middleOf({ pair }: SeamCheck): { x: number; y: number } {
+  const points = pair.a.flatMap((part) => part.points);
+  const mean = (axis: 'x' | 'y') => points.reduce((sum, point) => sum + point[axis], 0) / (points.length || 1);
+  return { x: mean('x'), y: mean('y') };
+}
+
+/** Seams that would read the same, such as the two side seams, are named by their place or else numbered. */
+function namesInTable(seams: readonly SeamCheck[]): ReadonlyMap<string, string> {
+  const groups = new Map<string, SeamCheck[]>();
+  for (const seam of seams) {
+    const key = `${seam.pair.kind} ${namesOf(seam).join()}`;
+    groups.set(key, [...(groups.get(key) ?? []), seam]);
+  }
+  return new Map([...groups.values()].flatMap((group) => {
+    const name = SEAM_KINDS[group[0]!.pair.kind];
+    if (group.length === 1) return [[group[0]!.pair.id, name] as const];
+    const middles = group.map(middleOf);
+    const spread = (axis: 'x' | 'y') => Math.max(...middles.map((m) => m[axis])) - Math.min(...middles.map((m) => m[axis]));
+    const isAcross = spread('x') >= spread('y');
+    const places = isAcross ? ['도면 왼쪽', '도면 오른쪽'] : ['도면 위', '도면 아래'];
+    const ordered = [...group].sort((a, b) => (isAcross ? middleOf(a).x - middleOf(b).x : middleOf(b).y - middleOf(a).y));
+    return ordered.map((seam, i) => [seam.pair.id, `${name} (${group.length === 2 ? places[i] : i + 1})`] as const);
+  }));
+}
+
+const largest = (sections: SeamCheck['sections']): number =>
+  sections.reduce((found, { after }) => (Math.abs(after.difference) > Math.abs(found) ? after.difference : found), 0);
+
+function SeamItem({ seam, start, name }: { seam: SeamCheck; start: string; name: string }) {
+  const { before, after, joints, bend, note } = seam;
   const status = statusOf(seam);
   const notes = [
+    ...(seam.sections.length > 1 ? [`노치 구간 ${seam.sections.length}개 중 최대 차이 ${mm(largest(seam.sections))} mm`] : []),
     ...joints.filter((joint) => joint.status !== 'ok').map(({ at, change }) => `${at} 각도 ${mm(Math.abs(change))}° 변화`),
     ...(bend && bend.status !== 'ok' ? [`봉제선 안쪽 새 꺾임 ${mm(Math.abs(bend.change))}°`] : []),
     ...(note ? [note] : []),
   ];
   return (
-    <li className={styles.item} aria-label={SEAM_KINDS[pair.kind]}>
+    <li className={styles.item} aria-label={name}>
       <div className={styles.head}>
-        <strong>{SEAM_KINDS[pair.kind]}</strong>
+        <strong>{name}</strong>
         <span className={status === 'ok' ? styles.status : `${styles.status} ${styles.check}`}>{labelOf(seam, status)}</span>
       </div>
       <div>수정 전 {lengths(before)} → 수정 후 {lengths(after)} mm · 차이 {mm(after.difference)} mm</div>
@@ -57,11 +87,12 @@ function SeamItem({ seam, start }: { seam: SeamCheck; start: string }) {
 export function SeamTable({ seams, questions }: { seams: readonly SeamCheck[]; questions: readonly SeamQuestion[] }) {
   if (seams.length === 0 && questions.length === 0) return null;
   const start = sharedStart(seams.flatMap(namesOf));
+  const names = namesInTable(seams);
   const sorted = [...seams].sort((a, b) => ORDER.indexOf(statusOf(b)) - ORDER.indexOf(statusOf(a)));
   const wrong = sorted.filter((seam) => statusOf(seam) !== 'ok');
   const matching = sorted.filter((seam) => statusOf(seam) === 'ok');
   const list = (shown: readonly SeamCheck[]) =>
-    <ul className={styles.list}>{shown.map((seam) => <SeamItem key={seam.pair.id} seam={seam} start={start} />)}</ul>;
+    <ul className={styles.list}>{shown.map((seam) => <SeamItem key={seam.pair.id} seam={seam} start={start} name={names.get(seam.pair.id) ?? ''} />)}</ul>;
   return (
     <section className={styles.seams}>
       <h4 className={styles.title}>봉제선</h4>

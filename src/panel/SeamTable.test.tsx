@@ -51,3 +51,20 @@ test('shows nothing without seams and questions', () => {
   const { container } = render(<SeamTable seams={[]} questions={[]} />);
   expect(container).toBeEmptyDOMElement();
 });
+
+test('the largest difference between notches is told, because the whole lengths can agree', () => {
+  const sections = [{ before: length(100, 100), after: length(100, 100.2), newGap: 0 }, { before: length(50, 50), after: length(52.4, 50), newGap: 0 }];
+  render(<SeamTable seams={[check({ sections })]} questions={[]} />);
+  expect(items()[0]).toHaveTextContent('노치 구간 2개 중 최대 차이 -2.4 mm');
+});
+
+test('two seams with the same name and pieces are told apart by their place on the drawing', () => {
+  const at = (id: string, x: number): SeamCheck => {
+    const line = [{ x, y: 0 }, { x, y: 100 }];
+    const pair = check().pair;
+    return check({ pair: { ...pair, id, a: [{ ...pair.a[0]!, points: line }] } });
+  };
+  render(<SeamTable seams={[at('r', 300), at('l', 20)]} questions={[]} />);
+  expect(screen.getByRole('listitem', { name: '옆선 (도면 왼쪽)' })).toBeInTheDocument();
+  expect(screen.getByRole('listitem', { name: '옆선 (도면 오른쪽)' })).toBeInTheDocument();
+});
