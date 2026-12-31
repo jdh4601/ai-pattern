@@ -74,3 +74,10 @@ test('notches without a partner are told with the pieces that have them', () => 
   expect(items()[0]).toHaveTextContent('짝 없는 노치: FR 1개');
   expect(items()[0]).not.toHaveTextContent('BK 0개');
 });
+
+test('a value compared with the opened drawing says so, and so does a change that narrows an earlier difference', () => {
+  render(<SeamTable seams={[check({ isFromOriginal: true, isCloser: true, bend: { change: 3.5, status: 'warning', isFromOriginal: true } })]} questions={[]} />);
+  expect(items()[0]).toHaveTextContent('원본 498.6 / 498.7 → 수정 후');
+  expect(items()[0]).toHaveTextContent('전에 생긴 차이를 줄이는 수정입니다.');
+  expect(items()[0]).toHaveTextContent('원본보다 봉제선 안쪽 꺾임 3.5°');
+});
