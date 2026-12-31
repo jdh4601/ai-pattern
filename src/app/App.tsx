@@ -90,21 +90,26 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                   setCompareFor(null);
                   workspace.showSolution(index);
                 }} />}
-              {!comparing && document && seamsFor === document.id && (
-                <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions}
-                  selection={selectedEdges(selection)} isBusy={isPending(step)} onClose={() => setSeamsFor(null)}
-                  onConfirm={(kind, a, b) => {
-                    const confirmed = workspace.confirmSeam(document.session, kind, a, b);
-                    return confirmed.ok ? null : confirmed.error.message;
-                  }} />
-              )}
             </div>
+            {!comparing && document && seamsFor === document.id && (
+              <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions}
+                selection={selectedEdges(selection)} isBusy={isPending(step)} onClose={() => setSeamsFor(null)}
+                onConfirm={(kind, a, b) => {
+                  const confirmed = workspace.confirmSeam(document.session, kind, a, b);
+                  return confirmed.ok ? null : confirmed.error.message;
+                }} />
+            )}
           </div>
           <StatusBar tool={tool} message={comparing ? '해결안을 골라 비교 화면에서 돌아갈 수 있습니다' : statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode}>
             {document && seamQuestions.length > 0 && (
               <button type="button" className={styles.pieces} disabled={isPending(step)}
                 onClick={() => setSeamsFor(seamsFor === document.id ? null : document.id)}>
                 봉제선 확인 {seamQuestions.length}개
+              </button>
+            )}
+            {document && seamQuestions.length === 0 && unknown.main > 0 && (
+              <button type="button" className={styles.pieces} disabled={isPending(step)} onClick={workspace.showPieceStatus}>
+                봉제선 확인은 방향 확인 뒤에
               </button>
             )}
             {document && (

@@ -1,9 +1,9 @@
-.seams { margin-top: 12px; }
+.seams { margin-top: 12px; font-size: 12px; }
 .title { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
-.table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.table th, .table td { padding: 4px 4px 4px 0; border-top: 1px solid var(--separator); text-align: left; vertical-align: top; }
-.table th { font-weight: 500; overflow-wrap: anywhere; }
-.table td { white-space: nowrap; }
-.detail { display: block; color: var(--secondary); font-size: 11px; font-weight: 400; }
+.list { margin: 0; padding: 0; list-style: none; }
+.item { word-break: keep-all; padding: 6px 0; border-top: 1px solid var(--separator); overflow-wrap: anywhere; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+.status { flex: none; white-space: nowrap; }
 .check { font-weight: 600; }
-.questions { margin: 6px 0 0; padding-left: 18px; font-size: 12px; }
+.detail { color: var(--secondary); font-size: 11px; }
+.questions { margin: 6px 0 0; padding-left: 18px; }

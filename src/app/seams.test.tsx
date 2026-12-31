@@ -54,3 +54,18 @@ test('a save that fails is told', async () => {
   await act(async () => { fireEvent.click(box().getByRole('button', { name: '이 짝으로 확인' })); });
   expect(screen.getByRole('status')).toHaveTextContent('확인한 봉제선을 저장하지 못했습니다.');
 });
+
+test('a drawing whose seams wait for the directions says so', async () => {
+  let onMenu: (command: MenuCommand) => void = () => undefined;
+  const desktop = {
+    openDxf: async () => ok({ documentId: 'd', fileName: 'w.dxf', text: templateText('ORILEGWB_AAMA.DXF') }),
+    listConversations: async () => [], saveConversation: async () => undefined, saveSeams: async () => undefined,
+    saveDirections: async () => undefined, loadVersionHistory: async () => [], appendVersion: async () => undefined,
+    onAiDraft: () => () => undefined,
+    onMenuCommand: (listener: typeof onMenu) => { onMenu = listener; return () => undefined; },
+  } as unknown as DesktopApi;
+  render(<App desktop={desktop} />);
+  await act(async () => { onMenu('open'); });
+  fireEvent.click(screen.getByRole('button', { name: '봉제선 확인은 방향 확인 뒤에' }));
+  expect(screen.getByRole('dialog', { name: '조각 상태' })).toBeInTheDocument();
+});
