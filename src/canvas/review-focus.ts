@@ -36,13 +36,15 @@ function ensureGlobalKeyTracker(): void {
 // Install listeners as soon as the module loads in browser/jsdom so held Enter before mount is tracked.
 ensureGlobalKeyTracker();
 
+/** The seam box is a dialog too, but the drawing stays usable next to it. */
 function hasOpenModalDialog(): boolean {
-  return document.querySelector('[role="dialog"], dialog[open]') !== null;
+  return document.querySelector('[aria-modal="true"], dialog[open]') !== null;
 }
 
 export function canAutoFocusApply(active: Element | null, composing = globalComposing): boolean {
   if (composing || hasOpenModalDialog()) return false;
   if (!active || active === document.body || active === document.documentElement) return true;
+  if (active.closest('[role="dialog"]')) return false;
   if (active instanceof HTMLTextAreaElement) {
     // Yield focus only when the question composer is completely empty; keep focus if typing or another textarea.
     return active.getAttribute('aria-label') === '질문' && active.value === '';

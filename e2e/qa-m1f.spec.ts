@@ -73,7 +73,7 @@ test('F1·F2·F3·F6 안을 화면에서 적용하고 한 번에 취소하며, �
       await expect(cards).toHaveCount(CASES.length);
       await cards.nth(i).click();
       await expect(dialog).toHaveCount(0);
-      await expect(page.getByText(`${i + 1} / ${CASES.length}`, { exact: true }), title).toBeVisible();
+      await expect(page.getByRole('complementary', { name: '도우미' }).getByText(`${i + 1} / ${CASES.length}`, { exact: true }), title).toBeVisible();
       const original = await outlines();
       await page.getByRole('button', { name: '적용하기' }).click();
       await expect(page.getByText('패턴 적용 완료'), title).toBeVisible();

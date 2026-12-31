@@ -1132,7 +1132,7 @@ describe('PatternCanvas (Item 1: on-drawing decision box, bottom review bar, and
     otherInput.blur();
     second.rerender(
       <div>
-        <div role="dialog">열린 대화 상자</div>
+        <div role="dialog" aria-modal="true">열린 대화 상자</div>
         <PatternCanvas {...makeProps({ session: before, preview, review: makeReview({ focusApplyRequest: 3 }) })} />
       </div>,
     );
@@ -1166,6 +1166,32 @@ describe('PatternCanvas (Item 1: on-drawing decision box, bottom review bar, and
     expect(onApply).not.toHaveBeenCalled();
     fireEvent.compositionEnd(window);
     fourth.unmount();
+  });
+});
+
+describe('PatternCanvas while a box that leaves the drawing usable is open', () => {
+  const setUp = () => {
+    const before = createSampleSession();
+    const review = { title: '앞목 올리기', index: 0, count: 1, cutWarnings: [], onIndexChange: jest.fn(), onApply: jest.fn(), onCancel: jest.fn() };
+    const box = <div role="dialog" aria-label="봉제선 확인"><button type="button">봉제선 닫기</button></div>;
+    const { rerender } = render(<>{box}<PatternCanvas {...makeProps({ session: before, preview: null })} /></>);
+    const show = () => rerender(<>{box}<PatternCanvas {...makeProps({ session: before, preview: createNeckRaisePreview(before), review })} /></>);
+    return { review, show };
+  };
+
+  it('applies when [적용] is pressed', () => {
+    const { review, show } = setUp();
+    show();
+    fireEvent.click(screen.getByRole('button', { name: '적용' }), { detail: 1 });
+    expect(review.onApply).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not take the focus out of that box', () => {
+    const { show } = setUp();
+    const close = screen.getByRole('button', { name: '봉제선 닫기' });
+    close.focus();
+    show();
+    expect(close).toHaveFocus();
   });
 });
 

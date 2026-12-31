@@ -226,6 +226,19 @@ describe('review-layout pure positioning', () => {
     expect(fbRect.bottom <= 350 || fbRect.top >= 350).toBe(true);
   });
 
+  it('stays next to the change instead of the far side of a tall piece when a neighbour is beside it', () => {
+    const shoulder: ScreenRect = { left: 300, top: 200, right: 440, bottom: 260 };
+    const piece: ScreenRect = { left: 280, top: 200, right: 460, bottom: 560 };
+    const hem: PlacementObstacles = {
+      changedSegments: [],
+      outlineSegments: [[{ x: 280, y: 230 }, { x: 280, y: 560 }], [{ x: 280, y: 560 }, { x: 460, y: 560 }], [{ x: 480, y: 230 }, { x: 700, y: 230 }]],
+      upMarkRects: [{ left: 340, top: 170, right: 400, bottom: 190 }],
+    };
+    const pos = placeDecisionBox(shoulder, BOX, CANVAS, 68, hem, null, piece);
+    expect(pos.placement).toBe('top');
+    expect(shoulder.top - (pos.top + BOX.height)).toBeLessThanOrEqual(40);
+  });
+
   it('places the decision box cleanly on real public templates (SS17 & GMX) across adjustment types at 1440x900 and 1280x800', () => {
     const cases: readonly { readonly file: string; readonly label: string; readonly adjustment: Adjustment }[] = [
       {

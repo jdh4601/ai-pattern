@@ -219,6 +219,13 @@ function nudgePastMarks(
   return { left: Math.max(...hitMarks.map((m) => m.right)) + MARK_GAP, top };
 }
 
+/** Hides the fewest lines first, then stays closest to the change. */
+function compareClean(a: ScoredCandidate, b: ScoredCandidate): number {
+  if (Math.abs(a.outlineHit - b.outlineHit) > 0.5) return a.outlineHit - b.outlineHit;
+  if (Math.abs(a.dist - b.dist) > 0.5) return a.dist - b.dist;
+  return a.order - b.order;
+}
+
 function compareFallback(a: ScoredCandidate, b: ScoredCandidate): number {
   if (Math.abs(a.changedHit - b.changedHit) > 0.5) return a.changedHit - b.changedHit;
   if (Math.abs(a.markHit - b.markHit) > 0.5) return a.markHit - b.markHit;
@@ -307,9 +314,7 @@ export function placeDecisionBox(
     return clean[0] ?? candidates[0]!;
   });
 
-  const cleanOnes = primaryScored.filter((c) => c.clean).sort((a, b) =>
-    Math.abs(a.outlineHit - b.outlineHit) > 0.5 ? a.outlineHit - b.outlineHit : a.order - b.order,
-  );
+  const cleanOnes = primaryScored.filter((c) => c.clean).sort(compareClean);
   if (cleanOnes.length > 0) {
     const best = cleanOnes[0]!;
     const kept = preferredPlacement ? cleanOnes.find((c) => c.placement === preferredPlacement) : undefined;
