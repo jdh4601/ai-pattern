@@ -7,6 +7,7 @@ import { distance, dot, last, length } from './geometry';
 import { provenSeams } from './seams/check';
 import { checkLengthSides } from './seams/length';
 import { readSeams } from './seams/shape';
+import { originOf } from './seams/since';
 import { followed } from './seams/walk';
 import { hasUnderarm } from './width-shape';
 
@@ -160,7 +161,8 @@ function leftNote(first: PatternSession, final: PatternSession, measured: readon
 function sideNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[], isSharpOnly = false): string[] {
   const names = namesOf(measured, 'side-kink');
   return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
-    const next = final.pattern.pieces.find(({ id }) => id === piece.id), check = next && checkLengthSides(piece, next);
+    const next = final.pattern.pieces.find(({ id }) => id === piece.id), original = originOf(first).pieces.find(({ id }) => id === piece.id);
+    const check = next && checkLengthSides(piece, next, original);
     return check?.warning && (check.isSharp || !isSharpOnly) ? [check.warning] : [];
   });
 }

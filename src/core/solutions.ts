@@ -165,9 +165,10 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
 
 const plain = ({ baseline: _, ...session }: PatternSession): PatternSession => session;
 
-function withBaseline(before: PatternSession, after: PatternSession, isSeamMoved: boolean): PatternSession {
-  const { original, shoulder } = before.baseline ?? { original: before, shoulder: before };
-  return { ...after, baseline: { original, shoulder: isSeamMoved ? plain(after) : shoulder } };
+function withBaseline(before: PatternSession, after: PatternSession, kinds: readonly Adjustment['kind'][]): PatternSession {
+  const { original, shoulder, collar } = before.baseline ?? { original: before, shoulder: before };
+  const fromHere = kinds.includes('match-collar') ? plain(after) : collar;
+  return { ...after, baseline: { original, shoulder: kinds.includes('shift-shoulder-seam') ? plain(after) : shoulder, ...(fromHere ? { collar: fromHere } : {}) } };
 }
 
 /** One change. Its result remembers the drawing that was opened. */
@@ -175,7 +176,7 @@ function change(before: PatternSession, adjustment: Adjustment, first = before):
   const result = apply(before, adjustment, first);
   if (!result.ok) return result;
   const steps = adjustment.kind === 'compound' ? adjustment.steps : [adjustment];
-  return ok({ ...result.value, after: withBaseline(before, result.value.after, steps.some(({ kind }) => kind === 'shift-shoulder-seam')) });
+  return ok({ ...result.value, after: withBaseline(before, result.value.after, steps.map(({ kind }) => kind)) });
 }
 
 /** `first` is the drawing before every step of a compound. */

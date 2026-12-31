@@ -70,13 +70,16 @@ function lengthsOf(before: PatternSession, after: PatternSession, previews: read
   });
 }
 
+/** A later step may undo what an earlier one does, so only the whole compound is compared with the opened drawing. */
+const alone = ({ baseline: _, ...session }: PatternSession): PatternSession => session;
+
 /** Applies every step to the drawing of the step before it, or none at all. */
 export function applyCompound(before: PatternSession, adjustment: Compound, change: Change): Result<Omit<Draft, 'changedEdges'>, PatternError> {
   const problem = problemOf(adjustment.steps);
   if (problem) return err({ code: 'invalid-adjustment', message: problem });
   const ordered = inOrder(adjustment.steps), steps = ordered.map(({ step }) => step), previews: Draft[] = [];
   for (const { step, place } of ordered) {
-    const session = previews.at(-1)?.after ?? before, result = change(session, step, before);
+    const session = previews.length ? alone(previews.at(-1)!.after) : before, result = change(session, step, before);
     if (!result.ok) {
       const reason = refusalOf(session.pattern, step) ?? result.error.message;
       return err({ ...result.error, message: `${place}번째 수정(${NAMES[step.kind]})을 할 수 없습니다. ${reason} 묶음 전체를 적용하지 않았습니다.` });

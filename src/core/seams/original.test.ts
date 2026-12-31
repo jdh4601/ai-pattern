@@ -1,4 +1,4 @@
-import type { Adjustment, PatternSession } from '../../shared/pattern';
+import type { Adjustment, PatternSession, SeamKind, SolutionPreview } from '../../shared/pattern';
 import { patternEngine as engine } from '../index';
 import { unwrap } from '../sample';
 import { openTemplate, pieceEnding } from '../testing-templates';
@@ -44,4 +44,65 @@ test('a moved shoulder seam starts the comparison of the shoulder joints anew', 
   const moved = unwrap(engine.preview(before, { kind: 'shift-shoulder-seam', mm: 10, pieceNames }));
   const slope = engine.preview(moved.after, { kind: 'change-shoulder-slope', mm: 1, pieceNames });
   expect(slope.ok).toBe(true);
+});
+
+const seamOf = (preview: SolutionPreview, kind: SeamKind, name = '') =>
+  preview.seams!.find(({ pair }) => pair.kind === kind && [...pair.a, ...pair.b].some(({ pieceName }) => pieceName.endsWith(name)))!;
+
+test('small length differences applied one after another are told from the opened drawing', () => {
+  const before = openTemplate(POLO), front = pieceEnding(before, 'FR').name;
+  const [first, second] = repeat(before, { kind: 'change-length', mm: 0.8, pieceNames: [front] }, 2).map((result) => unwrap(result));
+  expect(seamOf(first!, 'side')).toMatchObject({ status: 'ok' });
+  expect(seamOf(first!, 'side').isFromOriginal).toBeUndefined();
+  expect(Math.abs(seamOf(second!, 'side').newGap)).toBeCloseTo(1.6, 1);
+  expect(seamOf(second!, 'side')).toMatchObject({ status: 'warning', isFromOriginal: true });
+  expect(second!.warnings.join(' ')).toMatch(/옆선.*길이 차이가 원본보다 0\.2cm/);
+});
+
+test('small shoulder differences applied one after another are refused beyond 2 mm', () => {
+  const before = openTemplate(POLO), pieceNames = [pieceEnding(before, 'FR').name];
+  const results = repeat(before, { kind: 'change-shoulder-slope', mm: 3, pieceNames }, 6);
+  expect(results.length).toBeGreaterThan(1);
+  expect(results.at(-1)).toMatchObject({ ok: false, error: { message: expect.stringMatching(/원본보다/) } });
+});
+
+test('a change that brings the other piece along leaves no difference from the opened drawing', () => {
+  const before = openTemplate(POLO);
+  const front = unwrap(engine.preview(before, { kind: 'change-length', mm: -10, pieceNames: [pieceEnding(before, 'FR').name] }));
+  const both = unwrap(engine.preview(front.after, { kind: 'change-length', mm: -10, pieceNames: [pieceEnding(before, 'BK').name] }));
+  expect(seamOf(both, 'side').newGap).toBeCloseTo(0, 1);
+  expect(seamOf(both, 'side').status).toBe('ok');
+});
+
+test('a change that does not touch a difference, or makes it smaller, is not held against the user', () => {
+  const before = openTemplate(POLO), [front, back] = ['FR', 'BK'].map((ending) => pieceEnding(before, ending).name);
+  const uneven = unwrap(engine.preview(before, { kind: 'change-length', mm: -10, pieceNames: [front!] }));
+  const slope = unwrap(engine.preview(uneven.after, { kind: 'change-shoulder-slope', mm: 1, pieceNames: [front!, back!] }));
+  expect(seamOf(slope, 'side').status).toBe('ok');
+  const closer = unwrap(engine.preview(uneven.after, { kind: 'change-length', mm: -5, pieceNames: [back!] }));
+  expect(seamOf(closer, 'side')).toMatchObject({ status: 'warning', isCloser: true });
+});
+
+test('a collar ratio that the user asked for starts its comparison anew', () => {
+  const before = openTemplate(POLO), matched = unwrap(engine.preview(before, { kind: 'match-collar', ratio: 0.9 }));
+  const raised = unwrap(engine.preview(matched.after, { kind: 'narrow-neck', mm: 1 }));
+  expect(seamOf(raised, 'neck-collar').isFromOriginal).toBeUndefined();
+});
+
+test('small kinks inside a side seam are added up from the opened drawing', () => {
+  const before = openTemplate('GMX1016S18_AAMA.DXF'), sleeve = pieceEnding(before, 'SS').name;
+  const adjustment = (mm: number): Adjustment => ({ kind: 'change-length', mm, pieceNames: [sleeve] });
+  const [first, second] = repeat(before, adjustment(-5), 2).map((result) => unwrap(result));
+  const whole = unwrap(engine.preview(before, adjustment(-10)));
+  const bend = (preview: SolutionPreview) => seamOf(preview, 'underarm', 'SS').bend!.change;
+  expect(bend(second!)).toBeGreaterThan(bend(first!) + 0.5);
+  expect(Math.abs(bend(second!) - bend(whole))).toBeLessThan(0.5);
+  expect(second!.warnings.join(' ')).toMatch(/소매 옆선 안에 원본보다 \d\.\d° 꺾임/);
+});
+
+test('a step of a compound may go beyond the limit when a later one comes back', () => {
+  const before = openTemplate(POLO), [front, back] = ['FR', 'BK'].map((ending) => pieceEnding(before, ending).name);
+  const uneven = unwrap(engine.preview(before, { kind: 'change-shoulder-slope', mm: 3, pieceNames: [front!] }));
+  const steps = [{ kind: 'change-shoulder-slope' as const, mm: -3, pieceNames: [front!] }, { kind: 'change-shoulder-slope' as const, mm: 1, pieceNames: [back!] }];
+  expect(engine.preview(uneven.after, { kind: 'compound', steps }).ok).toBe(true);
 });

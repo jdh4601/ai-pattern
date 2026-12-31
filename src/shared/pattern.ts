@@ -221,6 +221,10 @@ export interface SeamLengthChange {
   after: SeamLength;
   /** The difference that the change caused. For a collar it is measured from the first ratio to the neck. */
   newGap: number;
+  /** `before` is the drawing as it was opened, because earlier changes have moved this seam too. */
+  isFromOriginal?: true;
+  /** The change makes an earlier difference smaller, so it is not refused. */
+  isCloser?: true;
 }
 
 /** The angle across a seam where it ends, in degrees. 180 is a smooth line. */
@@ -245,7 +249,7 @@ export interface SeamCheck extends SeamLengthChange {
   /** Of the lengths and joints. `bend` has a status of its own. */
   status: SeamStatus;
   /** The largest new corner in degrees inside a side seam, an underarm seam or a leg seam. */
-  bend?: { change: number; status: SeamStatus };
+  bend?: { change: number; status: SeamStatus; /** Since the opened drawing. */ isFromOriginal?: true; /** Smaller than after the earlier changes. */ isCloser?: true };
   /** Korean copy: what could not be compared. */
   note?: string;
 }
@@ -296,7 +300,7 @@ export interface PatternSession {
   measurements: Result<Measurements, PatternError>;
   /** Set by a change: ids of pieces that were already broken in the opened file and are saved untouched. */
   brokenPieces?: readonly string[];
-  /** Set by a change: the drawings that sewn angles are compared with, so that many small changes do not add up unnoticed. */
+  /** Set by a change: the drawings that seams are compared with, so that many small changes do not add up unnoticed. */
   baseline?: SeamBaseline;
 }
 
@@ -305,6 +309,8 @@ export interface SeamBaseline {
   original: PatternSession;
   /** For the shoulder joints. A moved shoulder seam cuts the same sewn shape elsewhere, so they are compared from there on. */
   shoulder: PatternSession;
+  /** For the neck and its collar, from the last ratio that the user asked for. */
+  collar?: PatternSession;
 }
 
 export interface SolutionPreview {
