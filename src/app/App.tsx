@@ -14,6 +14,7 @@ import type { PatternSession, SnapMode } from '../shared/pattern';
 import { err } from '../shared/result';
 import type { SolutionCard, Tool } from '../shared/ui';
 import { Dialogs } from './Dialogs';
+import { originalGaps } from './original-gaps';
 import { SeamPairDialog } from './SeamPairDialog';
 import { countUnknownDirections } from './piece-states';
 import { useWorkspace } from './useWorkspace';
@@ -44,11 +45,16 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   const shownCard = step.name === 'solutions' ? step.cards[step.index] : undefined;
   const session = document?.session ?? EMPTY_SESSION;
   const overview = useMemo(() => (document ? seamEngine.measureSeams(document.session) : { seams: [], questions: [] }), [document]);
+  const originals = useMemo(() => {
+    if (!document) return [];
+    const opened = document.session.baseline?.original;
+    return originalGaps((opened ? seamEngine.measureSeams(opened) : overview).seams);
+  }, [document, overview]);
   const confirmedSeams = overview.seams.filter(({ pair }) => pair.isConfirmed);
   /** Optional questions only say that a seam is not checked, so they are asked last and not counted. */
   const seamQuestions = [...overview.questions].sort((a, b) => Number(a.isOptional ?? false) - Number(b.isOptional ?? false));
   const needed = seamQuestions.filter(({ isOptional }) => !isOptional).length;
-  const hasSeamBox = seamQuestions.length > 0 || confirmedSeams.length > 0;
+  const hasSeamBox = seamQuestions.length > 0 || confirmedSeams.length > 0 || originals.length > 0;
   /** The document the seam box was opened for, so it does not follow to another file. */
   const [seamsFor, setSeamsFor] = useState<string | null>(null);
   const unknown = countUnknownDirections(session);
@@ -97,7 +103,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                 }} />}
             </div>
             {!comparing && document && seamsFor === document.id && (
-              <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions} confirmed={confirmedSeams}
+              <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions} confirmed={confirmedSeams} originals={originals}
                 onRemove={(pair) => workspace.removeSeam(document.session, pair)}
                 cautions={(kind, a, b) => seamEngine.cautionsFor(document.session, kind, a, b)}
                 selection={selectedEdges(selection)} isBusy={isPending(step)} onClose={() => setSeamsFor(null)}

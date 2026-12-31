@@ -129,3 +129,17 @@ test('방향을 확인해야 하는 봉제선은 그 사실을 먼저 알리고,
     await app.close();
   }
 });
+
+test('원본에 있던 차이는 수정하기 전에 봉제선 확인 상자에서 볼 수 있다', async () => {
+  const desktop = await startApp();
+  const { page, app } = desktop;
+  try {
+    await importTemplate(desktop, 'SS17_M_POLO_REG_ASTM.DXF');
+    await page.getByRole('button', { name: '봉제선 확인', exact: true }).click();
+    const box = page.getByRole('dialog', { name: '봉제선 짝 확인' });
+    await expect(box.getByRole('list', { name: '원본에 있던 차이' })).toContainText('3.1mm');
+    await box.screenshot({ path: test.info().outputPath('originals.png') });
+  } finally {
+    await app.close();
+  }
+});

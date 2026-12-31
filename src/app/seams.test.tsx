@@ -111,3 +111,19 @@ test('a seam that is only not checked is not counted, and can still be answered'
   expect(box().getByText(/검사하지 않았습니다/)).toBeInTheDocument();
   expect(box().getByRole('button', { name: '고른 선을 첫째 쪽에 담기' })).toBeInTheDocument();
 });
+
+test('differences of the opened drawing can be seen before any change, without a count on the button', async () => {
+  let onMenu: (command: MenuCommand) => void = () => undefined;
+  const desktop = {
+    openDxf: async () => ok({ documentId: 's', fileName: 's.dxf', text: templateText('SS17_M_POLO_REG_ASTM.DXF') }),
+    listConversations: async () => [], saveConversation: async () => undefined, saveSeams: async () => undefined,
+    saveDirections: async () => undefined, loadVersionHistory: async () => [], appendVersion: async () => undefined,
+    onAiDraft: () => () => undefined,
+    onMenuCommand: (listener: typeof onMenu) => { onMenu = listener; return () => undefined; },
+  } as unknown as DesktopApi;
+  render(<App desktop={desktop} />);
+  await act(async () => { onMenu('open'); });
+  fireEvent.click(screen.getByRole('button', { name: '봉제선 확인' }));
+  expect(box().getByRole('list', { name: '원본에 있던 차이' })).toHaveTextContent('3.1mm');
+  expect(box().getByText(/확인할 점/)).toBeInTheDocument();
+});
