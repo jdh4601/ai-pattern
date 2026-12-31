@@ -16,6 +16,7 @@ import { PatternLayer } from './PatternLayer';
 import { CanvasPreviewOverlay } from './CanvasPreviewOverlay';
 import { alignSessionToBase } from './preview-diff';
 import { UpMarks } from './UpMarks';
+import { ZoomControls } from './ZoomControls';
 import { HorizontalRuler, VerticalRuler } from './Rulers';
 import {
   buildSheetDragRect,
@@ -34,10 +35,12 @@ import {
 } from './useCanvasInput';
 import {
   DEFAULT_VIEWPORT,
+  ZOOM_STEP_FACTOR,
   computeRulerTicks,
   fitPatternViewport,
   screenToSheet,
   shouldFitAfterApply,
+  zoomViewportAtCenter,
   type Viewport,
 } from './viewport';
 import styles from './PatternCanvas.module.css';
@@ -149,6 +152,25 @@ export function PatternCanvas({
   const prevPreviewRef = useRef(preview);
   const prevSessionRef = useRef(session);
   const prevFitRequestRef = useRef(fitRequest);
+  const hasFittedInitialRef = useRef(false);
+
+  const fitTargetPattern = useMemo(
+    () =>
+      alignedAfter
+        ? {
+            ...session.pattern,
+            pieces: [...session.pattern.pieces, ...alignedAfter.pattern.pieces],
+            placements: [...alignedAfter.pattern.placements, ...session.pattern.placements],
+          }
+        : session.pattern,
+    [alignedAfter, session.pattern],
+  );
+
+  useEffect(() => {
+    if (!size.measured || hasFittedInitialRef.current || session.pattern.pieces.length === 0) return;
+    hasFittedInitialRef.current = true;
+    setViewport(fitPatternViewport(session.pattern, size.width, size.height));
+  }, [size.measured, size.width, size.height, session.pattern]);
 
   useEffect(() => {
     const prevPreview = prevPreviewRef.current;
@@ -166,17 +188,24 @@ export function PatternCanvas({
 
   useEffect(() => {
     if (fitRequest > prevFitRequestRef.current) {
-      const targetPattern = alignedAfter
-        ? {
-            ...session.pattern,
-            pieces: [...session.pattern.pieces, ...alignedAfter.pattern.pieces],
-            placements: [...alignedAfter.pattern.placements, ...session.pattern.placements],
-          }
-        : session.pattern;
-      setViewport(fitPatternViewport(targetPattern, size.width, size.height));
+      hasFittedInitialRef.current = true;
+      setViewport(fitPatternViewport(fitTargetPattern, size.width, size.height));
     }
     prevFitRequestRef.current = fitRequest;
-  }, [fitRequest, session.pattern, alignedAfter, size.width, size.height]);
+  }, [fitRequest, fitTargetPattern, size.width, size.height]);
+
+  const handleZoomOut = () => {
+    hasFittedInitialRef.current = true;
+    setViewport((current) => zoomViewportAtCenter(current, size.width, size.height, 1 / ZOOM_STEP_FACTOR));
+  };
+  const handleZoomIn = () => {
+    hasFittedInitialRef.current = true;
+    setViewport((current) => zoomViewportAtCenter(current, size.width, size.height, ZOOM_STEP_FACTOR));
+  };
+  const handleFitAll = () => {
+    hasFittedInitialRef.current = true;
+    setViewport(fitPatternViewport(fitTargetPattern, size.width, size.height));
+  };
 
   const handleMeasureClick = (screenPt: Point) => {
     const sheetPt = screenToSheet(screenPt, viewport);
@@ -310,6 +339,18 @@ export function PatternCanvas({
           hoverPoint={hoverSnap?.point ?? null}
           viewport={viewport}
         />
+        {session.pattern.pieces.length > 0 && (
+          <div className={styles.bottomDock}>
+            <div className={styles.bottomRight}>
+              <ZoomControls
+                scale={viewport.scale}
+                onZoomOut={handleZoomOut}
+                onZoomIn={handleZoomIn}
+                onFitAll={handleFitAll}
+              />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -6,6 +6,15 @@ export const DEFAULT_OFFSET_X = 82.8;
 export const DEFAULT_OFFSET_Y = 36;
 export const MIN_SCALE = 0.15;
 export const MAX_SCALE = 20;
+/**
+ * 100% is 1 CSS px per 1 sheet mm (10 px per 1 cm on the ruler).
+ * Using a fixed physical ratio keeps the same garment length at the same percentage
+ * regardless of window size or which pattern is open, and puts full-garment drafting
+ * in a readable 40%-200% range (15% min to 2000% max).
+ */
+export const SCALE_AT_100_PERCENT = 1;
+export const ZOOM_STEP_FACTOR = 1.25;
+const SCALE_EPS = 1e-6;
 
 const PRIMARY_ROLES = new Set(['front', 'back', 'collar']);
 
@@ -85,6 +94,27 @@ export function zoomViewportAt(viewport: Viewport, screenPoint: Point, factor: n
     offsetX: screenPoint.x - (screenPoint.x - viewport.offsetX) * ratio,
     offsetY: screenPoint.y - (screenPoint.y - viewport.offsetY) * ratio,
   };
+}
+
+export function zoomViewportAtCenter(
+  viewport: Viewport,
+  width: number,
+  height: number,
+  factor: number,
+): Viewport {
+  return zoomViewportAt(viewport, { x: width / 2, y: height / 2 }, factor);
+}
+
+export function formatZoomPercent(scale: number): string {
+  return `${Math.round((scale / SCALE_AT_100_PERCENT) * 100)}%`;
+}
+
+export function isAtMinScale(scale: number): boolean {
+  return scale <= MIN_SCALE + SCALE_EPS;
+}
+
+export function isAtMaxScale(scale: number): boolean {
+  return scale >= MAX_SCALE - SCALE_EPS;
 }
 
 export function panViewport(viewport: Viewport, dx: number, dy: number): Viewport {
@@ -181,10 +211,10 @@ export function shouldFitAfterApply(
   height: number,
 ): boolean {
   if (width <= 0 || height <= 0) return false;
-  const afterBounds = computePrimaryPatternBounds(afterPattern);
+  const afterBounds = computePatternBounds(afterPattern);
   if (!afterBounds) return false;
   if (!boundsIntersectsViewport(afterBounds, viewport, width, height)) return true;
-  const beforeBounds = computePrimaryPatternBounds(beforePattern);
+  const beforeBounds = computePatternBounds(beforePattern);
   if (
     beforeBounds &&
     boundsFitsInViewport(beforeBounds, viewport, width, height) &&
@@ -201,7 +231,7 @@ export function fitPatternViewport(
   height: number,
   padding = 40,
 ): Viewport {
-  const bounds = computePrimaryPatternBounds(pattern);
+  const bounds = computePatternBounds(pattern);
   if (!bounds || width <= padding * 2 || height <= padding * 2) return DEFAULT_VIEWPORT;
   const usableW = Math.max(1, width - padding * 2);
   const usableH = Math.max(1, height - padding * 2);

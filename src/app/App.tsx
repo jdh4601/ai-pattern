@@ -86,7 +86,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
             <div className={styles.canvas}>
               <div className={styles.drawing} inert={comparing} aria-hidden={comparing || undefined}>
                 <PatternCanvas
-                  key={document?.id ?? 'empty'}
+                  key={document ? `${document.id}:${workspace.openCount}` : 'empty'}
                   session={session}
                   engine={patternEngine}
                   tool={tool}

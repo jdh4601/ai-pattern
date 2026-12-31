@@ -6,18 +6,24 @@ import {
   DEFAULT_VIEWPORT,
   MAX_SCALE,
   MIN_SCALE,
+  SCALE_AT_100_PERCENT,
+  ZOOM_STEP_FACTOR,
   applyPlacement,
   applyWheelToViewport,
   computePatternBounds,
   computePrimaryPatternBounds,
   computeRulerTicks,
   fitPatternViewport,
+  formatZoomPercent,
+  isAtMaxScale,
+  isAtMinScale,
   isMouseWheelZoom,
   panViewport,
   screenToSheet,
   sheetToScreen,
   shouldFitAfterApply,
   zoomViewportAt,
+  zoomViewportAtCenter,
 } from './viewport';
 import { createSampleSession } from './test-fixture';
 
@@ -137,7 +143,7 @@ describe('viewport math', () => {
     expect(trackpadDiagonal.offsetY).toBeCloseTo(DEFAULT_OFFSET_Y + 12);
   });
 
-  it('fits front, back and collar (ignoring distant other pieces) cleanly into 958x750 canvas (1416x850 window)', () => {
+  it('fits every piece including distant auxiliary pieces cleanly into 958x750 canvas', () => {
     const session = createSampleSession();
     const allBounds = computePatternBounds(session.pattern);
     const primaryBounds = computePrimaryPatternBounds(session.pattern);
@@ -151,23 +157,39 @@ describe('viewport math', () => {
 
     // 1416x850 window -> 958x750 drawing area
     const fitted = fitPatternViewport(session.pattern, 958, 750);
-    // Expected scale fits 760mm height into ~670px usable height (~0.88px/mm, much larger than if sleeve were included)
-    expect(fitted.scale).toBeGreaterThan(0.82);
-    expect(fitted.scale).toBeLessThan(0.95);
+    // Expected scale fits 1250mm width into 878px usable width (0.7024 px/mm)
+    expect(fitted.scale).toBeCloseTo(878 / 1250, 4);
 
-    const topLeft = sheetToScreen({ x: primaryBounds!.x, y: primaryBounds!.y }, fitted);
+    const topLeft = sheetToScreen({ x: allBounds!.x, y: allBounds!.y }, fitted);
     const bottomRight = sheetToScreen(
       {
-        x: primaryBounds!.x + primaryBounds!.width,
-        y: primaryBounds!.y + primaryBounds!.height,
+        x: allBounds!.x + allBounds!.width,
+        y: allBounds!.y + allBounds!.height,
       },
       fitted,
     );
-    // Clean margins around 40px top/bottom and horizontally centered inside 958px
-    expect(topLeft.y).toBeCloseTo(40, 1);
-    expect(750 - bottomRight.y).toBeCloseTo(40, 1);
-    expect(topLeft.x).toBeCloseTo(958 - bottomRight.x, 1);
-    expect(topLeft.x).toBeGreaterThan(100);
+    // Clean margins around 40px left/right and vertically centered inside 750px
+    expect(topLeft.x).toBeCloseTo(40, 1);
+    expect(958 - bottomRight.x).toBeCloseTo(40, 1);
+    expect(topLeft.y).toBeCloseTo(750 - bottomRight.y, 1);
+    expect(topLeft.y).toBeGreaterThan(40);
+  });
+
+  it('zooms around the viewport center and formats percentage against SCALE_AT_100_PERCENT', () => {
+    const center = { x: 479, y: 375 };
+    const beforeSheet = screenToSheet(center, DEFAULT_VIEWPORT);
+    const zoomedIn = zoomViewportAtCenter(DEFAULT_VIEWPORT, 958, 750, ZOOM_STEP_FACTOR);
+    expect(zoomedIn.scale).toBeCloseTo(DEFAULT_SCALE * ZOOM_STEP_FACTOR, 6);
+    const afterSheet = screenToSheet(center, zoomedIn);
+    expect(afterSheet.x).toBeCloseTo(beforeSheet.x, 6);
+    expect(afterSheet.y).toBeCloseTo(beforeSheet.y, 6);
+
+    expect(formatZoomPercent(SCALE_AT_100_PERCENT)).toBe('100%');
+    expect(formatZoomPercent(DEFAULT_SCALE)).toBe('108%');
+    expect(isAtMinScale(MIN_SCALE)).toBe(true);
+    expect(isAtMinScale(MIN_SCALE + 0.1)).toBe(false);
+    expect(isAtMaxScale(MAX_SCALE)).toBe(true);
+    expect(isAtMaxScale(MAX_SCALE - 0.1)).toBe(false);
   });
 
   it('falls back to all pieces when front, back and collar are all absent', () => {

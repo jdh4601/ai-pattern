@@ -763,21 +763,110 @@ describe('PatternCanvas (cross-review fixes 1-6)', () => {
     expect(selectEdges).toHaveBeenCalledTimes(1);
   });
 
-  it('#6 fits primary pieces when fitRequest increases, without altering initial open viewport', () => {
+  it('#6 fits all pieces when fitRequest increases, without fitting before container size is measured', () => {
     const props = makeProps({ fitRequest: 3 });
     const { container, rerender } = render(<PatternCanvas {...props} />);
     const stage = container.querySelector('[data-part="viewport-stage"]');
 
-    // Initial render ignores initial fitRequest value and keeps Figma opening viewport
+    // Initial render has unknown (0x0) container size in jsdom, so it keeps DEFAULT_VIEWPORT
     expect(stage).toHaveAttribute('transform', 'translate(82.8, 36) scale(1.08)');
 
-    // Increasing fitRequest (e.g. Cmd+0) fits primary pieces into 958x750
+    // Increasing fitRequest (e.g. Cmd+0) fits ALL pieces (including distant sleeve) into 958x750
     rerender(<PatternCanvas {...props} fitRequest={4} />);
     const fittedTransform = stage?.getAttribute('transform') ?? '';
     expect(fittedTransform).not.toBe('translate(82.8, 36) scale(1.08)');
     const scale = Number(fittedTransform.match(/scale\(([^)]+)\)/)?.[1]);
-    expect(scale).toBeGreaterThan(0.82);
-    expect(scale).toBeLessThan(0.95);
+    expect(scale).toBeCloseTo(878 / 1250, 3);
+  });
+});
+
+describe('PatternCanvas (Item 2: auto-fit on measured size and bottom-right zoom controls)', () => {
+  it('waits until the viewport container reports a non-zero size, then fits all pieces automatically once', () => {
+    let rect = { width: 0, height: 0 } as DOMRect;
+    let observerCallback: ResizeObserverCallback | null = null;
+    const origRO = globalThis.ResizeObserver;
+    const rectSpy = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => rect);
+    globalThis.ResizeObserver = class {
+      constructor(cb: ResizeObserverCallback) { observerCallback = cb; }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+
+    try {
+      const { container } = render(<PatternCanvas {...makeProps()} />);
+      const stage = container.querySelector('[data-part="viewport-stage"]');
+      // First render has 0x0 size -> must NOT fit yet
+      expect(stage).toHaveAttribute('transform', 'translate(82.8, 36) scale(1.08)');
+
+      // Container gets measured at 1000x700 -> fits all pieces (1250x760 -> scale = (1000-80)/1250 = 0.736)
+      rect = { width: 1000, height: 700 } as DOMRect;
+      act(() => {
+        observerCallback?.([] as ResizeObserverEntry[], {} as ResizeObserver);
+      });
+      const scaleAfterMeasure = Number((stage?.getAttribute('transform') ?? '').match(/scale\(([^)]+)\)/)?.[1]);
+      expect(scaleAfterMeasure).toBeCloseTo((1000 - 80) / 1250, 3);
+
+      // Subsequent resize does NOT clobber the user's current zoom
+      fireEvent.click(screen.getByRole('button', { name: '확대' }));
+      const zoomedTransform = stage?.getAttribute('transform');
+      rect = { width: 800, height: 700 } as DOMRect;
+      act(() => {
+        observerCallback?.([] as ResizeObserverEntry[], {} as ResizeObserver);
+      });
+      expect(stage?.getAttribute('transform')).toBe(zoomedTransform);
+    } finally {
+      rectSpy.mockRestore();
+      globalThis.ResizeObserver = origRO;
+    }
+  });
+
+  it('provides [-], zoom %, [+], and [전체 보기] controls centered on screen with min/max disabled states', () => {
+    const props = makeProps();
+    const { container } = render(<PatternCanvas {...props} />);
+    const stage = container.querySelector('[data-part="viewport-stage"]');
+
+    const zoomOut = screen.getByRole('button', { name: '축소' });
+    const zoomIn = screen.getByRole('button', { name: '확대' });
+    const fitAll = screen.getByRole('button', { name: '전체 보기' });
+    const readout = screen.getByTestId('zoom-percent');
+
+    expect(readout).toHaveTextContent('108%');
+    expect(zoomOut).toBeEnabled();
+    expect(zoomIn).toBeEnabled();
+
+    // Zoom in around center (958/2, 750/2)
+    fireEvent.click(zoomIn);
+    expect(readout).toHaveTextContent('135%');
+    const afterZoomIn = stage?.getAttribute('transform') ?? '';
+    expect(Number(afterZoomIn.match(/scale\(([^)]+)\)/)?.[1])).toBeCloseTo(1.08 * 1.25, 4);
+
+    // Zoom out returns to 108%
+    fireEvent.click(zoomOut);
+    expect(readout).toHaveTextContent('108%');
+
+    // Fit all sets scale to 878/1250 (~70%)
+    fireEvent.click(fitAll);
+    expect(readout).toHaveTextContent('70%');
+
+    // Repeated zoom out hits MIN_SCALE and disables [-]
+    for (let i = 0; i < 20; i += 1) fireEvent.click(zoomOut);
+    expect(zoomOut).toBeDisabled();
+    expect(zoomIn).toBeEnabled();
+    expect(readout).toHaveTextContent('15%');
+
+    // Repeated zoom in hits MAX_SCALE and disables [+]
+    for (let i = 0; i < 30; i += 1) fireEvent.click(zoomIn);
+    expect(zoomIn).toBeDisabled();
+    expect(zoomOut).toBeEnabled();
+    expect(readout).toHaveTextContent('2000%');
+  });
+
+  it('hides zoom controls when there are no pattern pieces', () => {
+    const empty = createSampleSession();
+    empty.pattern.pieces = [];
+    render(<PatternCanvas {...makeProps({ session: empty })} />);
+    expect(screen.queryByRole('button', { name: '전체 보기' })).not.toBeInTheDocument();
   });
 });
 
