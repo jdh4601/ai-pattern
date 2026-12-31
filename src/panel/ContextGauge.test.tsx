@@ -1,78 +1,41 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
-import { fireEvent, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen } from '@testing-library/react';
 
 import { renderPanel } from './testFixtures';
 
+const usage = (usedTokens: number, contextWindow: number | null) => ({ model: 'gemini-helium-low', usedTokens, contextWindow });
+const gauge = () => screen.queryByRole('img', { name: /대화 용량/ });
+
 describe('ContextGauge in panel composer', () => {
-  test('renders nothing when no context usage is available', () => {
-    renderPanel({ contextUsage: null });
-    expect(screen.queryByRole('button', { name: /컨텍스트/ })).not.toBeInTheDocument();
+  test('shows nothing when the usage or the size of the context is not known', () => {
+    const { update } = renderPanel({ contextUsage: null });
+    expect(gauge()).not.toBeInTheDocument();
+    update({ contextUsage: usage(12_340, null) });
+    expect(gauge()).not.toBeInTheDocument();
   });
 
-  test('renders circular gauge with percentage and reveals details on hover and keyboard focus', async () => {
-    renderPanel({
-      contextUsage: { model: 'gpt-6.2-sol', usedTokens: 12_920, contextWindow: 258_400 },
-    });
-    const trigger = screen.getByRole('button', { name: /컨텍스트 5%/ });
-    expect(trigger).toBeVisible();
-    expect(trigger.querySelector('svg')).toBeInTheDocument();
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-
-    await userEvent.hover(trigger);
-    const tooltip = screen.getByRole('tooltip');
-    expect(tooltip).toHaveTextContent('마지막 답변에 사용한 양');
-    expect(tooltip).toHaveTextContent('gpt-6.2-sol');
-    expect(tooltip).toHaveTextContent('12,920 토큰');
-    expect(tooltip).toHaveTextContent('258,400 토큰');
-    expect(tooltip).not.toHaveTextContent('80% 이상');
-
-    await userEvent.unhover(trigger);
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-
-    // Keyboard focus opens the tooltip, Escape closes it, and blur closes it.
-    fireEvent.focus(trigger);
-    expect(screen.getByRole('tooltip')).toBeVisible();
-    expect(fireEvent.keyDown(trigger, { key: 'Escape' })).toBe(false);
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-    // Subsequent Escape when closed is not consumed.
-    expect(fireEvent.keyDown(trigger, { key: 'Escape' })).toBe(true);
-    fireEvent.focus(trigger);
-    expect(screen.getByRole('tooltip')).toBeVisible();
-    fireEvent.blur(trigger);
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  test('shows the used share as a small pie without the model or token counts', () => {
+    renderPanel({ contextUsage: usage(250_000, 1_000_000) });
+    expect(gauge()).toHaveAccessibleName('대화 용량 25% 사용');
+    expect(gauge()).toHaveTextContent('');
+    expect(gauge()!.querySelector('[data-part="used"]')).toHaveAttribute('stroke-dasharray', '25 100');
+    expect(document.body).not.toHaveTextContent(/gemini|토큰|전체 크기/);
   });
 
-  test('warns with both color state and text when usage is 80% or above', async () => {
-    const { update } = renderPanel({
-      contextUsage: { model: 'gpt-6.2-sol', usedTokens: 79, contextWindow: 100 },
-    });
-    const low = screen.getByRole('button', { name: /컨텍스트 79%/ });
-    expect(low).not.toHaveAttribute('data-high', 'true');
-    expect(low).not.toHaveTextContent('높음');
-
-    update({ contextUsage: { model: 'gpt-6.2-sol', usedTokens: 80, contextWindow: 100 } });
-    const high = screen.getByRole('button', { name: /컨텍스트 80%.*높음/ });
-    expect(high).toHaveAttribute('data-high', 'true');
-    await userEvent.hover(high);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('80% 이상');
+  test('keeps a very small share visible and never exceeds a full pie', () => {
+    const { update } = renderPanel({ contextUsage: usage(1_000, 1_000_000) });
+    expect(gauge()).toHaveAccessibleName('대화 용량 1% 미만 사용');
+    expect(gauge()!.querySelector('[data-part="used"]')).toHaveAttribute('stroke-dasharray', '3 100');
+    update({ contextUsage: usage(1_200_000, 1_000_000) });
+    expect(gauge()).toHaveAccessibleName(/대화 용량 100% 사용/);
   });
 
-  test('shows only used token count without a ratio or progress ring when contextWindow is null', async () => {
-    renderPanel({
-      contextUsage: { model: 'gemini-4-neon-high', usedTokens: 12_340, contextWindow: null },
-    });
-    const trigger = screen.getByRole('button', { name: /컨텍스트.*12,340 토큰/ });
-    expect(trigger).toHaveTextContent('12,340 토큰');
-    expect(trigger).not.toHaveTextContent('%');
-    expect(trigger.querySelector('svg')).not.toBeInTheDocument();
-
-    await userEvent.hover(trigger);
-    const tooltip = screen.getByRole('tooltip');
-    expect(tooltip).toHaveTextContent('마지막 답변에 사용한 양');
-    expect(tooltip).toHaveTextContent('gemini-4-neon-high');
-    expect(tooltip).toHaveTextContent('12,340 토큰');
-    expect(tooltip).toHaveTextContent('확인할 수 없음');
+  test('says what to do in words when 80% or more is used', () => {
+    const { update } = renderPanel({ contextUsage: usage(79, 100) });
+    expect(gauge()).not.toHaveAttribute('data-high');
+    update({ contextUsage: usage(80, 100) });
+    expect(gauge()).toHaveAttribute('data-high', 'true');
+    expect(gauge()).toHaveAccessibleName('대화 용량 80% 사용. 거의 찼으니 새 대화를 시작해 주세요.');
   });
 });
