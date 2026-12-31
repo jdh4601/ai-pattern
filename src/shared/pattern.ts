@@ -195,6 +195,8 @@ export interface SeamQuestion {
   candidates: readonly SeamPart[];
   /** Pairs of lines that would fit, the closest lengths first. None of them is proven, so none may be chosen for the user. */
   options?: readonly SeamPair[];
+  /** Only tells that a seam is not checked, such as a neckline without a known collar. The garment may have none, so no answer is needed. */
+  isOptional?: true;
 }
 /** Lengths of the two sides of a seam in millimetres, with every copy. `difference` is b − a, and `ratio` is b ÷ a. */
 export interface SeamLength { a: number; b: number; difference: number; ratio: number }

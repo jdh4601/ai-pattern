@@ -34,3 +34,11 @@ test('a confirmed seam can be taken back, and the drawing is read as before', ()
   const again = { ...text, options: { ...text.options, seamPairs: removeSeam(once, measureSeams(once).seams.find(({ pair }) => pair.isConfirmed)!.pair) } };
   expect(measureSeams(again)).toEqual(measureSeams(text));
 });
+
+test('taking back a wrong seam brings the seams back that it had replaced', () => {
+  const polo = openTemplate('SS17_M_POLO_REG_ASTM.DXF'), side = pairOf(polo, 'side'), cap = pairOf(polo, 'armhole-cap');
+  const wrong = { ...polo, options: { ...polo.options, seamPairs: unwrap(confirmSeam(polo, 'armhole-cap', [...side.a, ...side.b], cap.b)) } };
+  expect(measureSeams(wrong).seams.length).toBeLessThan(measureSeams(polo).seams.length);
+  const back = { ...polo, options: { ...polo.options, seamPairs: removeSeam(wrong, measureSeams(wrong).seams.find(({ pair }) => pair.isConfirmed)!.pair) } };
+  expect(measureSeams(back)).toEqual(measureSeams(polo));
+});

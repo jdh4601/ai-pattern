@@ -172,9 +172,9 @@ function attachLine(piece: PatternPiece, copies: number): SeamPart[] {
 
 function neckSeam(garment: Garment, bodies: Bodies, collarCopies: number): SeamFindings {
   const collars = garment.pattern.pieces.filter(isCollar);
-  if (!collars.length) return NONE;
   const lines = collars.flatMap((piece) => attachLine(piece, collarCopies));
   const neck = neckParts(garment, bodies);
+  if (!collars.length) return uncheckedNeck(typeof neck === 'string' ? necksOf(bodies) : neck);
   if (collars.length > 1) return ask('neck-collar', '카라가 여러 개라 어느 것을 다는지 알 수 없습니다.', lines, typeof neck === 'string' ? [] : collarOptions(neck, lines, COLLAR));
   if (!lines.length) return ask('neck-collar', '카라에서 목에 다는 선을 구분할 수 없습니다.', []);
   if (typeof neck === 'string') return ask('neck-collar', neck, lines, []);
@@ -182,6 +182,14 @@ function neckSeam(garment: Garment, bodies: Bodies, collarCopies: number): SeamF
   if (within(ratio, COLLAR)) return found(pair('neck-collar', neck, lines));
   return ask('neck-collar', ratio < COLLAR[0] ? '카라가 목둘레보다 훨씬 짧습니다. 골선으로 펼치는 반쪽 도면인지 확인해 주세요.'
     : '카라와 목둘레의 길이 차이가 커서 함께 봉제할 선인지 확인할 수 없습니다.', [...neck, ...lines], []);
+}
+
+const necksOf = (shapes: readonly SeamShape[]) => shapes.flatMap((shape) => (shape.neck ? [partOf(shape, shape.neck, shape.isHalf ? 2 : 1)] : []));
+
+/** Says that nothing was compared, instead of leaving the neckline out. */
+function uncheckedNeck(lines: readonly SeamPart[]): SeamFindings {
+  const reason = '목둘레는 검사하지 않았습니다. 목선에 다는 카라나 리브 조각을 이름으로 알 수 없습니다. 있으면 함께 봉제할 선을 골라 주세요.';
+  return lines.length ? { pairs: [], questions: [{ kind: 'neck-collar', reason, candidates: lines, options: [], isOptional: true }] } : NONE;
 }
 
 /** A sleeve or leg cut in one piece is closed by sewing its two sides together. */
@@ -233,7 +241,7 @@ function upperSeams(garment: Garment, collarCopies: number): SeamFindings {
   const armholes = [...lines((shape) => shape.armholes), ...[...garment.shapes.values()].filter(({ part }) => part === 'sleeve').flatMap(linesOfSleeve)];
   return merge([
     ask('side', bodies, lines(({ sides }) => sides)), ask('shoulder', bodies, lines(({ shoulders }) => shoulders)),
-    ask('armhole-cap', bodies, armholes, armholeOptions(garment, armholes)),
+    ask('armhole-cap', bodies, armholes, armholeOptions(garment, armholes)), uncheckedNeck(necksOf(candidates)),
   ]);
 }
 

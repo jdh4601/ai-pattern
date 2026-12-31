@@ -1,7 +1,7 @@
 import type { Pattern, SeamKind, SeamPart } from '../../shared/pattern';
 import { length } from '../geometry';
 import { block, dxf, line, poly, unwrap, type Pair } from '../sample';
-import { patternEngine as engine } from '../index';
+import { patternEngine as engine, seamEngine } from '../index';
 import { grainReversed, openConfirmed, openTemplate, rotated, templateText } from '../testing-templates';
 import { findSeams } from './pairs';
 
@@ -99,4 +99,18 @@ test('the two sides of a piece without a telling name are asked about', () => {
   const { pairs, questions } = findSeams(openConfirmed(templateText('ORILEGWB_AAMA.DXF')).pattern);
   expect(pairs).toEqual([]);
   expect(questions).toEqual([expect.objectContaining({ kind: 'side', reason: expect.stringContaining('ORILEG WB LL') })]);
+});
+
+test.each(['A232F4ORU001.dxf', 'GMH1006F18_AAMA.DXF'])('%s: a neckline without a known collar is said to be unchecked', (file) => {
+  const { seams, questions } = seamEngine.measureSeams(openTemplate(file));
+  expect(seams.some(({ pair }) => pair.kind === 'neck-collar')).toBe(false);
+  const neck = questions.filter(({ kind }) => kind === 'neck-collar');
+  expect(neck).toEqual([expect.objectContaining({ isOptional: true, reason: expect.stringContaining('목둘레는 검사하지 않았습니다') })]);
+  expect(names(neck[0]!.candidates)).toHaveLength(file.startsWith('A232') ? 4 : 2);
+});
+
+test('trousers and a neckline that is compared give no such notice', () => {
+  for (const file of ['GLX4802S19_AAMA.DXF', 'ORILEGWB_AAMA.DXF', 'SS17_M_POLO_REG_ASTM.DXF', 'GMX1416S18_AAMA.DXF', 'MEN_CLASSIC_TEE.DXF']) {
+    expect(seamEngine.measureSeams(openTemplate(file)).questions.some(({ isOptional }) => isOptional)).toBe(false);
+  }
 });
