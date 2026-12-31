@@ -7,6 +7,7 @@ import { EvidenceDetails } from './EvidenceDetails';
 import { InlineMarkdown, Markdown } from './Markdown';
 import { measureColumns } from './measureColumns';
 import { MeasureTable } from './MeasureTable';
+import { SeamTable } from './SeamTable';
 import styles from './Solution.module.css';
 
 interface SolutionViewProps {
@@ -32,12 +33,12 @@ function Pager({ index, count, onIndexChange }: { index: number; count: number; 
 }
 
 /** Shown before and after applying so seam, notch or geometry warnings are never hidden by colour alone. */
-export function WarningList({ warnings }: { warnings: readonly string[] }) {
+export function WarningList({ warnings, title = '확인할 점' }: { warnings: readonly string[]; title?: string }) {
   const headingId = useId();
   if (warnings.length === 0) return null;
   return (
     <section className={styles.warnings} aria-labelledby={headingId}>
-      <h4 id={headingId} className={styles.sectionTitle}>확인할 점</h4>
+      <h4 id={headingId} className={styles.sectionTitle}>{title}</h4>
       <ul className={styles.warningList}>
         {warnings.map((warning) => <li key={warning}>{warning}</li>)}
       </ul>
@@ -45,11 +46,13 @@ export function WarningList({ warnings }: { warnings: readonly string[] }) {
   );
 }
 
-function SolutionBody({ card }: { card: ReadCard }) {
+function SolutionBody({ card, seamTable }: { card: ReadCard; seamTable?: ReactNode }) {
   const hasMeasures = measureColumns(card.preview).length > 0;
+  const urgent = card.preview.cutWarnings ?? [];
   return (
     <>
       <h3 className={styles.title}><InlineMarkdown text={card.title} /></h3>
+      <WarningList warnings={urgent} title="확인 필요" />
       <div className={styles.description}>
         {card.description.map((line, i) => <p key={`${i}-${line}`}><InlineMarkdown text={line} /></p>)}
         {card.reason && <p className={styles.reason}><InlineMarkdown text={card.reason} /></p>}
@@ -60,7 +63,8 @@ function SolutionBody({ card }: { card: ReadCard }) {
           <MeasureTable preview={card.preview} showsBefore />
         </>
       )}
-      <WarningList warnings={card.preview.warnings} />
+      {seamTable}
+      <WarningList warnings={card.preview.warnings.filter((text) => !urgent.includes(text))} />
     </>
   );
 }
@@ -117,7 +121,7 @@ export function SolutionView({ summary, cards, index, evidence, attachments, ren
       </div>
       {cards.length > 1 && <button type="button" className={styles.compare} aria-expanded={isComparing} onClick={event => { event.currentTarget.focus(); onCompare(); }}>모두 비교</button>}
       <div className={styles.drawing}>{renderDrawing(card.preview)}</div>
-      <SolutionBody card={card} />
+      <SolutionBody card={card} seamTable={<SeamTable seams={card.preview.seams ?? []} questions={card.preview.seamQuestions ?? []} />} />
       <div className={styles.evidenceWrap}>
         <EvidenceDetails evidence={evidence} attachments={attachments} />
       </div>

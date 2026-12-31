@@ -95,7 +95,7 @@ export function redoAfterVisit(history: VersionHistory, target: string): Readonl
 export interface ReplayResult { sessions: readonly { id: string; session: PatternSession; warnings: readonly string[] }[]; failedId?: string; cancelled?: true }
 
 /** Stored versions are calculated only when selected, starting at the nearest cached ancestor. */
-export async function replayVersion(history: VersionHistory, id: string, engine: Pick<PatternEngine, 'preview'>,
+export async function replayVersion(history: VersionHistory, id: string, engine: Pick<PatternEngine, 'preview' | 'replayLegacy'>,
   isCurrent: () => boolean = () => true, yieldStep: () => Promise<void> = () => new Promise(resolve => setTimeout(resolve, 0))): Promise<ReplayResult> {
   const pending: VersionEntry[] = [];
   const byId = new Map(history.entries.map(entry => [entry.record.id, entry]));
@@ -116,7 +116,8 @@ export async function replayVersion(history: VersionHistory, id: string, engine:
     await yieldStep();
     if (!isCurrent()) return { sessions, cancelled: true };
     try {
-      const result = engine.preview(session, entry.record.adjustment);
+      const calculate = entry.record.calculationVersion === undefined && engine.replayLegacy ? engine.replayLegacy : engine.preview;
+      const result = calculate(session, entry.record.adjustment);
       if (!result.ok) return { sessions, failedId: entry.record.id };
       session = result.value.after;
       sessions.push({ id: entry.record.id, session, warnings: result.value.warnings });

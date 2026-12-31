@@ -25,8 +25,23 @@ export const readKnownNumbers = (source: string, names = ''): KnownNumbers => {
   ];
 };
 
-const unsupportedIn = (text: string, known: KnownNumbers): readonly Quantity[] =>
-  quantitiesIn(normalized(text), false).filter((quantity) => !isSupported(quantity, known));
+/** The part has to stand right before the amount, so it cannot be read as the amount of something else. */
+const START_PART = /(?:어깨 ?경사|어깨 ?끝점?|어깨선(?! ?길이)|밸런스|상부|암홀 ?깊이|겨드랑이점|소매산(?! ?(?:길이|둘레)))(?:(?!목|카라|품|통|둘레|길이|시접|다트|밑단)[^.,;|\d]){0,12}(?:\d+(?:\.\d+)?\s*(?:mm|cm)?\s*[~-]\s*)?$/;
+/** A range or a change, so it is not read as a measurement. */
+const START_CHANGE = /^\s*(?:mm|cm)?(?:\s*[~-]\s*\d|[^.,;|\d]{0,8}?(?:올|내리|내려|낮|높|늘|줄|옮|이동|얕|깊|씩|정도|부터|가봉|시험))/;
+
+const isStartPhrase = (text: string, { start, end }: Quantity): boolean => {
+  const before = text.slice(0, start);
+  return START_PART.test(before) && (/[~-]\s*$/.test(before) || START_CHANGE.test(text.slice(end)));
+};
+
+const unsupportedIn = (text: string, known: KnownNumbers): readonly Quantity[] => {
+  const source = normalized(text);
+  const measured = known.filter(({ isStartValue }) => !isStartValue);
+  const starts = known.filter(({ isStartValue }) => isStartValue);
+  return quantitiesIn(source, false).filter((quantity) =>
+    !isSupported(quantity, measured) && !(isSupported(quantity, starts) && isStartPhrase(source, quantity)));
+};
 
 /** Hides each sentence that quotes an unknown number. May return an empty string. */
 export const hideUnsupportedNumbers = (note: string, known: KnownNumbers): string =>

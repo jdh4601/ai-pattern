@@ -26,6 +26,7 @@ const ON_FAILURE: { readonly [N in Name]: () => Reply<N> } = {
   suggestExportName: () => FALLBACK_NAME,
   saveDxf: fileFailure('write-failed', '파일을 저장하지 못했습니다. 다시 시도해 주세요.'),
   saveDirections: () => { throw new Error('확인한 방향을 저장하지 못했습니다.'); },
+  saveSeams: () => { throw new Error('확인한 봉제선을 저장하지 못했습니다.'); },
   pickAttachments: fileFailure('unreadable', '파일을 첨부하지 못했습니다. 다시 시도해 주세요.'),
   attachDropped: fileFailure('unreadable', '파일을 첨부하지 못했습니다. 다시 시도해 주세요.'),
   removeAttachment: nothing,

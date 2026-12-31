@@ -163,7 +163,29 @@ export interface SeamPair {
   kind: SeamKind;
   a: readonly SeamPart[];
   b: readonly SeamPart[];
+  /** The user has chosen these lines, because the drawing does not prove them. */
+  isConfirmed?: true;
 }
+
+/**
+ * A line of a piece by the places of its points. Changes move points but never add, remove or reorder any,
+ * so this finds the same line again, even after a corner has become smooth.
+ */
+export interface SeamLineRef {
+  pieceId: string;
+  /** Index of the first point, counted along the outline, or along the sewing line where the file has one. */
+  start: number;
+  /** Number of points of the line, and of the whole piece. A piece with another number is drawn another way. */
+  count: number;
+  of: number;
+  /** The seam runs against the order of the points. */
+  isReversed?: true;
+  /** See `SeamPart.copies`. */
+  copies: number;
+}
+
+/** What the user has said about one seam. Made by `SeamEngine.confirmSeam` and never by hand. */
+export interface ConfirmedSeam { kind: SeamKind; a: readonly SeamLineRef[]; b: readonly SeamLineRef[] }
 
 /** A seam that the file does not prove. The user must choose, and no value may be made up for it. */
 export interface SeamQuestion {
@@ -171,6 +193,10 @@ export interface SeamQuestion {
   /** Korean copy. */
   reason: string;
   candidates: readonly SeamPart[];
+  /** Pairs of lines that would fit, the closest lengths first. None of them is proven, so none may be chosen for the user. */
+  options?: readonly SeamPair[];
+  /** Only tells that a seam is not checked, such as a neckline without a known collar. The garment may have none, so no answer is needed. */
+  isOptional?: true;
 }
 /** Lengths of the two sides of a seam in millimetres, with every copy. `difference` is b − a, and `ratio` is b ÷ a. */
 export interface SeamLength { a: number; b: number; difference: number; ratio: number }
@@ -182,7 +208,12 @@ export interface MeasuredSeam {
   sections: readonly SeamLength[];
   /** The lines are cutting lines, so the lengths may include seam allowance. */
   isCuttingLine: boolean;
+  /** Notches on either side that have no partner on the other. Always 0 for a neck and collar, whose notches are not compared. */
+  unmatchedNotches: { a: number; b: number };
 }
+
+/** The seams of a drawing before any change. */
+export interface SeamOverview { seams: readonly MeasuredSeam[]; questions: readonly SeamQuestion[] }
 
 export type SeamStatus = 'ok' | 'warning' | 'unresolved';
 export interface SeamLengthChange {
@@ -200,6 +231,8 @@ export interface SeamJoint {
   after: number;
   change: number;
   status: SeamStatus;
+  /** `before` is the angle in the drawing as it was opened, because earlier changes have moved this joint too. */
+  isFromOriginal?: true;
 }
 
 export interface SeamCheck extends SeamLengthChange {
@@ -207,7 +240,12 @@ export interface SeamCheck extends SeamLengthChange {
   /** Empty for a collar and for the cap of a set-in sleeve. */
   joints: readonly SeamJoint[];
   sections: readonly SeamLengthChange[];
+  /** Notches on either side that had no partner on the other before the change. Absent for a neck and collar, whose notches are not compared. */
+  unmatchedNotches?: { a: number; b: number };
+  /** Of the lengths and joints. `bend` has a status of its own. */
   status: SeamStatus;
+  /** The largest new corner in degrees inside a side seam, an underarm seam or a leg seam. */
+  bend?: { change: number; status: SeamStatus };
   /** Korean copy: what could not be compared. */
   note?: string;
 }
@@ -245,6 +283,8 @@ export interface OpenOptions {
   pieceUp?: PieceDirections;
   /** Keyed by `${pieceId}/${edgeId}`. */
   edgeRoles?: Readonly<Record<string, EdgeRole>>;
+  /** Every seam that the user has confirmed. Answers for another size are used too when the piece is drawn the same way. */
+  seamPairs?: readonly ConfirmedSeam[];
 }
 
 /** Immutable. `source` is the complete DXF text including every applied change. */
@@ -256,6 +296,15 @@ export interface PatternSession {
   measurements: Result<Measurements, PatternError>;
   /** Set by a change: ids of pieces that were already broken in the opened file and are saved untouched. */
   brokenPieces?: readonly string[];
+  /** Set by a change: the drawings that sewn angles are compared with, so that many small changes do not add up unnoticed. */
+  baseline?: SeamBaseline;
+}
+
+export interface SeamBaseline {
+  /** The drawing as it was opened. */
+  original: PatternSession;
+  /** For the shoulder joints. A moved shoulder seam cuts the same sewn shape elsewhere, so they are compared from there on. */
+  shoulder: PatternSession;
 }
 
 export interface SolutionPreview {
@@ -277,14 +326,36 @@ export interface SolutionPreview {
   seamQuestions?: readonly SeamQuestion[];
   /** Korean notes about notches, seam allowance or the placket. */
   warnings: readonly string[];
+  /** Those of `warnings` that affect cutting, such as a cap that could not be fitted. They are shown first. */
+  cutWarnings?: readonly string[];
 }
 
 export type SnapMode = 'endpoint' | 'free' | 'intersection' | 'midpoint';
+
+/** `seamEngine` of src/core/index.ts. */
+export interface SeamEngine {
+  /** The seams that the drawing proves or the user has confirmed, and a question for every other one. */
+  measureSeams(session: PatternSession): SeamOverview;
+  /**
+   * Checks the lines that the user has chosen and returns all confirmed seams, for `OpenOptions.seamPairs` and `saveSeams`.
+   * A part can come from a question, or from an edge of a piece with `copies: 1`. Parts of one piece that follow each other
+   * become one line. Older answers about the same lines are replaced. The message of an error is Korean copy.
+   */
+  confirmSeam(session: PatternSession, kind: SeamKind, a: readonly SeamPart[], b: readonly SeamPart[]): Result<readonly ConfirmedSeam[], PatternError>;
+  /**
+   * Korean sentences to show before `confirmSeam` takes these lines: another seam already uses one, or the lengths differ by more
+   * than 5%. Empty when there is nothing to ask. The user may still go on.
+   */
+  cautionsFor(session: PatternSession, kind: SeamKind, a: readonly SeamPart[], b: readonly SeamPart[]): readonly string[];
+  /** All confirmed seams without this pair (`isConfirmed`), for `OpenOptions.seamPairs` and `saveSeams`. */
+  removeSeam(session: PatternSession, pair: SeamPair): readonly ConfirmedSeam[];
+}
 
 /** Implemented by src/core/index.ts, which exports `patternEngine: PatternEngine`. */
 export interface PatternEngine {
   open(source: string, options?: OpenOptions): Result<PatternSession, PatternError>;
   preview(session: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError>;
+  replayLegacy?(session: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError>;
   /** Re-reads the text and checks measurements within 0.1 mm before returning it. */
   exportDxf(session: PatternSession): Result<string, PatternError>;
   /** `area` is in sheet millimetres. */

@@ -1,5 +1,5 @@
 import type { AiError, AttachmentInfo, PatternContext, SolutionAdvice, SolutionRequest, SymptomAnalysis } from './ai';
-import type { PieceDirections } from './pattern';
+import type { ConfirmedSeam, PieceDirections } from './pattern';
 import type { Result } from './result';
 import type { VersionRecord, VersionScope } from './version-history';
 
@@ -15,6 +15,8 @@ export interface OpenedDxf {
   text: string;
   /** The directions that the user has confirmed for a file with the same bytes. */
   pieceUp?: PieceDirections;
+  /** The seams that the user has confirmed for a file with the same bytes. */
+  seamPairs?: readonly ConfirmedSeam[];
 }
 export interface SavedDxf { fileName: string; originalFileName: string }
 
@@ -38,6 +40,8 @@ export interface DesktopApi {
   saveDxf(documentId: string, suggestedName: string, text: string): Promise<Result<SavedDxf, FileError>>;
   /** Remembers confirmed directions for this file and for everything exported from it. */
   saveDirections(documentId: string, pieceUp: PieceDirections): Promise<void>;
+  /** Remembers all confirmed seams of this file, in place of the earlier list, also for everything exported from it. */
+  saveSeams(documentId: string, seamPairs: readonly ConfirmedSeam[]): Promise<void>;
   pickAttachments(source: 'files' | 'folder'): Promise<Result<readonly AttachmentInfo[], FileError>>;
   /** Files that the user dropped on the window. A folder stands for the files in it. */
   attachDropped(files: readonly File[]): Promise<Result<readonly AttachmentInfo[], FileError>>;

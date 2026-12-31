@@ -193,7 +193,7 @@ function apply(state: AppState, action: Extract<AppAction, { type: 'apply' }>): 
   const versionId = action.versionId;
   if (versionId === ORIGINAL_VERSION || entryOf(history, versionId)) return state;
   const record: VersionRecord = { id: versionId, parentId: history.currentId, createdAt: action.createdAt,
-    title: card.title, adjustment: card.preview.adjustment };
+    title: card.title, adjustment: card.preview.adjustment, calculationVersion: 2 };
   const lastTurn = state.turns.at(-1);
   const turns = lastTurn ? [...state.turns.slice(0, -1), { ...lastTurn, appliedTitle: card.title, appliedAdjustment: card.preview.adjustment,
     application: { versionId, title: card.title, adjustment: card.preview.adjustment } }] : state.turns;

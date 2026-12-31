@@ -83,7 +83,7 @@ test('a real sideways pattern shows which directions are unknown and a file in c
     await units.getByRole('combobox').selectOption('cm');
     await units.getByRole('button', { name: '열기' }).click();
     await expect(units).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /조각 상태|방향 확인/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(조각 상태|방향 확인)/ })).toBeVisible();
   } finally {
     await app.close();
   }

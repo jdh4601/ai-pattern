@@ -33,7 +33,8 @@ const NOTHING = 0.5;
 export const reversed = ({ edgeIds, points }: SeamLine): SeamLine => ({ edgeIds: [...edgeIds].reverse(), points: [...points].reverse() });
 const joined = (lines: readonly SeamLine[]): SeamLine => ({
   edgeIds: lines.flatMap(({ edgeIds }) => edgeIds),
-  points: lines.flatMap(({ points }, i) => (i ? points.slice(1) : points)),
+  // A line too short to read may lie between two of them. Then the next one starts at a point of its own.
+  points: lines.flatMap(({ points }, i) => (i && distance(points[0]!, last(lines[i - 1]!.points)) === 0 ? points.slice(1) : points)),
 });
 
 function ringOf(piece: PatternPiece): SeamLine[] {

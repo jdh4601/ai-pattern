@@ -24,6 +24,7 @@ export const createDesktopApi = (ipc: Ipc, isTyping: () => boolean, pathOf: (fil
   suggestExportName: (documentId) => ipc.invoke('suggestExportName', documentId),
   saveDxf: (documentId, suggestedName, text) => ipc.invoke('saveDxf', documentId, suggestedName, text),
   saveDirections: (documentId, pieceUp) => ipc.invoke('saveDirections', documentId, pieceUp),
+  saveSeams: (documentId, seamPairs) => ipc.invoke('saveSeams', documentId, seamPairs),
   pickAttachments: (source) => ipc.invoke('pickAttachments', source),
   attachDropped: async (files) => ipc.invoke('attachDropped', pathsOf(files, pathOf)),
   removeAttachment: (id) => ipc.invoke('removeAttachment', id),

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import type { DesktopApi, OpenedDxf } from '../src/shared/desktop';
-import type { PieceDirections } from '../src/shared/pattern';
+import type { ConfirmedSeam, PieceDirections } from '../src/shared/pattern';
 import { ok } from '../src/shared/result';
 import { writeFileAtomic } from './atomic-write';
 import { fingerprintOf, type DxfFiles } from './dxf-files';
@@ -16,8 +16,17 @@ const MAX_BYTES = 2_000_000;
 const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
 export const directionsSchema = z.record(z.string().min(1).max(1000), z.enum(['up', 'down', 'left', 'right'])) satisfies z.ZodType<PieceDirections>;
 
+const lineSchema = z.object({
+  pieceId: z.string().min(1).max(1000), start: z.number().int().min(0), count: z.number().int().min(2), of: z.number().int().min(3),
+  copies: z.number().positive().max(100), isReversed: z.literal(true).optional(),
+});
+const linesSchema = z.array(lineSchema).min(1).max(20);
+export const seamsSchema = z.array(z.object({
+  kind: z.enum(['side', 'shoulder', 'armhole-cap', 'neck-collar', 'underarm', 'inseam', 'outseam']), a: linesSchema, b: linesSchema,
+})).max(1000);
+
 /** Entries that this app does not know, such as those of a later app, are kept when a file is written again. */
-const notesSchema = z.looseObject({ version: z.literal(VERSION), pieceUp: directionsSchema.optional() });
+const notesSchema = z.looseObject({ version: z.literal(VERSION), pieceUp: directionsSchema.optional(), seamPairs: seamsSchema.optional() });
 type Notes = z.infer<typeof notesSchema>;
 const NOTHING: Notes = { version: VERSION };
 
@@ -28,6 +37,9 @@ class NewerNotesError extends Error {}
 export interface FileNotes {
   directions(fingerprint: string): Promise<PieceDirections>;
   addDirections(fingerprint: string, pieceUp: PieceDirections): Promise<void>;
+  seams(fingerprint: string): Promise<readonly ConfirmedSeam[]>;
+  /** Replaces the list, which always holds every confirmed seam. */
+  saveSeams(fingerprint: string, seamPairs: readonly ConfirmedSeam[]): Promise<void>;
   /** An exported file has other bytes, but the same pieces. */
   copy(from: string, to: string): Promise<void>;
 }
@@ -71,14 +83,20 @@ export function createFileNotes(directory: string): FileNotes {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await writeFileAtomic(file, bytes, { mode: 0o600 });
   };
+  const recall = (fingerprint: string) => inOrder(async (): Promise<Notes> => {
+    try {
+      return await readNotes(fileOf(fingerprint));
+    } catch (error) {
+      logFailure('read file notes', error);
+      return NOTHING;
+    }
+  });
   return {
-    directions: (fingerprint) => inOrder(async () => {
-      try {
-        return (await readNotes(fileOf(fingerprint))).pieceUp ?? {};
-      } catch (error) {
-        logFailure('read file notes', error);
-        return {};
-      }
+    directions: async (fingerprint) => (await recall(fingerprint)).pieceUp ?? {},
+    seams: async (fingerprint) => ((await recall(fingerprint)).seamPairs ?? []) as readonly ConfirmedSeam[],
+    saveSeams: (fingerprint, seamPairs) => inOrder(async () => {
+      const file = fileOf(fingerprint), checked = seamsSchema.parse(seamPairs);
+      await write(file, { ...await readOrSetAside(file), seamPairs: checked });
     }),
     addDirections: (fingerprint, pieceUp) => inOrder(async () => {
       const file = fileOf(fingerprint), notes = await readOrSetAside(file);
@@ -93,11 +111,11 @@ export function createFileNotes(directory: string): FileNotes {
   };
 }
 
-/** Opened files carry the directions confirmed earlier, and exported files inherit them. */
-export function withDirections(files: DxfFiles, notes: FileNotes): Pick<DesktopApi, 'openDxf' | 'listTemplates' | 'saveDxf' | 'saveDirections'> {
+/** Opened files carry the directions and seams confirmed earlier, and exported files inherit them. */
+export function withDirections(files: DxfFiles, notes: FileNotes): Pick<DesktopApi, 'openDxf' | 'listTemplates' | 'saveDxf' | 'saveDirections' | 'saveSeams'> {
   const recall = async (file: OpenedDxf): Promise<OpenedDxf> => {
-    const pieceUp = await notes.directions(fingerprintOf(file.text));
-    return Object.keys(pieceUp).length > 0 ? { ...file, pieceUp } : file;
+    const fingerprint = fingerprintOf(file.text), [pieceUp, seamPairs] = [await notes.directions(fingerprint), await notes.seams(fingerprint)];
+    return { ...file, ...(Object.keys(pieceUp).length > 0 ? { pieceUp } : {}), ...(seamPairs.length > 0 ? { seamPairs } : {}) };
   };
   return {
     openDxf: async () => {
@@ -112,7 +130,7 @@ export function withDirections(files: DxfFiles, notes: FileNotes): Pick<DesktopA
       const saved = await files.saveDxf(documentId, suggestedName, text);
       const original = files.originalFingerprint(documentId);
       if (saved.ok && original) {
-        // The DXF itself is safe. Without the notes the user is asked about the directions again.
+        // The DXF itself is safe. Without the notes the user is asked again.
         await notes.copy(original, fingerprintOf(text)).catch((error: unknown) => logFailure('copy file notes', error));
       }
       return saved;
@@ -121,6 +139,11 @@ export function withDirections(files: DxfFiles, notes: FileNotes): Pick<DesktopA
       const original = files.originalFingerprint(documentId);
       if (!original) throw new Error('열린 파일을 찾지 못했습니다.');
       await notes.addDirections(original, pieceUp);
+    },
+    saveSeams: async (documentId, seamPairs) => {
+      const original = files.originalFingerprint(documentId);
+      if (!original) throw new Error('열린 파일을 찾지 못했습니다.');
+      await notes.saveSeams(original, seamPairs);
     },
   };
 }

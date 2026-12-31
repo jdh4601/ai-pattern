@@ -58,6 +58,13 @@ function Drawings({ pieces, frames }: { pieces: readonly ComparePiece[]; frames:
   </div>;
 }
 
+/** One line, so that solutions which need a check before cutting stand out. */
+function CutNote({ warnings }: { warnings: readonly string[] }) {
+  const [first, ...rest] = warnings;
+  if (first === undefined) return null;
+  return <span className={styles.cutNote} title={warnings.join('\n')}>확인 필요: {first}{rest.length > 0 && ` 외 ${rest.length}개`}</span>;
+}
+
 function Changes({ card, rows }: { card: SolutionCard; rows: readonly ComparedRow[] }) {
   return <>
     {rows.length ? <div className={styles.measures}>
@@ -66,6 +73,7 @@ function Changes({ card, rows }: { card: SolutionCard; rows: readonly ComparedRo
       </div>)}
       {rows.length > 3 && <span className={styles.more}>외 {rows.length - 3}개</span>}
     </div> : <span className={styles.more}>계산된 변경 치수 없음</span>}
+    <CutNote warnings={card.preview.cutWarnings ?? []} />
     <span className={styles.warning}>경고 {card.preview.warnings.length}개</span>
   </>;
 }

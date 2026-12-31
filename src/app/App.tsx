@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { CompareView } from '../canvas/CompareView';
 import { PatternCanvas, SolutionDrawing, StatusBar, Toolbar } from '../canvas';
-import { patternEngine } from '../core';
+import { patternEngine, seamEngine } from '../core';
+import { selectedEdges } from '../shared/selection';
 import { VersionHistoryPanel } from '../history/VersionHistoryPanel';
 import { ORIGINAL_VERSION } from '../shared/version-history';
 import { isPending } from './state';
@@ -13,6 +14,7 @@ import type { PatternSession, SnapMode } from '../shared/pattern';
 import { err } from '../shared/result';
 import type { SolutionCard, Tool } from '../shared/ui';
 import { Dialogs } from './Dialogs';
+import { SeamPairDialog } from './SeamPairDialog';
 import { countUnknownDirections } from './piece-states';
 import { useWorkspace } from './useWorkspace';
 import { statusMessage, toPanelView, toPastBlocks } from './view';
@@ -41,6 +43,14 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   const comparing = compareFor !== null && compareFor === cards && cards.length > 1;
   const shownCard = step.name === 'solutions' ? step.cards[step.index] : undefined;
   const session = document?.session ?? EMPTY_SESSION;
+  const overview = useMemo(() => (document ? seamEngine.measureSeams(document.session) : { seams: [], questions: [] }), [document]);
+  const confirmedSeams = overview.seams.filter(({ pair }) => pair.isConfirmed);
+  /** Optional questions only say that a seam is not checked, so they are asked last and not counted. */
+  const seamQuestions = [...overview.questions].sort((a, b) => Number(a.isOptional ?? false) - Number(b.isOptional ?? false));
+  const needed = seamQuestions.filter(({ isOptional }) => !isOptional).length;
+  const hasSeamBox = seamQuestions.length > 0 || confirmedSeams.length > 0;
+  /** The document the seam box was opened for, so it does not follow to another file. */
+  const [seamsFor, setSeamsFor] = useState<string | null>(null);
   const unknown = countUnknownDirections(session);
   const statusLabel = unknown.main > 0 ? `방향 확인 ${unknown.main}개`
     : unknown.auxiliary > 0 ? `조각 상태 (부속 ${unknown.auxiliary}개 방향 미확인)` : '조각 상태';
@@ -86,8 +96,29 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                   workspace.showSolution(index);
                 }} />}
             </div>
+            {!comparing && document && seamsFor === document.id && (
+              <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions} confirmed={confirmedSeams}
+                onRemove={(pair) => workspace.removeSeam(document.session, pair)}
+                cautions={(kind, a, b) => seamEngine.cautionsFor(document.session, kind, a, b)}
+                selection={selectedEdges(selection)} isBusy={isPending(step)} onClose={() => setSeamsFor(null)}
+                onConfirm={(kind, a, b) => {
+                  const confirmed = workspace.confirmSeam(document.session, kind, a, b);
+                  return confirmed.ok ? null : confirmed.error.message;
+                }} />
+            )}
           </div>
           <StatusBar tool={tool} message={comparing ? '해결안을 골라 비교 화면에서 돌아갈 수 있습니다' : statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode}>
+            {document && hasSeamBox && (
+              <button type="button" className={styles.pieces} disabled={isPending(step)}
+                onClick={() => setSeamsFor(seamsFor === document.id ? null : document.id)}>
+                {needed > 0 ? `봉제선 확인 ${needed}개` : '봉제선 확인'}
+              </button>
+            )}
+            {document && !hasSeamBox && unknown.main > 0 && (
+              <button type="button" className={styles.pieces} disabled={isPending(step)} onClick={workspace.showPieceStatus}>
+                봉제선 확인은 방향 확인 뒤에
+              </button>
+            )}
             {document && (
               <button type="button" className={`${styles.pieces} ${unknown.main > 0 ? styles.needsAnswer : ''}`}
                 disabled={isPending(step)} onClick={workspace.showPieceStatus}>

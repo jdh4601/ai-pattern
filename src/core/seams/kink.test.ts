@@ -56,8 +56,29 @@ test('shortening a tapered sleeve reports the new kink inside its side seam', ()
   expect(warnings.join(' ')).toMatch(/소매 옆선 안에 3\.2° 꺾임/);
 });
 
-test.each([[192.4, 180, 'warning'], [192.4, 190, 'ok'], [180, 192.4, 'unresolved'], [176, 186, 'unresolved'], [168, 178, 'warning']])(
+test.each([[192.4, 180, 'warning'], [192.4, 190, 'ok'], [180, 192.4, 'unresolved'], [176, 186, 'unresolved'], [168, 178, 'warning'],
+  [194, 188.6, 'warning'], [176, 182, 'warning'], [176, 183.1, 'unresolved'], [162.2, 192.7, 'unresolved'], [178, 182, 'warning'], [192.7, 176.9, 'unresolved']])(
   'a joint from %d to %d degrees is %s', (before, after, status) => expect(judgeJoint(before, after)).toBe(status));
+
+test('a cap change that turns the underarm too far is refused, and one that smooths it says so', () => {
+  const run = (file: string, ending: string, size: string, mm: number) => {
+    const before = openConfirmed(templateText(file), { size });
+    return engine.preview(before, { kind: 'change-sleeve-cap', mm, pieceNames: [pieceEnding(before, ending).name] });
+  };
+  expect(run(POLO, 'SL1', '48', 7)).toMatchObject({ ok: false, error: { message: expect.stringMatching(/소매 겨드랑이의 이음각이 6\.\d°/) } });
+  // This sleeve has a line of 0.1 mm in its side seam. A point of it once stayed behind and looked like a kink of 30°.
+  const long = unwrap(run('GMH1006F18_AAMA.DXF', 'FLS', '68', 10)).seams!.find(({ pair }) => pair.kind === 'underarm' && pair.a[0]!.pieceName === 'GMH1006FLS')!;
+  expect(long.joints.map(({ change }) => Math.abs(change)).every((change) => change < 3)).toBe(true);
+  expect(unwrap(run(POLO, 'SL1', '60', -7)).warnings.join(' ')).toMatch(/소매 겨드랑이의 이음각이 194\.0°에서 188\.6°로 바뀌어 더 완만해집니다/);
+});
+
+test('a joint that ends nearly straight on the other side is told in its own words', () => {
+  const [before] = [openTemplate(POLO)], { seams } = unwrap(engine.preview(before, { kind: 'change-length', mm: 5, pieceNames: [pieceEnding(before, 'SL1').name] }));
+  const seam = { ...seams!.find(({ pair }) => pair.kind === 'underarm')!, status: 'warning' as const, joints: [{ at: '소매부리', before: 176, after: 182, change: 6, status: 'warning' as const }] };
+  const text = seamWarnings({ seams: [seam], seamQuestions: [] }).join(' ');
+  expect(text).toMatch(/176\.0°에서 182\.0°로 바뀌어 거의 곧게 됩니다/);
+  expect(text).not.toMatch(/완만/);
+});
 
 test('a tapered sleeve distinguishes the vertical reduction from its actual sewn side lengths', () => {
   const before = openConfirmed(templateText('clo-pattern.dxf'));

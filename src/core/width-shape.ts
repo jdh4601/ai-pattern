@@ -2,6 +2,8 @@ import type { PatternPiece, Point } from '../shared/pattern';
 import { add, distance, dot, last, length, scale, sub } from './geometry';
 import { axis, type ArmholeShape } from './armhole-shape';
 import { area, projectedShift, type OutlineWarp } from './armhole-warp';
+import { capFrameOf, capShiftsFor } from './fit/sleeve-cap';
+import { readSeams, type SeamShape } from './seams/shape';
 import { isSimple, near } from './validation';
 
 export interface WidthWarp extends OutlineWarp {
@@ -131,7 +133,46 @@ function widestSection(piece: PatternPiece, up: Point) {
   return best;
 }
 
-/** The sleeve expands across its grainline, even when its cap merges into the side seams. */
+/** How much of the new width a point takes: nothing at the cuff, all from the underarm up. */
+function sleeveShares({ sides, armholes, neck }: SeamShape): (p: Point) => number {
+  const shares = new Map<Point, number>();
+  for (const { points } of [...armholes, ...(neck ? [neck] : [])]) points.forEach((p) => shares.set(p, 1));
+  for (const { points } of sides) {
+    const total = length(points);
+    points.reduce((along, p, i) => {
+      const at = i ? along + distance(p, points[i - 1]!) : 0;
+      shares.set(p, at / total);
+      return at;
+    }, 0);
+  }
+  return (p) => shares.get(p) ?? 0;
+}
+
+const sleeveSeams = (piece: PatternPiece): SeamShape | null => {
+  const shape = readSeams(piece);
+  return shape?.part === 'sleeve' && shape.sides.length === 2 ? shape : null;
+};
+
+/** Whether the width can be taken at the underarm, where the sleeve is widest. */
+export const hasUnderarm = (piece: PatternPiece): boolean => sleeveSeams(piece) !== null;
+
+/**
+ * How each point moves for a wider sleeve, in any unit. A set-in sleeve moves its underarms like a change of the cap height does,
+ * which keeps their tangents. A raglan spreads from the grainline. Without readable seams the cuff widens too.
+ */
+function sleeveSpread(piece: PatternPiece, offsetOf: (p: Point) => Point): (p: Point) => Point {
+  const shape = sleeveSeams(piece);
+  if (!shape) return offsetOf;
+  const frame = shape.cap && capFrameOf(piece, shape.cap.points);
+  if (frame) {
+    const shifts = capShiftsFor(shape, frame, 0, 1);
+    return (p) => shifts.get(p) ?? { x: 0, y: 0 };
+  }
+  const shareOf = sleeveShares(shape);
+  return (p) => scale(offsetOf(p), shareOf(p));
+}
+
+/** The sleeve expands across its grainline, even when its cap merges into the side seams. The cuff keeps its own width. */
 export function sleeveWidth(piece: PatternPiece, mm: number, aboveCuff?: number): WidthWarp | null {
   const up = axis(piece);
   if (!up || !piece.grainline) return null;
@@ -142,9 +183,14 @@ export function sleeveWidth(piece: PatternPiece, mm: number, aboveCuff?: number)
   const right = across(up), [a, b] = piece.grainline;
   const grain = sub(b, a), height = dot(grain, up);
   if (Math.abs(height) < 0.01) return null;
-  const outline = piece.outline.map(p => {
+  const spread = sleeveSpread(piece, (p) => {
     const centre = add(a, scale(grain, dot(sub(p, a), up) / height));
-    return add(p, scale(right, dot(sub(p, centre), right) * mm / section.width));
+    return scale(right, dot(sub(p, centre), right) / section.width);
   });
+  const widened = (factor: number) => piece.outline.map(p => add(p, scale(spread(p), factor)));
+  // The width is asked for at one level, which can lie between the cuff and the underarm.
+  const reached = widthAt(widened(1), up, section.level), gain = reached === null ? 0 : reached - section.width;
+  if (!(gain > 0)) return null;
+  const outline = widened(mm / gain);
   return warpFor(piece, outline, up, section.level, mm, 'sleeve');
 }

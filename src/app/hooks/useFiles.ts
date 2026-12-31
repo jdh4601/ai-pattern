@@ -1,5 +1,6 @@
 import type { DesktopApi, OpenedDxf } from '../../shared/desktop';
-import type { OpenOptions, PatternEngine, PatternSession, PieceDirections } from '../../shared/pattern';
+import { seamEngine } from '../../core';
+import type { ConfirmedSeam, OpenOptions, PatternEngine, PatternSession, PieceDirections, SeamEngine, SeamPair } from '../../shared/pattern';
 import type { PieceDialogProps } from '../../shared/ui';
 import { describeAbilities } from '../abilities';
 import { pieceStates } from '../piece-states';
@@ -47,7 +48,9 @@ export function checkMeasurements(engine: PatternEngine, screen: Screen, session
 
 export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Screen, stopRequest: (requestId: string) => Promise<void>) {
   const openFile = (file: OpenedDxf, options: OpenOptions = {}) => {
-    const opened = engine.open(file.text, file.pieceUp ? { ...options, pieceUp: file.pieceUp } : options);
+    const opened = engine.open(file.text, {
+      ...options, ...(file.pieceUp ? { pieceUp: file.pieceUp } : {}), ...(file.seamPairs ? { seamPairs: file.seamPairs } : {}),
+    });
     if (!opened.ok) {
       const { code, message, sizes = [] } = opened.error;
       const canChoose = code === 'size-required' || code === 'size-not-found' || code === 'unknown-units';
@@ -105,25 +108,52 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
    * Reads the original again and repeats the changes made so far, because they depend on which end is up.
    * The dialog stays until everything is ready, so the unchanged original is never on screen in between.
    */
-  const assignDirections = async (pieceUp: PieceDirections) => {
-    const shown = screen.latestDialog();
+  const reopen = async (added: OpenOptions, isStillWanted: () => boolean, onReady: (documentId: string) => void, failed: string) => {
     const { document, versionHistory: history, step } = screen.latestState();
-    if (!shown || !document || !history || isPending(step)) return;
-    const { options } = document.session;
-    const opened = engine.open(history.root.source, { ...options, pieceUp: { ...options.pieceUp, ...pieceUp } });
+    if (!document || !history || isPending(step)) return;
+    const opened = engine.open(history.root.source, { ...document.session.options, ...added });
     if (!opened.ok) { screen.showDialog(null); screen.showNotice(opened.error.message); return; }
     const root = opened.value;
-    const isCurrent = () => screen.latestDialog() === shown && screen.latestState().versionHistory === history;
+    const isCurrent = () => isStillWanted() && screen.latestState().versionHistory === history;
     const untouched = { ...history, root, entries: history.entries.map(({ record }) => ({ record })) };
     const result = await replayVersion(untouched, history.currentId, engine, isCurrent);
     if (result.cancelled || !isCurrent()) return;
-    screen.showDialog(null);
-    void rememberDirections(document.id, pieceUp);
+    onReady(document.id);
     screen.dispatch({ type: 'reidentified', session: root });
     screen.dispatch({ type: 'version-replayed', root, result });
-    if (result.failedId) screen.showNotice('바뀐 방향으로는 이전 수정을 다시 만들 수 없어 원본을 표시합니다.');
+    if (result.failedId) screen.showNotice(failed);
     else screen.dispatch({ type: 'go-version', id: history.currentId });
   };
 
-  return { open, openFile, chooseOpenOptions, assignRoles, showPieceStatus, assignDirections };
+  const assignDirections = async (pieceUp: PieceDirections) => {
+    const shown = screen.latestDialog();
+    const options = screen.latestState().document?.session.options;
+    if (!shown) return;
+    await reopen({ pieceUp: { ...options?.pieceUp, ...pieceUp } }, () => screen.latestDialog() === shown, (documentId) => {
+      screen.showDialog(null);
+      void rememberDirections(documentId, pieceUp);
+    }, '바뀐 방향으로는 이전 수정을 다시 만들 수 없어 원본을 표시합니다.');
+  };
+
+  const rememberSeams = async (documentId: string, seamPairs: readonly ConfirmedSeam[]) => {
+    try {
+      await desktop.saveSeams(documentId, seamPairs);
+    } catch (error) {
+      screen.reportFailure('확인한 봉제선을 저장하지 못했습니다. 이 파일을 다시 열면 짝을 다시 확인해 주세요.', error);
+    }
+  };
+
+  const applySeams = (seamPairs: readonly ConfirmedSeam[]) => void reopen({ seamPairs }, () => true,
+    (documentId) => void rememberSeams(documentId, seamPairs), '확인한 짝으로는 이전 수정을 다시 만들 수 없어 원본을 표시합니다.');
+
+  /** Returns why the lines cannot be a seam. The drawing is then read again, as with the directions. */
+  const confirmSeam: SeamEngine['confirmSeam'] = (session, kind, a, b) => {
+    const confirmed = seamEngine.confirmSeam(session, kind, a, b);
+    if (confirmed.ok) applySeams(confirmed.value);
+    return confirmed;
+  };
+
+  const removeSeam = (session: PatternSession, pair: SeamPair) => applySeams(seamEngine.removeSeam(session, pair));
+
+  return { open, openFile, chooseOpenOptions, assignRoles, showPieceStatus, assignDirections, confirmSeam, removeSeam };
 }

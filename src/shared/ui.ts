@@ -70,7 +70,7 @@ export interface SolutionCard {
 }
 
 /** The numbers of a change without its drawings, so that they can be saved with a conversation. */
-export interface MeasuredChange extends Pick<SolutionPreview, 'measurementsBefore' | 'measurementsAfter' | 'pieceLengths' | 'width' | 'warnings'> {
+export interface MeasuredChange extends Pick<SolutionPreview, 'measurementsBefore' | 'measurementsAfter' | 'pieceLengths' | 'width' | 'warnings' | 'cutWarnings'> {
   armhole?: Pick<ArmholeComparison, 'girth' | 'sleeveCap'> & { pieces: readonly Pick<ArmholeComparison['pieces'][number], 'name' | 'depth' | 'curve'>[] };
 }
 /** A solution that can still be read but not chosen. */

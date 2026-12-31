@@ -24,6 +24,7 @@ const setUp = (isTrusted = true) => {
     suggestExportName: jest.fn(async () => 'a_v2.dxf'),
     saveDxf: jest.fn(async () => ok({ fileName: 'a_v2.dxf', originalFileName: 'a.dxf' })),
     saveDirections: jest.fn(async () => undefined),
+    saveSeams: jest.fn(async () => undefined),
     pickAttachments: jest.fn(async () => ok([])),
     attachDropped: jest.fn(async () => ok([])),
     removeAttachment: jest.fn(async () => undefined),
@@ -45,8 +46,9 @@ const setUp = (isTrusted = true) => {
   return { handlers, channels, invoke };
 };
 
+const SEAM = { kind: 'side', a: [{ pieceId: 'Front_M', start: 1, count: 4, of: 20, copies: 1 }], b: [{ pieceId: 'Back_M', start: 0, count: 3, of: 18, copies: 1, isReversed: true }] };
 const VALID: Readonly<Record<keyof DesktopHandlers, readonly unknown[]>> = {
-  openDxf: [], listTemplates: [], openTemplateFolder: [], suggestExportName: [ID], saveDxf: [ID, 'a.dxf', 'text'], saveDirections: [ID, { Front_M: 'down' }], pickAttachments: ['files'], attachDropped: [['/files/a.png']], removeAttachment: [ID],
+  openDxf: [], listTemplates: [], openTemplateFolder: [], suggestExportName: [ID], saveDxf: [ID, 'a.dxf', 'text'], saveDirections: [ID, { Front_M: 'down' }], saveSeams: [ID, [SEAM]], pickAttachments: ['files'], attachDropped: [['/files/a.png']], removeAttachment: [ID],
   analyze: ['r1', context], propose: ['r1', solutionRequest], cancelAi: ['r1'], hasApiKey: [], setApiKey: ['key'],
   clearApiKey: [], listConversations: [], loadConversation: [ID], saveConversation: [record],
   loadVersionHistory: [ID, scope], appendVersion: [ID, scope, version],
@@ -197,6 +199,12 @@ it.each([[ID, { Front_M: 'sideways' }], [ID, { ['a'.repeat(1001)]: 'up' }], [ID]
   const { invoke, handlers } = setUp();
   await expect(invoke('saveDirections', ...args)).rejects.toThrow('확인한 방향을 저장하지 못했습니다.');
   expect(handlers.saveDirections).not.toHaveBeenCalled();
+});
+
+it.each([[ID, { kind: 'side' }], [ID, [{ ...SEAM, kind: 'pocket' }]], [ID, [{ ...SEAM, a: [] }]], [ID]])('seams with wrong arguments are refused: %j', async (...args) => {
+  const { invoke, handlers } = setUp();
+  await expect(invoke('saveSeams', ...args)).rejects.toThrow('확인한 봉제선을 저장하지 못했습니다.');
+  expect(handlers.saveSeams).not.toHaveBeenCalled();
 });
 
 it('tells the window when a direction could not be remembered', async () => {

@@ -103,3 +103,11 @@ export function followed(before: Pattern, after: Pattern, pair: SeamPair): SeamP
   const isKept = (part: SeamPart | null): part is SeamPart => part !== null;
   return a.every(isKept) && b.every(isKept) ? { ...pair, a, b } : null;
 }
+
+/** Notches on either side that meet no other one. A joint between two parts is no notch. */
+export function unmatchedOf(pattern: Pattern, { pair, matches: found }: Walk): { a: number; b: number } {
+  if (pair.kind === 'neck-collar') return { a: 0, b: 0 };
+  const count = (parts: readonly SeamPart[], side: 'a' | 'b') => marksOf(pattern, parts)
+    .filter((mark) => mark.notch !== null && !found.some((match) => match[side].part === mark.part && match[side].notch === mark.notch)).length;
+  return { a: count(pair.a, 'a'), b: count(pair.b, 'b') };
+}

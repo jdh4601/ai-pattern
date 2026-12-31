@@ -8,13 +8,14 @@ import { provenSeams } from './seams/check';
 import { checkLengthSides } from './seams/length';
 import { readSeams } from './seams/shape';
 import { followed } from './seams/walk';
+import { hasUnderarm } from './width-shape';
 
 /**
  * What a change has to tell with a measurement. The sentence is written after the last step, from the first and the last
  * drawing, because the measurements between two steps of a compound are of no use to anyone.
  */
 export type Measured =
-  | { kind: 'cap-left' | 'cap-fitted' | 'cap-widened' | 'sleeve-cap' | 'line-gap' | 'side-kink'; pieceNames: readonly string[] }
+  | { kind: 'cap-left' | 'cap-fitted' | 'cap-widened' | 'sleeve-cap' | 'sleeve-width' | 'width-unfitted' | 'line-gap' | 'side-kink'; pieceNames: readonly string[] }
   | { kind: 'neck' }
   | { kind: 'collar-ratio'; ratio: number };
 
@@ -95,30 +96,99 @@ function sleeveCapNotes(first: PatternSession, final: PatternSession, names: rea
     const armAfter = afterPair ? afterPair.a.reduce((sum, { points }) => sum + length(points), 0) : null;
     const capBefore = length(oldCap), capAfter = length(newCap);
     const armKept = armBefore !== null && armAfter !== null && Math.abs(armAfter - armBefore) < 0.1;
-    const easeText = armBefore !== null && armAfter !== null
+    const isEaseKept = armBefore !== null && armAfter !== null && Math.abs((capAfter - armAfter) - (capBefore - armBefore)) <= SAME_LENGTH;
+    const easeText = isEaseKept
       ? `기존 이세(${signedCm(capBefore - armBefore)} → ${signedCm(capAfter - armAfter)})`
-      : '소매산 둘레';
+ : '소매산 둘레';
+    const easeNote = armBefore !== null && armAfter !== null && !isEaseKept
+      ? ` 다른 수정 때문에 이세는 ${signedCm(capBefore - armBefore)} → ${signedCm(capAfter - armAfter)}로 달라졌습니다. 암홀과 노치에 맞는지 확인해 주세요.` : '';
+    const lengthText = !isEaseKept ? `소매산 길이를 ${formatCm(capBefore)}cm → ${formatCm(capAfter)}cm로 바꾸면서` : armKept
+      ? `소매산 길이(${formatCm(capBefore)}cm → ${formatCm(capAfter)}cm)와 ${easeText}를 유지하도록`
+      : `소매산 길이를 바뀐 암홀에 맞춰 ${formatCm(capBefore)}cm → ${formatCm(capAfter)}cm로 고치고 ${easeText}를 유지하도록`;
     const fixedText = armKept ? '몸판 암홀과 소매부리·식서는 고정하고' : '소매부리·식서는 고정하고';
-    return [`‘${piece.name}’ 소매산 높이 ${formatCm(oldFrame.height)}cm → ${formatCm(newFrame.height)}cm: ${fixedText}, 소매산 길이(${formatCm(capBefore)}cm → ${formatCm(capAfter)}cm)와 ${easeText}를 유지하도록 소매통을 ${formatCm(oldFrame.span)}cm → ${formatCm(newFrame.span)}cm로 조정했습니다. 소매 기장(정점~부리)은 ${formatCm(span(piece))}cm → ${formatCm(span(next))}cm로 바뀌며, 몸판 노치에 맞춰 소매산 노치를 함께 옮겼습니다. 상완 여유와 소매 안감을 확인해 주세요.`];
+    return [`‘${piece.name}’ 소매산 높이 ${formatCm(oldFrame.height)}cm → ${formatCm(newFrame.height)}cm: ${fixedText}, ${lengthText} 소매통을 ${formatCm(oldFrame.span)}cm → ${formatCm(newFrame.span)}cm로 조정했습니다. 소매 기장(정점~부리)은 ${formatCm(span(piece))}cm → ${formatCm(span(next))}cm로 바뀌며, ${isEaseKept ? '몸판 노치에 맞춰 소매산 노치를 함께 옮겼습니다.' : '소매산 노치는 몸판 노치에 맞춰 다시 확인해야 합니다.'}${easeNote} 상완 여유와 소매 안감을 확인해 주세요.`];
   });
 }
 
+/** The width was asked for, so the height of the cap gives way. The cuff stays when its corners are known. */
+function sleeveWidthNotes(first: PatternSession, final: PatternSession, names: readonly string[]): string[] {
+  return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
+    const next = final.pattern.pieces.find(({ id }) => id === piece.id), old = readSeams(piece), now = next && readSeams(next);
+    const oldFrame = old?.cap && capFrameOf(piece, old.cap.points), newFrame = next && now?.cap && capFrameOf(next, now.cap.points);
+    if (!old || !now || !oldFrame || !newFrame) return [];
+    const cuff = (shape: typeof old) => (shape.sides.length === 2 ? distance(shape.sides[0]!.points[0]!, shape.sides[1]!.points[0]!) : null);
+    const cuffs = [cuff(old), cuff(now)], change = (before: number, after: number) => `${formatCm(before)}cm → ${formatCm(after)}cm`;
+    const cuffText = cuffs[0] && cuffs[1] && Math.abs(cuffs[1] - cuffs[0]) < 0.05 ? ` 소매부리 폭(${formatCm(cuffs[0])}cm)은 그대로 두었습니다.` : '';
+    return [`‘${piece.name}’ 소매통 ${change(oldFrame.span, newFrame.span)}: 소매산이 암홀 길이와 기존 이세에 맞도록 소매산 높이를 ${change(oldFrame.height, newFrame.height)}로 바꾸고 소매산 노치를 함께 옮겼습니다.${cuffText} 소매 기장(정점~부리)도 소매산 높이만큼 달라집니다. 팔둘레의 여유와 소매 안감을 확인해 주세요.`];
+  });
+}
+
+const quoted = (names: readonly string[]) => names.map((name) => `‘${name}’`).join(', ');
+
+function unfittedNotes({ pattern: { pieces } }: PatternSession, names: readonly string[]): string[] {
+  const withoutCuff = names.filter((name) => pieces.some((piece) => piece.name === name && !hasUnderarm(piece)));
+  return [
+    ...(names.length ? [`${quoted(names)}와 맞물리는 암홀을 확인할 수 없어 소매산을 맞추지 않았습니다. 재단하기 전에 암홀과 소매산 길이, 노치를 맞춰 주세요.`] : []),
+    ...(withoutCuff.length ? [`${quoted(withoutCuff)}의 소매부리를 찾을 수 없어 부리 폭도 같은 비율로 바뀝니다. 커프스나 밴드가 있으면 부리에 맞춰 함께 고쳐 주세요.`] : []),
+  ];
+}
+
+/** Two equal sleeves are the left and the right one. Changing one of them alone is seldom meant. */
+function otherSleeveNotes({ pattern: { pieces } }: PatternSession, names: readonly string[], what: string): string[] {
+  const sizeOf = (piece: typeof pieces[number]) => {
+    const cap = readSeams(piece)?.cap?.points, frame = cap && capFrameOf(piece, cap);
+    return frame ? [frame.height, frame.span, length(cap), length(piece.outline)] : null;
+  };
+  const changed = pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => { const size = sizeOf(piece); return size ? [size] : []; });
+  return !changed.length ? [] : pieces.filter(({ name }) => !names.includes(name)).flatMap((piece) => {
+    const size = sizeOf(piece);
+    const isEqual = size && changed.some((other) => other.every((value, i) => Math.abs(value - size[i]!) <= SAME_LENGTH));
+    return isEqual ? [`크기가 같은 소매 ‘${piece.name}’의 ${what} 그대로입니다. 좌우 소매라면 두 조각을 함께 지정해 주세요.`] : [];
+  });
+}
+
+const namesOf = (measured: readonly Measured[], kind: Measured['kind']) =>
+  [...new Set(measured.flatMap((item) => (item.kind === kind && 'pieceNames' in item ? item.pieceNames : [])))];
+
+function leftNote(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
+  const left = namesOf(measured, 'cap-left');
+  const isPartly = measured.some(({ kind }) => kind === 'cap-fitted' || kind === 'cap-widened' || kind === 'sleeve-cap' || kind === 'sleeve-width');
+  return left.length ? [capNote(first, final, left, isPartly)] : [];
+}
+
+/** The kinks inside the side seams of the pieces whose length was changed. */
+function sideNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[], isSharpOnly = false): string[] {
+  const names = namesOf(measured, 'side-kink');
+  return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
+    const next = final.pattern.pieces.find(({ id }) => id === piece.id), check = next && checkLengthSides(piece, next);
+    return check?.warning && (check.isSharp || !isSharpOnly) ? [check.warning] : [];
+  });
+}
+
+/** The pieces of which `sideNotes` tells the kinks. */
+export const sideNoted = (measured: readonly Measured[]): readonly string[] => namesOf(measured, 'side-kink');
+
+/** Those of the sentences below that must be settled before cutting. */
+export const measuredCutNotes = (first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] =>
+  [...leftNote(first, final, measured), ...unfittedNotes(first, namesOf(measured, 'width-unfitted')), ...neckNotes(first, final, measured.filter(({ kind }) => kind === 'neck')), ...sideNotes(first, final, measured, true)];
+
 /** Every sentence with a measurement, each once. */
 export function measuredNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
-  const named = (kind: Measured['kind']) => [...new Set(measured.flatMap((item) => (item.kind === kind && 'pieceNames' in item ? item.pieceNames : [])))];
-  const left = named('cap-left'), fitted = named('cap-fitted'), gaps = named('line-gap'), sides = named('side-kink');
-  const sleeveCap = named('sleeve-cap');
-  const widened = named('cap-widened').filter((name) => !sleeveCap.includes(name));
+  const named = (kind: Measured['kind']) => namesOf(measured, kind);
+  const left = leftNote(first, final, measured), fitted = named('cap-fitted'), gaps = named('line-gap');
+  const sleeveCap = named('sleeve-cap'), sleeveWidth = named('sleeve-width');
+  const widened = named('cap-widened').filter((name) => !sleeveCap.includes(name) && !sleeveWidth.includes(name));
   const pieces = first.pattern.pieces;
   return [
-    ...(left.length ? [capNote(first, final, left, fitted.length + widened.length + sleeveCap.length > 0)] : fitted.length ? [CAP_FITTED] : []),
+    ...(left.length ? left : fitted.length ? [CAP_FITTED] : []),
     ...(widened.length ? [widthNote(first, final, widened)] : []),
     ...sleeveCapNotes(first, final, sleeveCap),
+    ...sleeveWidthNotes(first, final, sleeveWidth),
+    ...unfittedNotes(first, named('width-unfitted')),
+    ...otherSleeveNotes(first, sleeveCap, '소매산 높이는'),
+    ...otherSleeveNotes(first, sleeveWidth, '소매통과 소매산 높이는'),
     ...gapNotes(pieces.filter(({ name }) => gaps.includes(name)), final.pattern),
     ...neckNotes(first, final, measured),
-    ...pieces.filter(({ name }) => sides.includes(name)).flatMap((piece) => {
-      const next = final.pattern.pieces.find(({ id }) => id === piece.id);
-      return next ? checkLengthSides(piece, next).warning ?? [] : [];
-    }),
+    ...sideNotes(first, final, measured),
   ];
 }

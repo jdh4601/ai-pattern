@@ -194,7 +194,12 @@ it('gathers a requested number of solutions into one card and does not argue aga
   expect(ANALYSIS_SYSTEM).toContain('카드 하나에 모은다');
   expect(ANALYSIS_SYSTEM).toContain('개수를 사양하거나');
   expect(SOLUTION_SYSTEM).toContain('모든 원인');
-  expect(SOLUTION_SYSTEM).toContain('단독 수정, 묶음 수정, 방향이 반대인 안');
+  expect(SOLUTION_SYSTEM).toContain('두 방향이 모두 가능한 경우에만 반대 방향');
+  expect(SOLUTION_SYSTEM).not.toContain('방향이 반대인 안으로');
+  expect(SOLUTION_SYSTEM).not.toContain('이세 분량을 유지하고');
+  expect(SOLUTION_SYSTEM).toContain('적용 결과의 안내를 확인해 주세요');
+  expect(loadPatternRules()).not.toContain('이세 분량이 유지된다');
+  expect(loadPatternRules()).toContain('거싯');
   expect(SOLUTION_SYSTEM).toContain('모자랄 때만 조정량을 달리한');
   expect(SOLUTION_SYSTEM).toContain('어느 원인일 때 맞는지');
   expect(SOLUTION_SYSTEM).toContain('CAD에서 직접');
@@ -207,4 +212,23 @@ it('keeps first fitting amounts small, puts the first thing to try first and jud
   expect(SOLUTION_SYSTEM).toContain('본재단에 쓰지 말라는 말은 되풀이하지 않는다');
   expect(loadPatternRules()).toContain('앞밑단과 뒷밑단 중 어느 쪽이 들리는지');
   expect(loadPatternRules()).toContain('뒤 상부를 늘리는 안과 줄이는 안을 함께');
+});
+
+it('tells how far each first fitting change goes on this drawing', () => {
+  const text = describeQuestion({ ...context, fittingRanges: [{ change: '소매산 높이', pieces: [['SLEEVE']], plus: 0, minus: 3 }] });
+  expect(text).toContain('이 도면에 적용되는 첫 가봉 양');
+  expect(text).toMatch(/"올리기·늘리기·앞으로": "적용 안 됨"/);
+  expect(text).toMatch(/"내리기·줄이기·뒤로": "3mm까지"/);
+  expect(SOLUTION_SYSTEM).toContain("'이 도면에 적용되는 첫 가봉 양'");
+});
+
+it('starts the cap height at 3mm and asks the reason to explain the order', () => {
+  expect(SOLUTION_SYSTEM).toContain('소매산 높이는 처음에 3mm');
+  expect(SOLUTION_SYSTEM).toContain('적용 결과를 확인하라는 말로 대신하지 않는다');
+});
+
+it('says that a sleeve width change refits the cap, and that it is refused when it cannot', () => {
+  expect(ANALYSIS_SYSTEM).toContain('앱이 소매산 높이를 함께 고쳐 암홀과 맞춘다');
+  expect(ANALYSIS_SYSTEM).toContain('맞출 수 없으면 적용되지 않는다');
+  expect(ANALYSIS_SYSTEM).not.toContain('소매는 소매 기장과 소매산 높이');
 });

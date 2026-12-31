@@ -1,6 +1,7 @@
 import type { Pattern, PatternPiece, Point, SeamJoint, SeamKind, SeamPair, SeamPart, SeamStatus } from '../../shared/pattern';
 import { add, cross, distance, dot, last, norm, scale, sub } from '../geometry';
 import { statusOf, type Limit } from './limits';
+import { followed } from './walk';
 
 /** Degrees at places where seams meet, set by the pattern maker in rounds/plan-maker.md. */
 const JOINT: Limit = [3, 5];
@@ -52,10 +53,33 @@ function angleAt(pattern: Pattern, parts: readonly SeamPart[], end: 0 | 1): numb
 
 export const isStraighter = ({ before, after }: Pick<SeamJoint, 'before' | 'after'>): boolean => Math.abs(after - 180) < Math.abs(before - 180);
 
-/** A joint that gets smoother is mentioned, but it is no new kink. */
+/**
+ * How a joint loses its kink, by the rule at the end of rounds/fit-rules-maker.md: it comes closer to a smooth line on its own side,
+ * or ends almost straight beyond it. Null when it does neither, such as a corner that turns to the other side.
+ */
+export function easingOf({ before, after }: Pick<SeamJoint, 'before' | 'after'>): 'smoother' | 'straight' | null {
+  if ((before - 180) * (after - 180) < 0) return Math.abs(after - 180) <= JOINT[0] ? 'straight' : null;
+  return isStraighter({ before, after }) ? 'smoother' : null;
+}
+
+/** A joint that loses its kink is mentioned, but not refused. */
 export function judgeJoint(before: number, after: number): SeamStatus {
   const status = statusOf(after - before, JOINT);
-  return status === 'unresolved' && isStraighter({ before, after }) ? 'warning' : status;
+  return status === 'unresolved' && easingOf({ before, after }) ? 'warning' : status;
+}
+
+/** Degrees that are only rounding: a change that moves a joint less than this has left it alone. */
+const LEFT_ALONE = 0.05;
+
+/** The joints that a change moves, compared with the drawing `from` that the earlier changes started from. */
+export function jointsSince(from: Pattern, before: Pattern, after: Pattern, pair: SeamPair, next: SeamPair): SeamJoint[] {
+  const step = jointsOf(before, after, pair, next), start = followed(before, from, pair);
+  if (from === before || !start) return step;
+  const since = jointsOf(from, after, start, next);
+  return step.map((joint, i) => {
+    const whole = since[i];
+    return !whole || Math.abs(joint.change) <= LEFT_ALONE || Math.abs(whole.before - joint.before) <= LEFT_ALONE ? joint : { ...whole, isFromOriginal: true };
+  });
 }
 
 /** The angles of the two sewn pieces together, at both ends of their seam. 180° means a smooth line across it. */

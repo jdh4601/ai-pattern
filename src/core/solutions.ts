@@ -11,11 +11,11 @@ import { applyCompound } from './compound';
 import { adjustFit, isFit, seamProblem } from './fit';
 import { settleCorners } from './fit/seam-notes';
 import { changeLength, lengthPieces, pieceLength } from './hem';
-import { CUT_LINE_NOTE, measuredNotes, type Measured } from './measured-notes';
+import { CUT_LINE_NOTE, measuredCutNotes, measuredNotes, sideNoted, type Measured } from './measured-notes';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
 import { refusalOf } from './refusals';
-import { checkSeams, seamWarnings } from './seams/check';
+import { bendWarnings, checkSeams, lengthWarnings, seamWarnings } from './seams/check';
 import { checkLengthSides } from './seams/length';
 import { resizeCollar, shiftNeck } from './transform';
 import { agrees, brokenPieces, changedPieceError, isSimple, near, outlineError } from './validation';
@@ -163,12 +163,28 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   });
 }
 
-function change(before: PatternSession, adjustment: Adjustment): Result<Draft, PatternError> {
+const plain = ({ baseline: _, ...session }: PatternSession): PatternSession => session;
+
+function withBaseline(before: PatternSession, after: PatternSession, isSeamMoved: boolean): PatternSession {
+  const { original, shoulder } = before.baseline ?? { original: before, shoulder: before };
+  return { ...after, baseline: { original, shoulder: isSeamMoved ? plain(after) : shoulder } };
+}
+
+/** One change. Its result remembers the drawing that was opened. */
+function change(before: PatternSession, adjustment: Adjustment, first = before): Result<Draft, PatternError> {
+  const result = apply(before, adjustment, first);
+  if (!result.ok) return result;
+  const steps = adjustment.kind === 'compound' ? adjustment.steps : [adjustment];
+  return ok({ ...result.value, after: withBaseline(before, result.value.after, steps.some(({ kind }) => kind === 'shift-shoulder-seam')) });
+}
+
+/** `first` is the drawing before every step of a compound. */
+function apply(before: PatternSession, adjustment: Adjustment, first = before): Result<Draft, PatternError> {
   if (adjustment?.kind === 'change-width') {
-    const result = adjustWidth(before, adjustment);
+    const result = adjustWidth(before, adjustment, first);
     if (!result.ok) return result;
-    const { after, width, warnings } = result.value;
-    return ok({ adjustment, before, after, width, warnings, pieceLengths: [],
+    const { after, width, warnings, measured } = result.value;
+    return ok({ adjustment, before, after, width, warnings, measured, pieceLengths: [],
       measurementsBefore: before.measurements.ok ? before.measurements.value : null,
       measurementsAfter: after.measurements.ok ? after.measurements.value : null,
       changedEdges: changes(before.pattern, after.pattern) });
@@ -191,7 +207,7 @@ function change(before: PatternSession, adjustment: Adjustment): Result<Draft, P
     return ok({ ...result.value, changedEdges: changes(before.pattern, result.value.after.pattern) });
   }
   if (adjustment && isFit(adjustment)) {
-    const result = adjustFit(before, adjustment);
+    const result = adjustFit(before, adjustment, first);
     if (!result.ok) return result;
     const { after, warnings, measured } = result.value;
     return ok({ adjustment, before, after, warnings, measured, pieceLengths: [],
@@ -249,8 +265,10 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
   const steps = adjustment.kind === 'compound' ? adjustment.steps : [adjustment];
   const report = checkSeams(before, draft.after, steps.find((step) => step.kind === 'match-collar')?.ratio);
   const { seams, notes: corners } = steps.some(({ kind }) => kind === 'shift-shoulder-seam') ? settleCorners(report.seams) : { seams: report.seams, notes: [] };
-  const warnings = [...draft.warnings, ...measuredNotes(before, draft.after, measured), ...corners, ...seamWarnings({ ...report, seams })];
+  const bends = bendWarnings(seams, sideNoted(measured));
+  const warnings = [...draft.warnings, ...measuredNotes(before, draft.after, measured), ...corners, ...seamWarnings({ ...report, seams }), ...bends];
+  const cutWarnings = [...measuredCutNotes(before, draft.after, measured), ...lengthWarnings({ seams }), ...bends];
   // Every step of a compound has its own words for the same reminder.
   const isDraft = adjustment.kind === 'compound';
-  return ok({ ...draft, ...report, seams, warnings: isDraft ? [CUT_LINE_NOTE, ...warnings.filter((text) => text !== CUT_LINE_NOTE && !SEAM_NOTES.includes(text))] : warnings });
+  return ok({ ...draft, ...report, seams, cutWarnings, warnings: isDraft ? [CUT_LINE_NOTE, ...warnings.filter((text) => text !== CUT_LINE_NOTE && !SEAM_NOTES.includes(text))] : warnings });
 }

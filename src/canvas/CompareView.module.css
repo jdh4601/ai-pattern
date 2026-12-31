@@ -28,3 +28,4 @@
 .row span:last-child { flex: none; font-variant-numeric: tabular-nums; }
 .row strong { color: var(--change); font-weight: 600; }
 .warning { align-self: flex-start; margin-top: auto; padding: 3px 7px; border: 1px solid var(--separator); border-radius: 5px; font-size: 12px; }
+.cutNote { max-width: 100%; overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

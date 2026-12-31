@@ -59,23 +59,69 @@ test('a deeper armhole is not combined with a higher sleeve cap', () => {
     { kind: 'change-sleeve-cap', mm: 5, pieceNames: [pieceEnding(before, 'SL1').name] }))).toMatchObject({ ok: false, error: { message: expect.stringMatching(/소매산을 함께 높이면/) } });
 });
 
-test('combining an armhole change with a sleeve cap change of the same purpose is refused, and shallow + lower warns', () => {
+test('a shallower armhole with a higher cap is refused, because both narrow the sleeve', () => {
   const before = openTemplate('SS17_M_POLO_REG_ASTM.DXF');
-  const sleeve = pieceEnding(before, 'SL1').name;
-  // Deeper armhole + lower cap both widen the sleeve for ease of movement.
-  expect(engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: 3 },
-    { kind: 'change-sleeve-cap', mm: -3, pieceNames: [sleeve] }))).toMatchObject({
-    ok: false, error: { code: 'invalid-adjustment', message: expect.stringMatching(/암홀 수정.*소매산.*중복/) },
-  });
-  // Shallower armhole + higher cap both narrow the sleeve.
   expect(engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: -3 },
-    { kind: 'change-sleeve-cap', mm: 3, pieceNames: [sleeve] }))).toMatchObject({
-    ok: false, error: { code: 'invalid-adjustment', message: expect.stringMatching(/암홀 수정.*소매산.*중복/) },
+    { kind: 'change-sleeve-cap', mm: 3, pieceNames: [pieceEnding(before, 'SL1').name] }))).toMatchObject({
+    ok: false, error: { code: 'invalid-adjustment', message: expect.stringMatching(/둘 다 소매통을 줄여/) },
   });
-  // Shallower armhole + lower cap (fit-rules-maker.md F6) is allowed with an explicit warning.
-  const shallowLower = unwrap(engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: -3 },
-    { kind: 'change-sleeve-cap', mm: -3, pieceNames: [sleeve] })));
-  expect(shallowLower.warnings.join(' ')).toMatch(/암홀 수정과 소매산 높이 수정을 함께 묶었습니다/);
+});
+
+describe.each([
+  ['SS17_M_POLO_REG_ASTM.DXF', ['SL1'], [[-5, -3], [-2, -3], [2, -2]]],
+  ['GMX1016S18_AAMA.DXF', ['SS', 'SS1'], [[-3, -3], [-2, -3], [1, -1]]],
+] as const)('an armhole and a sleeve cap in one solution, %s', (file, endings, amounts) => {
+  const before = openTemplate(file), pieceNames = endings.map((ending) => pieceEnding(before, ending).name);
+  // Alone, the first amount leaves the short sleeve as it is.
+  test.each(amounts.map(([depth, height]) => [depth, height]))('depth %d and cap %d end with the first ease, in either order', (depth, height) => {
+    const armhole = { kind: 'change-armhole', basis: 'depth', mm: depth } as const, cap = { kind: 'change-sleeve-cap', mm: height, pieceNames } as const;
+    const results = [compound(armhole, cap), compound(cap, armhole)].map((steps) => unwrap(engine.preview(before, steps)));
+    expect(results[0]!.after.source).toBe(results[1]!.after.source);
+    const caps = results[0]!.seams!.filter(({ pair }) => pair.kind === 'armhole-cap');
+    expect(caps).toHaveLength(endings.length);
+    for (const { newGap, sections, status } of caps) {
+      expect(Math.abs(newGap)).toBeLessThan(0.1);
+      for (const section of sections) expect(Math.abs(section.newGap)).toBeLessThan(0.1);
+      expect(status).toBe('ok');
+    }
+    const text = results[0]!.warnings.join(' ');
+    expect(text).toMatch(/기존 이세/);
+    expect(text).not.toMatch(/일부 수정에서만|손으로 맞춰/);
+  });
+
+  test('the whole solution is refused when the cap cannot follow the armhole', () => {
+    const result = engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: 10 }, { kind: 'change-sleeve-cap', mm: -3, pieceNames }));
+    expect(result).toMatchObject({ ok: false, error: { message: expect.stringMatching(/2번째 수정\(소매산 높이\).*묶음 전체를 적용하지 않았습니다/) } });
+  });
+});
+
+test('a compound whose sleeve would bend too much is refused with the width from the first drawing', () => {
+  const before = openTemplate('GMX1016S18_AAMA.DXF');
+  expect(engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: -5 }, { kind: 'change-sleeve-cap', mm: -3, pieceNames: ['GMX1016S18SS', 'GMX1016S18SS1'] })))
+    .toMatchObject({ ok: false, error: { message: expect.stringMatching(/바뀐 암홀 길이에 맞추려고 소매통을 .*mm 줄였더니.*기준\(5°\)을 넘습니다/) } });
+});
+
+test('a sleeve width sets the cap height of its own sleeve, so both cannot be asked for', () => {
+  const before = openTemplate('GMX1016S18_AAMA.DXF');
+  const width = (mm: number) => ({ kind: 'change-width', part: 'sleeve', basis: 'piece', mm, pieces: [{ pieceName: 'GMX1016S18SS', copies: 1 }] }) as const;
+  const cap = (name: string) => ({ kind: 'change-sleeve-cap', mm: -2, pieceNames: [name] }) as const;
+  for (const steps of [compound(width(6), cap('GMX1016S18SS')), compound(cap('GMX1016S18SS'), width(2))]) {
+    expect(engine.preview(before, steps)).toMatchObject({ ok: false, error: { message: expect.stringMatching(/소매통과 소매산 높이를 함께 정할 수 없습니다/) } });
+  }
+  expect(engine.preview(before, compound(width(2), cap('GMX1016S18SS1'))).ok).toBe(true);
+});
+
+test('a cap follows a shoulder slope that moved the copy of the sleeve outline a little', () => {
+  const before = openTemplate('SS17_M_POLO_REG_ASTM.DXF');
+  const pieceNames = ['FR', 'BK'].map((ending) => pieceEnding(before, ending).name);
+  const { seams } = unwrap(engine.preview(before, compound({ kind: 'change-shoulder-slope', mm: 5, pieceNames }, { kind: 'change-sleeve-cap', mm: -3, pieceNames: [pieceEnding(before, 'SL1').name] })));
+  expect(seams!.filter(({ pair }) => pair.kind === 'armhole-cap').map(({ status }) => status)).toEqual(['ok']);
+});
+
+test('a sleeve that is not named may not be left behind by an armhole in the same solution', () => {
+  const before = openTemplate('GMX1016S18_AAMA.DXF');
+  const steps = (mm: number) => compound({ kind: 'change-armhole', basis: 'depth', mm }, { kind: 'change-sleeve-cap', mm: -3, pieceNames: ['GMX1016S18SS'] });
+  expect(engine.preview(before, steps(-3))).toMatchObject({ ok: false, error: { message: expect.stringMatching(/‘GMX1016S18SS1’.*암홀.*맞지 않/) } });
 });
 
 const CUT_LINE = '재단선 기준으로 계산한 가봉용 안입니다. 시접을 확인하기 전에는 본재단에 쓰지 마세요.';
@@ -137,4 +183,15 @@ test('the preview holds nothing but data', () => {
   const result = unwrap(engine.preview(openTemplate(POLO), { kind: 'change-body-balance', mm: 5, pieceNames: [front] }));
   expect(result).not.toHaveProperty('measured');
   expect(result.warnings[0]).toBe(CUT_LINE);
+});
+
+test('the notes that affect cutting are named, and general reminders are not', () => {
+  const before = openTemplate(POLO);
+  const cutOf = (adjustment: Adjustment) => { const { cutWarnings, warnings } = unwrap(engine.preview(before, adjustment)); expect(warnings).toEqual(expect.arrayContaining([...cutWarnings!])); return cutWarnings!; };
+  const left = cutOf({ kind: 'change-armhole', basis: 'depth', mm: -5 });
+  expect(left[0]).toMatch(/^소매산은 함께 고치지 못했습니다/);
+  expect(left.join(' ')).toMatch(/길이 차이가 새로/);
+  expect(left).not.toContain(CUT_LINE);
+  expect(cutOf({ kind: 'change-armhole', basis: 'depth', mm: 2 })).toEqual([]);
+  expect(cutOf({ kind: 'change-length', mm: -30, pieceNames: [pieceEnding(before, 'FR').name] })).toEqual([expect.stringMatching(/옆선.*3\.0cm/)]);
 });

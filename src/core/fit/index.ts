@@ -63,7 +63,7 @@ export function seamProblem(seams: readonly SeamCheck[], kind?: FitAdjustment['k
   if (shoulder) return `앞뒤 어깨선 길이의 차이가 새로 ${Math.abs(shoulder.newGap).toFixed(2)}mm 생겨 기준인 ${SEAM[1]}mm를 넘습니다. 조정량을 줄이거나 앞판과 뒤판을 함께 수정해 주세요.`;
   if (kind === 'shift-shoulder-seam') return null;
   const joint = seams.filter(({ pair }) => pair.kind === 'shoulder').flatMap(({ joints }) => joints).find(({ status }) => status === 'unresolved');
-  return joint ? `봉제했을 때 ${joint.at}에 ${Math.abs(joint.change).toFixed(1)}° 꺾임이 새로 생깁니다. 조정량을 줄여 주세요.` : null;
+  return joint ? `봉제했을 때 ${joint.at}에 ${joint.isFromOriginal ? '원본보다 ' : ''}${Math.abs(joint.change).toFixed(1)}° 꺾임이 새로 생깁니다. 조정량을 줄여 주세요.` : null;
 }
 
 interface Drawing { doc: DxfDocument; session: PatternSession }
@@ -117,8 +117,8 @@ function notesFor({ kind, mm }: BodyFitAdjustment, before: PatternSession, isWho
   return [...placket, ...large];
 }
 
-export function adjustFit(before: PatternSession, adjustment: FitAdjustment): Result<{ after: PatternSession; warnings: readonly string[]; measured: readonly Measured[] }, PatternError> {
-  if (adjustment.kind === 'change-sleeve-cap') return adjustSleeveCap(before, adjustment);
+export function adjustFit(before: PatternSession, adjustment: FitAdjustment, first = before): Result<{ after: PatternSession; warnings: readonly string[]; measured: readonly Measured[] }, PatternError> {
+  if (adjustment.kind === 'change-sleeve-cap') return adjustSleeveCap(before, adjustment, first);
   const { mm, pieceNames } = adjustment;
   if (!Number.isFinite(mm) || mm === 0) return badRequest('조정량을 확인해 주세요.');
   if (Math.abs(mm) > MAX_MM) return badRequest(`한 번에 ${MAX_MM}mm까지만 바꿀 수 있습니다. 가봉한 뒤 다시 조정해 주세요.`);
