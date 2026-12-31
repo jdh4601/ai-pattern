@@ -341,3 +341,45 @@ describe('selection chip inset and wrapping layout', () => {
     expect(input().style.textIndent).toBe('90px');
   });
 });
+
+describe('removing selected areas with Backspace', () => {
+  const withAreas = (text: string, selectionCount: number) => {
+    const { props } = renderPanel({ draft: { text, attachments: [], selectionCount } });
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: '질문' });
+    input.focus();
+    return { props, input };
+  };
+
+  test('removes the last area when nothing is before the cursor', () => {
+    const { props, input } = withAreas('', 2);
+    expect(fireEvent.keyDown(input, { key: 'Backspace' })).toBe(false);
+    expect(props.onRemoveSelection).toHaveBeenCalledTimes(1);
+    expect(props.onRemoveSelection).toHaveBeenCalledWith(1);
+  });
+
+  test('removes an area in front of the text when the cursor is at its start', () => {
+    const { props, input } = withAreas('카라', 1);
+    input.setSelectionRange(0, 0);
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(props.onRemoveSelection).toHaveBeenCalledWith(0);
+  });
+
+  test.each([
+    ['text stands before the cursor', '카라', 2, {}],
+    ['a syllable is being composed', '', 2, { keyCode: 229 }],
+    ['the key is held down', '', 2, { repeat: true }],
+    ['no area is selected', '', 0, {}],
+  ])('keeps the areas when %s', (_case, text, count, init) => {
+    const { props, input } = withAreas(text, count);
+    input.setSelectionRange(text.length, text.length);
+    fireEvent.keyDown(input, { key: 'Backspace', ...init });
+    expect(props.onRemoveSelection).not.toHaveBeenCalled();
+  });
+
+  test('deletes selected text before any area', () => {
+    const { props, input } = withAreas('카라', 1);
+    input.setSelectionRange(0, 2);
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(props.onRemoveSelection).not.toHaveBeenCalled();
+  });
+});
