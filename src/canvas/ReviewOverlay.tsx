@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Pattern } from '../shared/pattern';
 import type { SolutionReview } from '../shared/ui';
+import { useDecisionEnterApply } from './review-focus';
 import {
   buildPlacementObstacles,
   pickAnchorPieceBounds,
@@ -34,6 +35,7 @@ interface ReviewDecisionBoxProps {
   readonly focusPieceIds: readonly string[];
   readonly viewport: Viewport;
   readonly canvasSize: BoxSize;
+  readonly localFocusTick?: number;
 }
 
 export function ReviewDecisionBox({
@@ -44,11 +46,19 @@ export function ReviewDecisionBox({
   focusPieceIds,
   viewport,
   canvasSize,
+  localFocusTick = 0,
 }: ReviewDecisionBoxProps) {
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const applyButtonRef = useRef<HTMLButtonElement | null>(null);
   const [boxSize, setBoxSize] = useState<BoxSize>(DEFAULT_BOX_SIZE);
   const lastPlacementRef = useRef<{ key: string; placement: DecisionPlacement } | null>(null);
   const warningSummary = formatCutWarningSummary(review.cutWarnings);
+  const { applyOnce, handleApplyKeyDown } = useDecisionEnterApply(
+    applyButtonRef,
+    review.onApply,
+    review.focusApplyRequest,
+    localFocusTick,
+  );
 
   useLayoutEffect(() => {
     const el = boxRef.current;
@@ -101,7 +111,18 @@ export function ReviewDecisionBox({
         <span className={styles.decisionTitle} title={review.title}>{review.title}</span>
         <div className={styles.decisionActions}>
           <button type="button" className={styles.decisionCancel} onClick={review.onCancel}>취소</button>
-          <button type="button" className={styles.decisionApply} onClick={review.onApply}>적용</button>
+          <button
+            ref={applyButtonRef}
+            type="button"
+            className={styles.decisionApply}
+            aria-label="적용"
+            aria-keyshortcuts="Enter"
+            onClick={applyOnce}
+            onKeyDown={handleApplyKeyDown}
+          >
+            <span>적용</span>
+            <span className={styles.enterHint} aria-hidden="true">↵</span>
+          </button>
         </div>
       </div>
       {warningSummary && (
@@ -121,6 +142,7 @@ interface ReviewBottomBarProps {
   readonly changedPieceCount: number;
   readonly showOriginal: boolean;
   readonly onToggleOriginal: () => void;
+  readonly onPointerNav?: () => void;
 }
 
 export function ReviewBottomBar({
@@ -128,6 +150,7 @@ export function ReviewBottomBar({
   changedPieceCount,
   showOriginal,
   onToggleOriginal,
+  onPointerNav,
 }: ReviewBottomBarProps) {
   return (
     <div
@@ -146,7 +169,10 @@ export function ReviewBottomBar({
           className={styles.zoomIconButton}
           aria-label="이전 안"
           disabled={review.index <= 0}
-          onClick={() => review.onIndexChange(review.index - 1)}
+          onClick={(e) => {
+            review.onIndexChange(review.index - 1);
+            if (e.detail !== 0) onPointerNav?.();
+          }}
         >
           ‹
         </button>
@@ -158,7 +184,10 @@ export function ReviewBottomBar({
           className={styles.zoomIconButton}
           aria-label="다음 안"
           disabled={review.index >= review.count - 1}
-          onClick={() => review.onIndexChange(review.index + 1)}
+          onClick={(e) => {
+            review.onIndexChange(review.index + 1);
+            if (e.detail !== 0) onPointerNav?.();
+          }}
         >
           ›
         </button>
@@ -168,7 +197,10 @@ export function ReviewBottomBar({
         type="button"
         className={showOriginal ? `${styles.originalToggle} ${styles.originalToggleActive}` : styles.originalToggle}
         aria-pressed={showOriginal}
-        onClick={onToggleOriginal}
+        onClick={(e) => {
+          onToggleOriginal();
+          if (e.detail !== 0) onPointerNav?.();
+        }}
       >
         원래 모양 보기
       </button>

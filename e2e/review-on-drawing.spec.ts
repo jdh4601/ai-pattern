@@ -218,3 +218,28 @@ test('real templates (SS17 & GMX) place the decision box cleanly at 1440x900 and
     await app.close();
   }
 });
+
+test('applies a solution with Enter from the decision box and undoes with Cmd+Z', async () => {
+  const desktop = await startApp();
+  const { app, page } = desktop;
+  try {
+    await openPattern(desktop, 'demo');
+    await ask(page, '카라가 처져요');
+    await page.getByRole('button', { name: /달림선/ }).click();
+
+    const applyBtn = page.getByRole('region', { name: '해결안 결정' }).getByRole('button', { name: '적용' });
+    await expect(applyBtn).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('패턴 적용 완료')).toBeVisible();
+    await expect(applyBtn).toHaveCount(0);
+    // Pressing Enter again after the box disappears does nothing
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('패턴 적용 완료')).toBeVisible();
+
+    await clickMenu(app, '실행 취소');
+    await expect(applyBtn).toBeVisible();
+    await expect(applyBtn).toBeFocused();
+  } finally {
+    await app.close();
+  }
+});

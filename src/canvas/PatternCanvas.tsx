@@ -94,6 +94,7 @@ export function PatternCanvas({
   const [lengthMeasure, setLengthMeasure] = useState<LengthMeasurement | null>(null);
   const [tapeMeasure, setTapeMeasure] = useState<TapeMeasurement | null>(null);
   const [showOriginal, setShowOriginal] = useState(false);
+  const [localFocusTick, setLocalFocusTick] = useState(0);
 
   const alignedAfter = useMemo(
     () => (preview ? alignSessionToBase(session.pattern, preview.after) : null),
@@ -365,6 +366,7 @@ export function PatternCanvas({
             focusPieceIds={focusPieceIds}
             viewport={viewport}
             canvasSize={size}
+            localFocusTick={localFocusTick}
           />
         )}
         {session.pattern.pieces.length > 0 && (
@@ -376,6 +378,7 @@ export function PatternCanvas({
                   changedPieceCount={diffBounds?.pieces.length ?? 0}
                   showOriginal={showOriginal}
                   onToggleOriginal={() => setShowOriginal((v) => !v)}
+                  onPointerNav={() => setLocalFocusTick((n) => n + 1)}
                 />
               </div>
             )}

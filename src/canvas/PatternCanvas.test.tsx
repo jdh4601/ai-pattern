@@ -1019,6 +1019,154 @@ describe('PatternCanvas (Item 1: on-drawing decision box, bottom review bar, and
     expect(screen.getByRole('region', { name: '해결안 결정' })).not.toHaveTextContent('확인 필요');
     expect(screen.getByRole('region', { name: '해결안 탐색' })).toHaveTextContent('바뀌는 조각 1개');
   });
+
+  it('auto-focuses [적용] with Enter hint, applies on Enter from button or body, respects guards, and restores focus on pointer nav only', () => {
+    const before = createSampleSession();
+    const preview = createNeckRaisePreview(before);
+    const onApply = jest.fn();
+    const onCancel = jest.fn();
+    const onIndexChange = jest.fn();
+
+    const makeReview = (overrides = {}) => ({
+      title: '앞목 올리기',
+      index: 0,
+      count: 3,
+      cutWarnings: [] as readonly string[],
+      onIndexChange,
+      onApply,
+      onCancel,
+      ...overrides,
+    });
+
+    // 1. Auto-focuses [적용] when solutions appear (also when empty composer textarea had focus)
+    const { rerender, unmount } = render(
+      <div>
+        <textarea aria-label="질문" defaultValue="" />
+        <PatternCanvas {...makeProps({ session: before, preview: null })} />
+      </div>,
+    );
+    const emptyComposer = screen.getByRole('textbox', { name: '질문' });
+    emptyComposer.focus();
+    expect(emptyComposer).toHaveFocus();
+
+    rerender(
+      <div>
+        <textarea aria-label="질문" defaultValue="" />
+        <PatternCanvas {...makeProps({ session: before, preview, review: makeReview() })} />
+      </div>,
+    );
+    const applyBtn = screen.getByRole('button', { name: '적용' });
+    expect(applyBtn).toHaveAttribute('aria-keyshortcuts', 'Enter');
+    expect(applyBtn).toHaveTextContent('적용↵');
+    expect(applyBtn).toHaveFocus();
+
+    // Mouse click on [다음 안] (detail: 1) returns focus to [적용]; keyboard click (detail: 0) keeps focus
+    const nextBtn = screen.getByRole('button', { name: '다음 안' });
+    nextBtn.focus();
+    fireEvent.click(nextBtn, { detail: 1 });
+    expect(applyBtn).toHaveFocus();
+
+    nextBtn.focus();
+    fireEvent.click(nextBtn, { detail: 0 });
+    expect(nextBtn).toHaveFocus();
+
+    // Mouse click on [원래 모양 보기] returns focus to [적용]
+    const toggleBtn = screen.getByRole('button', { name: '원래 모양 보기' });
+    toggleBtn.focus();
+    fireEvent.click(toggleBtn, { detail: 1 });
+    expect(applyBtn).toHaveFocus();
+
+    // Enter when focus is on [취소] does NOT apply
+    const cancelBtn = screen.getByRole('button', { name: '취소' });
+    cancelBtn.focus();
+    fireEvent.keyDown(cancelBtn, { key: 'Enter' });
+    expect(onApply).not.toHaveBeenCalled();
+
+    // Repeated Enter (event.repeat) is ignored
+    cancelBtn.blur();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(window, { key: 'Enter', repeat: true });
+    expect(onApply).not.toHaveBeenCalled();
+
+    // Enter on document.body applies once (and second immediate Enter does not double-apply)
+    fireEvent.keyDown(window, { key: 'Enter', repeat: false });
+    fireEvent.keyDown(window, { key: 'Enter', repeat: false });
+    expect(onApply).toHaveBeenCalledTimes(1);
+    unmount();
+
+    // 2. Non-empty composer, other inputs, open dialog, and IME composition block focus & Enter apply
+    onApply.mockClear();
+    const second = render(
+      <div>
+        <textarea aria-label="질문" defaultValue="작성 중인 질문" />
+        <input aria-label="다른 입력" defaultValue="" />
+        <PatternCanvas {...makeProps({ session: before, preview: null })} />
+      </div>,
+    );
+    const filledComposer = screen.getByRole('textbox', { name: '질문' });
+    filledComposer.focus();
+    second.rerender(
+      <div>
+        <textarea aria-label="질문" defaultValue="작성 중인 질문" />
+        <input aria-label="다른 입력" defaultValue="" />
+        <PatternCanvas {...makeProps({ session: before, preview, review: makeReview() })} />
+      </div>,
+    );
+    expect(filledComposer).toHaveFocus();
+    fireEvent.keyDown(filledComposer, { key: 'Enter' });
+    expect(onApply).not.toHaveBeenCalled();
+
+    // Another input element also keeps focus
+    const otherInput = screen.getByLabelText('다른 입력');
+    otherInput.focus();
+    second.rerender(
+      <div>
+        <textarea aria-label="질문" defaultValue="작성 중인 질문" />
+        <input aria-label="다른 입력" defaultValue="" />
+        <PatternCanvas {...makeProps({ session: before, preview, review: makeReview({ focusApplyRequest: 2 }) })} />
+      </div>,
+    );
+    expect(otherInput).toHaveFocus();
+
+    // Open dialog prevents Enter from applying even when body has focus
+    otherInput.blur();
+    second.rerender(
+      <div>
+        <div role="dialog">열린 대화 상자</div>
+        <PatternCanvas {...makeProps({ session: before, preview, review: makeReview({ focusApplyRequest: 3 }) })} />
+      </div>,
+    );
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(onApply).not.toHaveBeenCalled();
+    second.unmount();
+
+    // 3. Held Enter from before decision box mounts is ignored until keyup
+    onApply.mockClear();
+    fireEvent.keyDown(window, { key: 'Enter' });
+    const third = render(
+      <PatternCanvas {...makeProps({ session: before, preview, review: makeReview() })} />,
+    );
+    const thirdApply = screen.getByRole('button', { name: '적용' });
+    thirdApply.blur();
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(onApply).not.toHaveBeenCalled();
+    fireEvent.keyUp(window, { key: 'Enter' });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(onApply).toHaveBeenCalledTimes(1);
+    third.unmount();
+
+    // 4. IME composition blocks focus theft
+    onApply.mockClear();
+    fireEvent.compositionStart(window);
+    const fourth = render(
+      <PatternCanvas {...makeProps({ session: before, preview, review: makeReview() })} />,
+    );
+    expect(screen.getByRole('button', { name: '적용' })).not.toHaveFocus();
+    fireEvent.keyDown(window, { key: 'Enter', isComposing: true });
+    expect(onApply).not.toHaveBeenCalled();
+    fireEvent.compositionEnd(window);
+    fourth.unmount();
+  });
 });
 
 describe('PatternCanvas with the cursor in an input that was not typed in yet', () => {

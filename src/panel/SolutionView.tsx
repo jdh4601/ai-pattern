@@ -19,16 +19,17 @@ interface SolutionViewProps {
   attachments: readonly AttachmentInfo[];
   renderDrawing(preview: SolutionPreview): ReactNode;
   onIndexChange(index: number): void;
+  onPointerNav?: () => void;
   isComparing: boolean;
   onCompare(): void;
 }
 
-function Pager({ index, count, onIndexChange }: { index: number; count: number; onIndexChange(index: number): void }) {
+function Pager({ index, count, onIndexChange, onPointerNav }: { index: number; count: number; onIndexChange(index: number): void; onPointerNav?: () => void }) {
   return (
     <div className={styles.pager}>
-      <button type="button" aria-label="이전 해결안" disabled={index === 0} onClick={() => onIndexChange(index - 1)}>‹</button>
+      <button type="button" aria-label="이전 해결안" disabled={index === 0} onClick={(e) => { onIndexChange(index - 1); if (e.detail !== 0) onPointerNav?.(); }}>‹</button>
       <span aria-live="polite">{index + 1} / {count}</span>
-      <button type="button" aria-label="다음 해결안" disabled={index >= count - 1} onClick={() => onIndexChange(index + 1)}>›</button>
+      <button type="button" aria-label="다음 해결안" disabled={index >= count - 1} onClick={(e) => { onIndexChange(index + 1); if (e.detail !== 0) onPointerNav?.(); }}>›</button>
     </div>
   );
 }
@@ -118,7 +119,7 @@ function SkippedSolutions({ skipped }: { skipped?: readonly SkippedSolution[] })
   );
 }
 
-export function SolutionView({ summary, cards, index, evidence, skipped, attachments, renderDrawing, onIndexChange, isComparing, onCompare }: SolutionViewProps) {
+export function SolutionView({ summary, cards, index, evidence, skipped, attachments, renderDrawing, onIndexChange, onPointerNav, isComparing, onCompare }: SolutionViewProps) {
   const card = cards[index];
   if (!card) {
     return (
@@ -136,7 +137,7 @@ export function SolutionView({ summary, cards, index, evidence, skipped, attachm
       {summary.trim() !== '' && <div className={styles.summary}><Markdown text={summary} /></div>}
       <div className={styles.head} data-solution-head="">
         <SolutionLabel guide={card.guide} />
-        <Pager index={index} count={cards.length} onIndexChange={onIndexChange} />
+        <Pager index={index} count={cards.length} onIndexChange={onIndexChange} onPointerNav={onPointerNav} />
       </div>
       {cards.length > 1 && <button type="button" className={styles.compare} aria-expanded={isComparing} onClick={event => { event.currentTarget.focus(); onCompare(); }}>모두 비교</button>}
       <div className={styles.drawing}>{renderDrawing(card.preview)}</div>

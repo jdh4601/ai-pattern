@@ -257,6 +257,7 @@ test('compare selects a proposal without applying and can reopen after undo', as
   expect(within(dialog).getAllByRole('button', { name: /^해결안 \d+/ })).toHaveLength(3);
   fireEvent.click(within(dialog).getByRole('button', { name: '해결안 3 앞목 4mm 올리기' }));
   expect(dialog).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '적용' })).toHaveFocus();
   const panel = screen.getByRole('complementary', { name: '도우미' });
   expect(within(panel).getByText('3 / 3')).toBeInTheDocument();
   expect(within(screen.getByRole('region', { name: '해결안 탐색' })).getByText('3 / 3')).toBeInTheDocument();
@@ -277,7 +278,30 @@ test('compare selects a proposal without applying and can reopen after undo', as
   expect(screen.queryByRole('button', { name: '모두 비교' })).not.toBeInTheDocument();
   await triggerMenu('undo');
   expect(screen.getByRole('button', { name: '모두 비교' })).toBeInTheDocument();
-  expect(within(screen.getByRole('complementary', { name: '도우미' })).getByText('3 / 3')).toBeInTheDocument();
+  const reopenedPanel = screen.getByRole('complementary', { name: '도우미' });
+  expect(within(reopenedPanel).getByText('3 / 3')).toBeInTheDocument();
+
+  // Panel pager mouse click returns focus to [적용]; keyboard click keeps focus on panel pager
+  const panelPrev = within(reopenedPanel).getByRole('button', { name: '이전 해결안' });
+  panelPrev.focus();
+  fireEvent.click(panelPrev, { detail: 1 });
+  expect(screen.getByRole('button', { name: '적용' })).toHaveFocus();
+  const panelNext = within(reopenedPanel).getByRole('button', { name: '다음 해결안' });
+  panelNext.focus();
+  fireEvent.click(panelNext, { detail: 0 });
+  expect(panelNext).toHaveFocus();
+
+  // Typing in composer and pressing Enter sends a question instead of applying the solution
+  const composer = screen.getByRole('textbox', { name: '질문' });
+  composer.focus();
+  fireEvent.change(composer, { target: { value: '다른 질문' } });
+  desktop.analyze.mockResolvedValueOnce(ok({
+    conversationTitle: '후속 진단', heading: '후속', intro: '설명', symptoms: [], evidence: [],
+  }));
+  const versionsBefore = desktop.appendVersion.mock.calls.length;
+  fireEvent.keyDown(composer, { key: 'Enter' });
+  expect(desktop.appendVersion).toHaveBeenCalledTimes(versionsBefore);
+  expect(desktop.analyze).toHaveBeenCalledTimes(2);
 });
 
 test('moves skipped proposals from a floating notice into a collapsed details block in the panel', async () => {

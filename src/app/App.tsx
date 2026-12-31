@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { CompareView } from '../canvas/CompareView';
 import { PatternCanvas, SolutionDrawing, StatusBar, Toolbar } from '../canvas';
@@ -40,16 +40,28 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   const { state, notice, isPanelOpen } = workspace;
   const { document, step, draft, selection } = state;
   const [compareFor, setCompareFor] = useState<readonly SolutionCard[] | null>(null);
+  const [applyFocusRequest, setApplyFocusRequest] = useState(0);
+  const [suppressApplyFocus, setSuppressApplyFocus] = useState(false);
   const cards = step.name === 'solutions' ? step.cards : null;
   if (compareFor && compareFor !== cards) setCompareFor(null);
   const comparing = compareFor !== null && compareFor === cards && cards.length > 1;
   const shownCard = step.name === 'solutions' ? step.cards[step.index] : undefined;
+  const prevSolutionsCardsRef = useRef<readonly SolutionCard[] | null>(null);
+  useEffect(() => {
+    const prev = prevSolutionsCardsRef.current;
+    prevSolutionsCardsRef.current = cards;
+    if (cards && cards.length > 0 && prev !== cards) {
+      setSuppressApplyFocus(false);
+      setApplyFocusRequest((n) => n + 1);
+    }
+  }, [cards]);
   const review = step.name === 'solutions' && shownCard && !comparing
     ? {
         title: shownCard.title,
         index: step.index,
         count: step.cards.length,
         cutWarnings: shownCard.preview.cutWarnings ?? [],
+        focusApplyRequest: suppressApplyFocus ? 0 : applyFocusRequest,
         onIndexChange: workspace.showSolution,
         onApply: workspace.apply,
         onCancel: workspace.back,
@@ -119,7 +131,12 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                 />
               )}
               {comparing && step.name === 'solutions' && <CompareView cards={step.cards} index={step.index}
-                onClose={() => setCompareFor(null)} onSelect={(index) => {
+                onClose={() => {
+                  setSuppressApplyFocus(true);
+                  setCompareFor(null);
+                }} onSelect={(index) => {
+                  setSuppressApplyFocus(false);
+                  setApplyFocusRequest((n) => n + 1);
                   setCompareFor(null);
                   workspace.showSolution(index);
                 }} />}
@@ -178,6 +195,10 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               onChooseSymptom={(id) => void workspace.chooseSymptom(id)}
               onAnswerSymptom={(id, answer) => void workspace.answerSymptom(id, answer)}
               onSolutionIndexChange={workspace.showSolution}
+              onSolutionPointerNav={() => {
+                setSuppressApplyFocus(false);
+                setApplyFocusRequest((n) => n + 1);
+              }}
               isComparingSolutions={comparing}
               onCompareSolutions={() => setCompareFor(comparing ? null : cards)}
               onApply={workspace.apply}

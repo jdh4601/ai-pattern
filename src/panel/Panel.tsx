@@ -42,6 +42,7 @@ function Conversation(props: PanelProps) {
           attachments={view.question.attachments}
           renderDrawing={props.renderDrawing}
           onIndexChange={props.onSolutionIndexChange}
+          onPointerNav={props.onSolutionPointerNav}
           isComparing={props.isComparingSolutions}
           onCompare={props.onCompareSolutions}
         />

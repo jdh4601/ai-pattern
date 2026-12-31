@@ -17,6 +17,8 @@ export interface SolutionReview {
   readonly index: number;
   readonly count: number;
   readonly cutWarnings: readonly string[];
+  /** Increments when the decision box [적용] button should receive focus; 0 suppresses auto-focus. */
+  readonly focusApplyRequest?: number;
   onIndexChange(index: number): void;
   onApply(): void;
   onCancel(): void;
@@ -143,6 +145,8 @@ export interface PanelProps {
   /** Sends the picked answer to the question of an unclear diagnosis. */
   onAnswerSymptom(id: SymptomId, answer: string): void;
   onSolutionIndexChange(index: number): void;
+  /** Called when the panel pager buttons are clicked with a pointer so focus can return to the drawing [적용] button. */
+  onSolutionPointerNav?: () => void;
   isComparingSolutions: boolean;
   onCompareSolutions(): void;
   onApply(): void;
