@@ -37,3 +37,14 @@ test('the AI is told that a sleeve width is for one sleeve', () => {
   expect(SOLUTION_SYSTEM).toContain('한쪽 소매가 두 조각');
   expect(SOLUTION_SYSTEM).not.toContain('소매는 한쪽 소매 기준이므로 보통 1');
 });
+
+const fourPieceSleeves = dxf(['L_Upper_Sleeve', 'L_Under_Sleeve', 'R_Upper_Sleeve', 'R_Under_Sleeve'].flatMap((name) =>
+  block(name, 'M', [...poly(1, outline), ...line(7, [40, 20], [40, 80])])));
+
+test('with a left and a right sleeve of two pieces each, twice the amount gives each sleeve the amount', () => {
+  const session = unwrap(patternEngine.open(fourPieceSleeves));
+  const gains = widened(session, change('girth', 12, ['L_Upper_Sleeve', 'L_Under_Sleeve', 'R_Upper_Sleeve', 'R_Under_Sleeve']));
+  expect(gains).toHaveLength(4);
+  expect(gains[0]! + gains[1]!).toBeCloseTo(6, 1);
+  expect(gains[2]! + gains[3]!).toBeCloseTo(6, 1);
+});
