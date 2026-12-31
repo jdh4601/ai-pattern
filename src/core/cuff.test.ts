@@ -1,6 +1,7 @@
 import type { Adjustment, PatternPiece, PatternSession, SolutionPreview } from '../shared/pattern';
 import { cross, distance, dot, last, unit, span } from './geometry';
 import { patternEngine as engine, seamEngine } from './index';
+import { cuffSize } from './cuff';
 import { upDirection } from './neck';
 import { unwrap } from './sample';
 import { readSeams } from './seams/shape';
@@ -49,6 +50,10 @@ test('the band of the cuff is named with the millimetres it needs', () => {
   expect(preview.cutWarnings!.join(' ')).toMatch(/‘GMX1016S18CU’/);
   const told = Number(/(\d+\.\d)mm 넓어/.exec(preview.cutWarnings!.join(' '))![1]);
   expect(Math.abs(told - change)).toBeLessThan(0.5);
+  // The band is 285.5 mm for a cuff of 364.8 mm, so it is stretched when it is sewn on.
+  const band = Number(/약 (\d+)mm 늘리면/.exec(preview.cutWarnings!.join(' '))![1]);
+  expect(Math.abs(band - told * 285.5 / 364.8)).toBeLessThan(0.6);
+  expect(preview.cutWarnings!.join(' ')).toMatch(/약 78%/);
 });
 
 /** The angle between the two ends of the cuff when the sleeve is sewn. */
@@ -67,6 +72,14 @@ test('the end of the cuff is compared with the opened drawing', () => {
   const second = unwrap(engine.preview(unwrap(engine.preview(before, step)).after, step));
   expect(Math.abs(cuffJoint(second, name).change)).toBeLessThanOrEqual(3);
   expect(second.cutWarnings!.join(' ')).toMatch(/옆선을 따라/);
+});
+
+test('a later change tells how far the cuff is from the opened drawing', () => {
+  const before = openTemplate('GMX1416S18_AAMA.DXF'), first = unwrap(engine.preview(before, lengthOf(before, ['SS1'], -20)));
+  expect(first.cutWarnings!.join(' ')).not.toMatch(/처음 연 도면/);
+  const second = unwrap(engine.preview(first.after, lengthOf(before, ['SS1'], -10)));
+  const change = cuffSize(pieceEnding(second.after, 'SS1'))!.line - cuffSize(pieceEnding(before, 'SS1'))!.line;
+  expect(second.cutWarnings!.join(' ')).toContain(`처음 연 도면의 부리선보다 ${change.toFixed(1)}mm 넓습니다`);
 });
 
 test('up to 3° the cuff keeps its width as before, and says so', () => {

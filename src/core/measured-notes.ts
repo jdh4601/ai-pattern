@@ -1,6 +1,6 @@
 import { formatCollarRatio } from '../shared/collar';
 import { formatCm, formatNeckCollarDifference } from '../shared/measure';
-import type { Measurements, PatternSession } from '../shared/pattern';
+import type { Measurements, PatternPiece, PatternSession, Point } from '../shared/pattern';
 import { cuffSize } from './cuff';
 import { gapNotes } from './fit/seam-notes';
 import { capFrameOf } from './fit/sleeve-cap';
@@ -143,22 +143,46 @@ function capGapNotes(first: PatternSession, final: PatternSession, names: readon
   });
 }
 
-/** How much the cuff line has changed, and which bands go on it. */
+/** Lengths of a band and its cuff line that differ less than this share are sewn together without stretching. */
+const SAME_BAND = 0.03;
+
+/** Millimetres that the bands need. A knitted band is shorter than the cuff, and keeps its share of it. */
+function bandNote({ pattern }: PatternSession, cuff: number, change: number): string {
+  const verb = change > 0 ? '늘리' : '줄이', kept = '그 조각은 바꾸지 않았습니다.';
+  const bands = pattern.pieces.filter(({ attached }) => attached === 'cuff').map((piece) => ({ name: piece.name, share: longSide(piece) / cuff }));
+  if (!bands.length) return `커프스나 밴드가 있으면 지금 부리와의 길이 비율을 지켜 ${verb === '늘리' ? '늘려' : '줄여'} 주세요. ${kept}`;
+  const amounts = bands.map(({ name, share }) => (Math.abs(share - 1) <= SAME_BAND
+    ? `‘${name}’ 조각은 부리와 길이가 거의 같으므로 같은 양만큼 ${verb}면 됩니다`
+    : `‘${name}’ 조각은 지금 부리의 약 ${Math.round(100 * share)}%이므로 약 ${Math.round(Math.abs(change) * share)}mm ${verb}면 이 비율이 유지됩니다`));
+  return `이 소매에 다는 커프스나 밴드라면 ${amounts.join(', ')}. ${kept}`;
+}
+
+function longSide({ outline }: PatternPiece): number {
+  const size = (of: (p: Point) => number) => Math.max(...outline.map(of)) - Math.min(...outline.map(of));
+  return Math.max(size(({ x }) => x), size(({ y }) => y));
+}
+
+/** Later changes also tell the difference from the opened drawing, which the sum of the amounts does not give. */
+function sinceOpened(first: PatternSession, id: string, line: number): string {
+  const piece = first.baseline?.original.pattern.pieces.find((one) => one.id === id), opened = piece && cuffSize(piece);
+  if (!opened || Math.abs(line - opened.line) < 0.05) return '';
+  return ` 처음 연 도면의 부리선보다 ${Math.abs(line - opened.line).toFixed(1)}mm ${line > opened.line ? '넓습' : '좁습'}니다.`;
+}
+
+/** How much the cuff line has changed, and what its bands need. */
 function slidCuffNotes(first: PatternSession, final: PatternSession, names: readonly string[]): string[] {
-  const bands = first.pattern.pieces.filter(({ attached }) => attached === 'cuff').map(({ name }) => name);
   return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
-    const next = final.pattern.pieces.find(({ id }) => id === piece.id), old = cuffSize(piece), now = next && cuffSize(next);
+    const next = final.pattern.pieces.find(({ id }) => id === piece.id), old = cuffSize(piece), now = next && cuffSize(next, piece);
     if (!old || !now) return [];
     const change = now.line - old.line, isWider = change > 0, amount = `${Math.abs(change).toFixed(1)}mm`;
-    const band = `${bands.length ? `이 소매에 다는 커프스나 밴드(${quoted(bands)})가 있으면` : '커프스나 밴드가 있으면'} 같은 양만큼 ${isWider ? '늘려' : '줄여'} 주세요. 그 조각은 바꾸지 않았습니다.`;
-    return [`‘${piece.name}’ 기장은 옆선을 따라 소매부리를 평행하게 옮겨 바꿨습니다. 부리 폭을 지키면 옆선이 3° 넘게 꺾이기 때문입니다. 소매부리 폭 ${formatCm(old.width)}cm → ${formatCm(now.width)}cm: 부리선이 ${amount} ${isWider ? '넓어' : '좁아'}집니다. ${band}${isWider ? '' : ' 팔둘레의 여유도 확인해 주세요.'}`];
+    return [`‘${piece.name}’ 기장은 옆선을 따라 소매부리를 평행하게 옮겨 바꿨습니다. 부리 폭을 지키면 옆선이나 부리 끝이 3° 넘게 꺾이거나 바꿀 자리가 없기 때문입니다. 소매부리 폭 ${formatCm(old.width)}cm → ${formatCm(now.width)}cm: 부리선이 ${amount} ${isWider ? '넓어' : '좁아'}집니다.${sinceOpened(first, piece.id, now.line)} ${bandNote(first, old.line, change)}${isWider ? '' : ' 팔둘레의 여유도 확인해 주세요.'}`];
   });
 }
 
 function keptCuffNotes(first: PatternSession, final: PatternSession, names: readonly string[]): string[] {
   return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
-    const next = final.pattern.pieces.find(({ id }) => id === piece.id), old = cuffSize(piece), now = next && cuffSize(next);
-    return old && now && Math.abs(old.width - now.width) < 0.05 ? [`‘${piece.name}’ 기장은 소매부리 폭(${formatCm(old.width)}cm)을 그대로 두고 옆선 안에서 바꿨습니다.`] : [];
+    const next = final.pattern.pieces.find(({ id }) => id === piece.id), old = cuffSize(piece), now = next && cuffSize(next, piece);
+    return old && now && Math.abs(old.width - now.width) < 0.05 ? [`‘${piece.name}’ 기장은 소매부리 폭(${formatCm(old.width)}cm)을 그대로 두고 옆선 안에서 바꿨습니다.${sinceOpened(first, piece.id, now.line)}`] : [];
   });
 }
 
