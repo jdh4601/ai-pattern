@@ -2,10 +2,11 @@ import type { Adjustment, PatternError, PatternSession, PieceLengthComparison, S
 import { err, ok, type Result } from '../shared/result';
 import { pieceLength } from './hem';
 import { refusalOf } from './refusals';
+import { checkSeams } from './seams/check';
 import type { Draft } from './solutions';
 
 type Compound = Extract<Adjustment, { kind: 'compound' }>;
-type Change = (session: PatternSession, step: SingleAdjustment) => Result<Draft, PatternError>;
+type Change = (session: PatternSession, step: SingleAdjustment, first: PatternSession) => Result<Draft, PatternError>;
 
 const NAMES: Readonly<Record<SingleAdjustment['kind'], string>> = {
   'raise-front-neck': '앞목 올리기', 'narrow-neck': '목너비 줄이기', 'match-collar': '카라 길이', 'change-length': '기장',
@@ -33,12 +34,29 @@ function problemOf(steps: readonly SingleAdjustment[]): string | null {
   const cap = steps.find((step) => step.kind === 'change-sleeve-cap');
   if (armhole && cap) {
     if (armhole.mm > 0 && cap.mm > 0) return '암홀을 키우면서 소매산을 함께 높이면 팔을 들기 더 어려워져 묶을 수 없습니다.';
-    if (armhole.mm * cap.mm < 0) return '암홀 수정에서 소매산을 이미 함께 맞추므로, 같은 목적으로 소매산 높이를 중복해 묶을 수 없습니다. 하나를 먼저 가봉한 뒤 따로 조정해 주세요.';
+    if (armhole.mm < 0 && cap.mm > 0) return '암홀을 줄이는 수정과 소매산을 높이는 수정은 둘 다 소매통을 줄여 함께 묶을 수 없습니다. 하나를 먼저 가봉한 뒤 따로 조정해 주세요.';
   }
   return null;
 }
 
 const ARMHOLE_CAP_NOTE = '암홀 수정과 소매산 높이 수정을 함께 묶었습니다. 암홀 수정에서 소매산이 이미 조정되었는지와 최종 소매통·이세를 가봉에서 함께 확인해 주세요.';
+
+const isCap = ({ kind }: SingleAdjustment) => kind === 'change-sleeve-cap';
+const isArmhole = ({ kind }: SingleAdjustment) => kind === 'change-armhole';
+/** The width that the user asks for changes the ease. Fitting the cap to the armhole again would undo it. */
+const setsSleeveWidth = (steps: readonly SingleAdjustment[]) => steps.some((step) => step.kind === 'change-width' && step.part === 'sleeve');
+
+/** The cap comes last, because its length follows from the armhole that the other steps leave. */
+function inOrder(steps: readonly SingleAdjustment[]) {
+  const placed = steps.map((step, i) => ({ step, place: i + 1 }));
+  return setsSleeveWidth(steps) ? placed : placed.sort((a, b) => Number(isCap(a.step)) - Number(isCap(b.step)));
+}
+
+/** A sleeve that is not named stays as it was, so the armhole of another step can leave it too long or too short. */
+function capProblem(before: PatternSession, after: PatternSession): string | null {
+  const seam = checkSeams(before, after).seams.find(({ pair, status }) => pair.kind === 'armhole-cap' && status === 'unresolved');
+  return seam ? `묶은 수정을 모두 적용하면 ‘${seam.pair.b[0]!.pieceName}’의 소매산이 바뀐 암홀과 맞지 않습니다. 소매 조각을 모두 지정하거나 암홀 조정량을 줄여 주세요. 묶음 전체를 적용하지 않았습니다.` : null;
+}
 
 /** Lengths of every piece named by a length change, from the first drawing to the last. */
 function lengthsOf(before: PatternSession, after: PatternSession, previews: readonly SolutionPreview[]): PieceLengthComparison[] {
@@ -51,18 +69,21 @@ function lengthsOf(before: PatternSession, after: PatternSession, previews: read
 
 /** Applies every step to the drawing of the step before it, or none at all. */
 export function applyCompound(before: PatternSession, adjustment: Compound, change: Change): Result<Omit<Draft, 'changedEdges'>, PatternError> {
-  const { steps } = adjustment, problem = problemOf(steps);
+  const problem = problemOf(adjustment.steps);
   if (problem) return err({ code: 'invalid-adjustment', message: problem });
-  const previews: Draft[] = [];
-  for (const [i, step] of steps.entries()) {
-    const session = previews.at(-1)?.after ?? before, result = change(session, step);
+  const isWidthSet = setsSleeveWidth(adjustment.steps), ordered = inOrder(adjustment.steps), steps = ordered.map(({ step }) => step), previews: Draft[] = [];
+  for (const { step, place } of ordered) {
+    const session = previews.at(-1)?.after ?? before, result = change(session, step, isWidthSet ? session : before);
     if (!result.ok) {
       const reason = refusalOf(session.pattern, step) ?? result.error.message;
-      return err({ ...result.error, message: `${i + 1}번째 수정(${NAMES[step.kind]})을 할 수 없습니다. ${reason} 묶음 전체를 적용하지 않았습니다.` });
+      return err({ ...result.error, message: `${place}번째 수정(${NAMES[step.kind]})을 할 수 없습니다. ${reason} 묶음 전체를 적용하지 않았습니다.` });
     }
     previews.push(result.value);
   }
   const after = previews.at(-1)!.after; // there are at least two steps
+  const hasCap = steps.some(isCap), hasArmhole = steps.some(isArmhole);
+  const mismatch = hasCap && (hasArmhole || !isWidthSet) ? capProblem(before, after) : null;
+  if (mismatch) return err({ code: 'invalid-geometry', message: mismatch });
   const width = previews.filter((preview) => preview.width), armhole = previews.find((preview) => preview.armhole);
   return ok({
     adjustment, before, after, pieceLengths: lengthsOf(before, after, previews),
@@ -74,8 +95,9 @@ export function applyCompound(before: PatternSession, adjustment: Compound, chan
       ? { armhole: armhole.armhole } : {}),
     warnings: [...new Set([
       ...previews.flatMap(({ warnings }) => warnings),
-      ...(steps.some(({ kind }) => kind === 'change-armhole') && steps.some(({ kind }) => kind === 'change-sleeve-cap') ? [ARMHOLE_CAP_NOTE] : []),
+      ...(hasCap && hasArmhole ? [ARMHOLE_CAP_NOTE] : []),
     ])],
-    measured: previews.flatMap(({ measured = [] }) => measured),
+    // The cap step has fitted what the other steps left.
+    measured: previews.flatMap(({ measured = [] }) => measured).filter(({ kind }) => !hasCap || isWidthSet || kind !== 'cap-left'),
   });
 }

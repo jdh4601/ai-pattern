@@ -95,11 +95,17 @@ function sleeveCapNotes(first: PatternSession, final: PatternSession, names: rea
     const armAfter = afterPair ? afterPair.a.reduce((sum, { points }) => sum + length(points), 0) : null;
     const capBefore = length(oldCap), capAfter = length(newCap);
     const armKept = armBefore !== null && armAfter !== null && Math.abs(armAfter - armBefore) < 0.1;
-    const easeText = armBefore !== null && armAfter !== null
+    const isEaseKept = armBefore !== null && armAfter !== null && Math.abs((capAfter - armAfter) - (capBefore - armBefore)) <= SAME_LENGTH;
+    const easeText = isEaseKept
       ? `기존 이세(${signedCm(capBefore - armBefore)} → ${signedCm(capAfter - armAfter)})`
-      : '소매산 둘레';
+ : '소매산 둘레';
+    const easeNote = armBefore !== null && armAfter !== null && !isEaseKept
+      ? ` 다른 수정 때문에 이세는 ${signedCm(capBefore - armBefore)} → ${signedCm(capAfter - armAfter)}로 달라졌습니다. 암홀과 노치에 맞는지 확인해 주세요.` : '';
+    const lengthText = !isEaseKept ? `소매산 길이를 ${formatCm(capBefore)}cm → ${formatCm(capAfter)}cm로 바꾸면서` : armKept
+      ? `소매산 길이(${formatCm(capBefore)}cm → ${formatCm(capAfter)}cm)와 ${easeText}를 유지하도록`
+      : `소매산 길이를 바뀐 암홀에 맞춰 ${formatCm(capBefore)}cm → ${formatCm(capAfter)}cm로 고치고 ${easeText}를 유지하도록`;
     const fixedText = armKept ? '몸판 암홀과 소매부리·식서는 고정하고' : '소매부리·식서는 고정하고';
-    return [`‘${piece.name}’ 소매산 높이 ${formatCm(oldFrame.height)}cm → ${formatCm(newFrame.height)}cm: ${fixedText}, 소매산 길이(${formatCm(capBefore)}cm → ${formatCm(capAfter)}cm)와 ${easeText}를 유지하도록 소매통을 ${formatCm(oldFrame.span)}cm → ${formatCm(newFrame.span)}cm로 조정했습니다. 소매 기장(정점~부리)은 ${formatCm(span(piece))}cm → ${formatCm(span(next))}cm로 바뀌며, 몸판 노치에 맞춰 소매산 노치를 함께 옮겼습니다. 상완 여유와 소매 안감을 확인해 주세요.`];
+    return [`‘${piece.name}’ 소매산 높이 ${formatCm(oldFrame.height)}cm → ${formatCm(newFrame.height)}cm: ${fixedText}, ${lengthText} 소매통을 ${formatCm(oldFrame.span)}cm → ${formatCm(newFrame.span)}cm로 조정했습니다. 소매 기장(정점~부리)은 ${formatCm(span(piece))}cm → ${formatCm(span(next))}cm로 바뀌며, ${isEaseKept ? '몸판 노치에 맞춰 소매산 노치를 함께 옮겼습니다.' : '소매산 노치는 몸판 노치에 맞춰 다시 확인해야 합니다.'}${easeNote} 상완 여유와 소매 안감을 확인해 주세요.`];
   });
 }
 

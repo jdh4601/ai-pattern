@@ -163,7 +163,8 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   });
 }
 
-function change(before: PatternSession, adjustment: Adjustment): Result<Draft, PatternError> {
+/** `first` is the drawing before every step of a compound. */
+function change(before: PatternSession, adjustment: Adjustment, first = before): Result<Draft, PatternError> {
   if (adjustment?.kind === 'change-width') {
     const result = adjustWidth(before, adjustment);
     if (!result.ok) return result;
@@ -191,7 +192,7 @@ function change(before: PatternSession, adjustment: Adjustment): Result<Draft, P
     return ok({ ...result.value, changedEdges: changes(before.pattern, result.value.after.pattern) });
   }
   if (adjustment && isFit(adjustment)) {
-    const result = adjustFit(before, adjustment);
+    const result = adjustFit(before, adjustment, first);
     if (!result.ok) return result;
     const { after, warnings, measured } = result.value;
     return ok({ adjustment, before, after, warnings, measured, pieceLengths: [],

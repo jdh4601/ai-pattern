@@ -1,6 +1,8 @@
-import type { Adjustment, SingleAdjustment } from '../shared/pattern';
+import type { Adjustment, PatternSession, SingleAdjustment } from '../shared/pattern';
+import { distance, last } from './geometry';
 import { patternEngine as engine } from './index';
 import { unwrap } from './sample';
+import { readSeams } from './seams/shape';
 import { openTemplate, pieceEnding } from './testing-templates';
 
 const compound = (...steps: SingleAdjustment[]): Adjustment => ({ kind: 'compound', steps });
@@ -59,23 +61,65 @@ test('a deeper armhole is not combined with a higher sleeve cap', () => {
     { kind: 'change-sleeve-cap', mm: 5, pieceNames: [pieceEnding(before, 'SL1').name] }))).toMatchObject({ ok: false, error: { message: expect.stringMatching(/소매산을 함께 높이면/) } });
 });
 
-test('combining an armhole change with a sleeve cap change of the same purpose is refused, and shallow + lower warns', () => {
+test('a shallower armhole with a higher cap is refused, because both narrow the sleeve', () => {
   const before = openTemplate('SS17_M_POLO_REG_ASTM.DXF');
-  const sleeve = pieceEnding(before, 'SL1').name;
-  // Deeper armhole + lower cap both widen the sleeve for ease of movement.
-  expect(engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: 3 },
-    { kind: 'change-sleeve-cap', mm: -3, pieceNames: [sleeve] }))).toMatchObject({
-    ok: false, error: { code: 'invalid-adjustment', message: expect.stringMatching(/암홀 수정.*소매산.*중복/) },
-  });
-  // Shallower armhole + higher cap both narrow the sleeve.
   expect(engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: -3 },
-    { kind: 'change-sleeve-cap', mm: 3, pieceNames: [sleeve] }))).toMatchObject({
-    ok: false, error: { code: 'invalid-adjustment', message: expect.stringMatching(/암홀 수정.*소매산.*중복/) },
+    { kind: 'change-sleeve-cap', mm: 3, pieceNames: [pieceEnding(before, 'SL1').name] }))).toMatchObject({
+    ok: false, error: { code: 'invalid-adjustment', message: expect.stringMatching(/둘 다 소매통을 줄여/) },
   });
-  // Shallower armhole + lower cap (fit-rules-maker.md F6) is allowed with an explicit warning.
-  const shallowLower = unwrap(engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: -3 },
-    { kind: 'change-sleeve-cap', mm: -3, pieceNames: [sleeve] })));
-  expect(shallowLower.warnings.join(' ')).toMatch(/암홀 수정과 소매산 높이 수정을 함께 묶었습니다/);
+});
+
+describe.each([
+  ['SS17_M_POLO_REG_ASTM.DXF', ['SL1'], [[-5, -3], [-2, -3], [2, -2]]],
+  ['GMX1016S18_AAMA.DXF', ['SS', 'SS1'], [[-3, -3], [-2, -3], [1, -1]]],
+] as const)('an armhole and a sleeve cap in one solution, %s', (file, endings, amounts) => {
+  const before = openTemplate(file), pieceNames = endings.map((ending) => pieceEnding(before, ending).name);
+  // Alone, the first amount leaves the short sleeve as it is.
+  test.each(amounts.map(([depth, height]) => [depth, height]))('depth %d and cap %d end with the first ease, in either order', (depth, height) => {
+    const armhole = { kind: 'change-armhole', basis: 'depth', mm: depth } as const, cap = { kind: 'change-sleeve-cap', mm: height, pieceNames } as const;
+    const results = [compound(armhole, cap), compound(cap, armhole)].map((steps) => unwrap(engine.preview(before, steps)));
+    expect(results[0]!.after.source).toBe(results[1]!.after.source);
+    const caps = results[0]!.seams!.filter(({ pair }) => pair.kind === 'armhole-cap');
+    expect(caps).toHaveLength(endings.length);
+    for (const { newGap, sections, status } of caps) {
+      expect(Math.abs(newGap)).toBeLessThan(0.1);
+      for (const section of sections) expect(Math.abs(section.newGap)).toBeLessThan(0.1);
+      expect(status).toBe('ok');
+    }
+    const text = results[0]!.warnings.join(' ');
+    expect(text).toMatch(/기존 이세/);
+    expect(text).not.toMatch(/일부 수정에서만|손으로 맞춰/);
+  });
+
+  test('the whole solution is refused when the cap cannot follow the armhole', () => {
+    const result = engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: 10 }, { kind: 'change-sleeve-cap', mm: -3, pieceNames }));
+    expect(result).toMatchObject({ ok: false, error: { message: expect.stringMatching(/2번째 수정\(소매산 높이\).*묶음 전체를 적용하지 않았습니다/) } });
+  });
+});
+
+test('a compound whose sleeve would bend too much is refused with the width from the first drawing', () => {
+  const before = openTemplate('GMX1016S18_AAMA.DXF');
+  expect(engine.preview(before, compound({ kind: 'change-armhole', basis: 'depth', mm: -5 }, { kind: 'change-sleeve-cap', mm: -3, pieceNames: ['GMX1016S18SS', 'GMX1016S18SS1'] })))
+    .toMatchObject({ ok: false, error: { message: expect.stringMatching(/바뀐 암홀 길이에 맞추려고 소매통을 .*mm 줄였더니.*기준\(5°\)을 넘습니다/) } });
+});
+
+test('a sleeve width in the same solution is not undone by the cap, and the new ease is told', () => {
+  const before = openTemplate('SS17_M_POLO_REG_ASTM.DXF'), name = pieceEnding(before, 'SL1').name;
+  const spanOf = ({ pattern }: PatternSession) => { const line = readSeams(pattern.pieces.find((piece) => piece.name === name)!)!.cap!.points; return distance(line[0]!, last(line)); };
+  const width = { kind: 'change-width', part: 'sleeve', basis: 'piece', mm: 6, pieces: [{ pieceName: name, copies: 1 }] } as const;
+  const cap = { kind: 'change-sleeve-cap', mm: -3, pieceNames: [name] } as const;
+  for (const steps of [compound(width, cap), compound(cap, width)]) {
+    const { after, warnings } = unwrap(engine.preview(before, steps));
+    expect(spanOf(after) - spanOf(before)).toBeGreaterThan(10);
+    expect(warnings.join(' ')).toMatch(/이세는 .* → .*달라졌습니다/);
+    expect(warnings.join(' ')).not.toMatch(/기존 이세/);
+  }
+});
+
+test('a sleeve that is not named may not be left behind by an armhole in the same solution', () => {
+  const before = openTemplate('GMX1016S18_AAMA.DXF');
+  const steps = (mm: number) => compound({ kind: 'change-armhole', basis: 'depth', mm }, { kind: 'change-sleeve-cap', mm: -3, pieceNames: ['GMX1016S18SS'] });
+  expect(engine.preview(before, steps(-3))).toMatchObject({ ok: false, error: { message: expect.stringMatching(/‘GMX1016S18SS1’.*암홀.*맞지 않/) } });
 });
 
 const CUT_LINE = '재단선 기준으로 계산한 가봉용 안입니다. 시접을 확인하기 전에는 본재단에 쓰지 마세요.';

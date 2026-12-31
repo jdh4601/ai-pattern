@@ -117,8 +117,8 @@ function notesFor({ kind, mm }: BodyFitAdjustment, before: PatternSession, isWho
   return [...placket, ...large];
 }
 
-export function adjustFit(before: PatternSession, adjustment: FitAdjustment): Result<{ after: PatternSession; warnings: readonly string[]; measured: readonly Measured[] }, PatternError> {
-  if (adjustment.kind === 'change-sleeve-cap') return adjustSleeveCap(before, adjustment);
+export function adjustFit(before: PatternSession, adjustment: FitAdjustment, first = before): Result<{ after: PatternSession; warnings: readonly string[]; measured: readonly Measured[] }, PatternError> {
+  if (adjustment.kind === 'change-sleeve-cap') return adjustSleeveCap(before, adjustment, first);
   const { mm, pieceNames } = adjustment;
   if (!Number.isFinite(mm) || mm === 0) return badRequest('조정량을 확인해 주세요.');
   if (Math.abs(mm) > MAX_MM) return badRequest(`한 번에 ${MAX_MM}mm까지만 바꿀 수 있습니다. 가봉한 뒤 다시 조정해 주세요.`);
