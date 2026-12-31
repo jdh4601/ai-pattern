@@ -33,10 +33,11 @@ test.each<[string, readonly Adjustment[], string]>([
 test('옆선 안쪽 꺾임: 좌표에서 3°를 넘게 새로 생기면 재단 전 안내가 있고, 안내의 각도는 좌표와 같다', () => {
   const problems: string[] = [];
   let sharp = 0, mild = 0;
-  for (const file of [POLO, GMX, 'GMX1416S18_AAMA.DXF']) {
-    for (const size of sampled(file)) {
+  // GLX4802 keeps a kink of more than 3° even when a cuff may move along its side seam.
+  for (const file of [POLO, GMX, 'GMX1416S18_AAMA.DXF', 'GLX4802S19_AAMA.DXF']) {
+    for (const size of new Set([...sampled(file), openConfirmed(templateText(file)).pattern.size])) {
       const { source, session } = opened(file, size);
-      const lines = seamEngine.measureSeams(session).seams.map(s => s.pair).filter(p => ['side', 'underarm'].includes(p.kind)).flatMap(p => [...p.a, ...p.b]);
+      const lines = seamEngine.measureSeams(session).seams.map(s => s.pair).filter(p => ['side', 'underarm', 'inseam', 'outseam'].includes(p.kind)).flatMap(p => [...p.a, ...p.b]);
       for (const name of session.pattern.pieces.map(p => p.name)) {
         for (const mm of [10, -10, 30, -30]) {
           const result = engine.preview(session, { kind: 'change-length', mm, pieceNames: [name] });

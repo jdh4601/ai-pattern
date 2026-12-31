@@ -45,13 +45,13 @@ function ringOf(piece: PatternPiece): SeamLine[] {
   return distance(start, end) > Math.max(joinTolerance, NOTHING) ? [...lines, { edgeIds: [], points: [end, start] }] : lines;
 }
 
-interface Frame { up: Point; low: number; height: number }
+interface Frame { up: Point; low: number; height: number; /** Share of the height that a side reaches at least. */ side: number }
 
 function frameOf(piece: PatternPiece, lines: readonly SeamLine[]): Frame {
   const up = upDirection(piece);
   const levels = lines.flatMap(({ points }) => points.map((p) => dot(p, up)));
   const low = Math.min(...levels);
-  return { up, low, height: Math.max(...levels) - low };
+  return { up, low, height: Math.max(...levels) - low, side: piece.isShortSleeve ? HEM : SIDE };
 }
 
 const levelOf = ({ up, low, height }: Frame, p: Point) => (dot(p, up) - low) / height;
@@ -72,7 +72,7 @@ function sideFrom(lines: readonly SeamLine[], frame: Frame): { side: SeamLine; c
   let count = 1;
   while (count < lines.length - 1 && length(lines[count]!.points) < SHORT * length(first.points) && rise(frame, lines[count]!) > 0) count += 1;
   const side = joined(lines.slice(0, count));
-  return rise(frame, side) >= SIDE * frame.height && rise(frame, side) > run(frame, side) ? { side, count } : null;
+  return rise(frame, side) >= frame.side * frame.height && rise(frame, side) > run(frame, side) ? { side, count } : null;
 }
 
 interface Split { left: SeamLine; right: SeamLine; /** From the left side to the right one. */ upper: readonly SeamLine[]; frame: Frame }

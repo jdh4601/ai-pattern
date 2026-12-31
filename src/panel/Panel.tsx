@@ -4,7 +4,6 @@ import type { PanelProps } from '../shared/ui';
 import { AppliedView } from './AppliedView';
 import { Composer } from './Composer';
 import { ErrorNotice } from './ErrorNotice';
-import { MeasureList } from './MeasureList';
 import styles from './Panel.module.css';
 import { PanelHeader } from './PanelHeader';
 import { PastConversation } from './PastConversation';
@@ -20,14 +19,7 @@ import { useScrollToCurrent } from './useScrollToCurrent';
 
 function Conversation(props: PanelProps) {
   const { view } = props;
-  if (view.step === 'compose') {
-    return (
-      <>
-        <MeasureList title="선택한 부분" rows={view.selected} />
-        <MeasureList title="함께 확인할 곳" rows={view.related} />
-      </>
-    );
-  }
+  if (view.step === 'compose') return null;
   if (view.step === 'applied') return <AppliedView card={view.card} />;
   return (
     <div className={view.step === 'solutions' ? `${styles.thread} ${styles.solving}` : styles.thread}>

@@ -1,4 +1,4 @@
-import type { PatternPiece, PieceKind } from '../shared/pattern';
+import type { AttachedPart, PatternPiece, PieceKind } from '../shared/pattern';
 
 interface PieceLabels { name: string; category?: string | undefined }
 
@@ -48,6 +48,15 @@ export function kindOf({ name, category = '' }: PieceLabels, prefix = ''): Piece
   const listed = ofCategory(category);
   if (named && listed && named !== listed) return null;
   return named ?? listed;
+}
+
+/** Only for a piece of the kind `auxiliary`: a facing or lining is sewn to its own part, not to the body. */
+export function attachedPart({ name, category = '' }: PieceLabels): AttachedPart | undefined {
+  const label = `${name} ${category}`;
+  if (/facing|lining|interlin|안단|안감/i.test(label)) return undefined;
+  if (/hood|후드/i.test(label)) return 'hood';
+  if (/cuff|커프스/i.test(label)) return 'cuff';
+  return /waist\s?band|허리단/i.test(label) ? 'waistband' : undefined;
 }
 
 function sharedPrefix(names: readonly string[]): string {

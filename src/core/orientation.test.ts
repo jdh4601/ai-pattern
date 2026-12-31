@@ -10,7 +10,7 @@ const EDITABLE = [
   ['GLX4802S19_AAMA.DXF', 'SLO'], ['GMX1016S18_AAMA.DXF', 'FR'], ['GMX1416S18_AAMA.DXF', 'BK'], ['MEN_CLASSIC_TEE.DXF', 'TEEFR'],
   ['ORILEGWB_AAMA.DXF', 'LL'], ['SS17_M_POLO_REG_ASTM.DXF', 'SL1'],
 ] as const;
-const shorten = (session: PatternSession, piece: PatternPiece, mm = -20) =>
+const shorten = (session: PatternSession, piece: PatternPiece, mm = -15) =>
   engine.preview(session, { kind: 'change-length', mm, pieceNames: [piece.name] });
 const isUp = (up: Point | undefined, expected: Point) => up !== undefined && dot(up, expected) > 0.999;
 
@@ -47,7 +47,7 @@ test.each(EDITABLE)('%s: shortening %s moves the hem and keeps the upper part', 
   const [low, high] = [Math.min(...xs), Math.max(...xs)];
   piece.outline.forEach((p, i) => {
     if (p.x >= low + 0.5 * (high - low)) expect(next.outline[i]).toEqual(p);
-    if (p.x <= low + 0.1) expect(next.outline[i]!.x - p.x).toBeCloseTo(20, 2);
+    if (p.x <= low + 0.1) expect(next.outline[i]!.x - p.x).toBeCloseTo(15, 2);
   });
   expect(next.grainline).toEqual(piece.grainline);
   expect(engine.exportDxf(after).ok).toBe(true);
@@ -89,7 +89,7 @@ test('a sideways rectangle on its own needs the user to say which end is up', ()
   expect(session.pattern.pieces[0]!.upSource).toBe('guess');
   const told = unwrap(engine.open(session.source, { pieceUp: { Loop_M: 'left' } }));
   expect(told.pattern.pieces[0]).toMatchObject({ up: { x: -1, y: 0 }, upSource: 'user' });
-  const { after } = unwrap(shorten(told, told.pattern.pieces[0]!));
+  const { after } = unwrap(shorten(told, told.pattern.pieces[0]!, -20));
   expect(Math.max(...after.pattern.pieces[0]!.outline.map(({ x }) => x))).toBeCloseTo(380, 2);
 });
 

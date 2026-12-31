@@ -6,7 +6,7 @@ import { lengthProblem } from './hem';
 import { recognize, upDirection } from './neck';
 import { orient } from './orientation';
 import { directionsFor, withCategory } from './other-sizes';
-import { kindsOf } from './piece-kind';
+import { attachedPart, kindsOf } from './piece-kind';
 
 const roleOf = (kind: PieceKind | null): PieceRole | null => kind === 'front' || kind === 'back' || kind === 'collar' ? kind : null;
 
@@ -117,7 +117,9 @@ export function readPattern(doc: DxfDocument, options: OpenOptions = {}): Result
     }
     const recognized = block.paths.some(p => p.layer === 14)
       ? piece : recognize(piece, paths(block, 6, factorFor(units)), options);
-    pieces.push(recognized);
+    const attached = kinds[i] === 'auxiliary' ? attachedPart(withCategory(block, doc)) : undefined;
+    const isShortSleeve = options.shortSleeves?.includes(block.id);
+    pieces.push({ ...recognized, ...(attached ? { attached } : {}), ...(isShortSleeve ? { isShortSleeve } : {}) });
     sources.push(block);
   }
   if (!pieces.length) return invalid(blocks[0]!);

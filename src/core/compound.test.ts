@@ -189,9 +189,30 @@ test('the notes that affect cutting are named, and general reminders are not', (
   const before = openTemplate(POLO);
   const cutOf = (adjustment: Adjustment) => { const { cutWarnings, warnings } = unwrap(engine.preview(before, adjustment)); expect(warnings).toEqual(expect.arrayContaining([...cutWarnings!])); return cutWarnings!; };
   const left = cutOf({ kind: 'change-armhole', basis: 'depth', mm: -5 });
-  expect(left[0]).toMatch(/^소매산은 함께 고치지 못했습니다/);
+  expect(left[0]).toMatch(/^이대로는 봉제할 수 없습니다/);
+  expect(left[1]).toMatch(/^소매산은 함께 고치지 못했습니다/);
   expect(left.join(' ')).toMatch(/길이 차이가 새로/);
   expect(left).not.toContain(CUT_LINE);
   expect(cutOf({ kind: 'change-armhole', basis: 'depth', mm: 2 })).toEqual([]);
   expect(cutOf({ kind: 'change-length', mm: -30, pieceNames: [pieceEnding(before, 'FR').name] })).toEqual([expect.stringMatching(/옆선.*3\.0cm/)]);
+});
+
+describe('a cap that is lowered after another step has raised it', () => {
+  const GMX = 'GMX1016S18_AAMA.DXF';
+  const before = openTemplate(GMX);
+  const sleeves = ['GMX1016S18SS', 'GMX1016S18SS1'];
+  const bodies = ['FR', 'BK'].map((end) => pieceEnding(before, end).name);
+  const cap: SingleAdjustment = { kind: 'change-sleeve-cap', mm: -3, pieceNames: sleeves };
+
+  test('is told with its height against the opened drawing before anything else', () => {
+    const { cutWarnings, warnings } = unwrap(engine.preview(before, compound({ kind: 'change-shoulder-slope', mm: 3, pieceNames: bodies }, cap)));
+    expect(cutWarnings![0]).toMatch(/^‘GMX1016S18SS’ 소매산 높이는 원본보다 [\d.]+mm 높아집니다\(14\.8cm → 14\.9cm\)\. .*그 높이에서 3mm 낮춘 결과입니다\./);
+    expect(warnings).toEqual(expect.arrayContaining([...cutWarnings!]));
+  });
+
+  test('says nothing when the height changes by the amount that was asked for', () => {
+    const alone = unwrap(engine.preview(before, cap));
+    const shifted = unwrap(engine.preview(before, compound({ kind: 'shift-shoulder-seam', mm: 3, pieceNames: bodies }, cap)));
+    for (const { warnings } of [alone, shifted]) expect(warnings.join()).not.toMatch(/그 높이에서/);
+  });
 });

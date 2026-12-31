@@ -19,7 +19,9 @@ const test = base.extend<{ desktop: RunningApp }>({
 
 const toolbar = (page: Page) => page.getByLabel('도구 막대', { exact: true });
 const panel = (page: Page) => page.getByRole('complementary', { name: '도우미' });
-const measurements = (page: Page) => page.getByRole('region', { name: '선택한 부분' });
+const selectedRoles = (page: Page) => drawing(page).locator('[data-part="edge"][data-selected="true"]')
+  .evaluateAll(edges => [...new Set(edges.map(edge => edge.getAttribute('data-edge-role')))].sort());
+const expectSelected = (page: Page, ...roles: string[]) => expect.poll(() => selectedRoles(page)).toEqual(roles);
 const send = (page: Page) => page.getByRole('button', { name: '보내기', exact: true });
 
 async function expectAreas(page: Page, count: number) {
@@ -44,7 +46,10 @@ test('selection is active at launch and works without clicking a tool', async ({
   await expect(select).toHaveAttribute('aria-pressed', 'true');
   await dragArea(page, 'front-shoulder');
   await expectAreas(page, 1);
-  await expect(measurements(page)).toContainText('앞어깨선');
+  await expectSelected(page, 'front-shoulder');
+  // The panel names the area but does not list the lengths of its lines.
+  await expect(panel(page).getByRole('definition')).toHaveCount(0);
+  await expect(panel(page).getByText('선택한 부분')).toHaveCount(0);
 });
 
 test('the history button in the toolbar toggles the panel without a floating button', async ({ desktop }) => {
@@ -127,10 +132,10 @@ for (const index of [1, 2]) {
     await selectShoulders(page);
     await removeArea(page, index).click();
     await expectAreas(page, 1);
-    await expect(measurements(page).getByRole('term')).toHaveText([index === 1 ? '뒤어깨선' : '앞어깨선']);
+    await expectSelected(page, index === 1 ? 'back-shoulder' : 'front-shoulder');
     await removeArea(page).click();
     await expectAreas(page, 0);
-    await expect(measurements(page)).toBeHidden();
+    await expectSelected(page);
   });
 }
 
@@ -140,20 +145,19 @@ test('a plain drag replaces both areas', async ({ desktop }) => {
   await selectShoulders(page);
   await dragArea(page, 'front-neck');
   await expectAreas(page, 1);
-  await expect(measurements(page).getByRole('term')).toHaveText(['앞목너비 (반쪽)']);
+  await expectSelected(page, 'front-neck');
 });
 
 test('Shift drag and Shift click in empty space preserve both selections', async ({ desktop }) => {
   const { page } = desktop;
   await openPattern(desktop);
   await selectShoulders(page);
-  const selected = measurements(page).getByRole('term');
   await dragArea(page, 'empty', true);
   await expectAreas(page, 2);
-  await expect(selected).toHaveText(['앞어깨선', '뒤어깨선']);
+  await expectSelected(page, 'back-shoulder', 'front-shoulder');
   await drawing(page).click({ modifiers: ['Shift'], position: { x: 12, y: 12 } });
   await expectAreas(page, 2);
-  await expect(selected).toHaveText(['앞어깨선', '뒤어깨선']);
+  await expectSelected(page, 'back-shoulder', 'front-shoulder');
 });
 
 test('Shift drag keeps the draft and sends both selected lines to Codex', async ({ desktop }) => {
@@ -194,7 +198,7 @@ async function position(page: Page) {
   });
 }
 
-test('the first composer stays centered with measurements, docks after sending and recenters on new chat', async ({ desktop }) => {
+test('the first composer stays centered with a selection, docks after sending and recenters on new chat', async ({ desktop }) => {
   const { page } = desktop;
   await openPattern(desktop);
   // Allow 8 CSS px for asymmetric wrapper padding and rounding, less than half a normal text row.
@@ -202,7 +206,7 @@ test('the first composer stays centered with measurements, docks after sending a
   await centered();
   const before = await position(page);
   await dragArea(page, 'front-shoulder');
-  await expect(measurements(page)).toContainText('앞어깨선');
+  await expectAreas(page, 1);
   await centered();
   expect(Math.abs((await position(page)).center - before.center)).toBeLessThanOrEqual(2);
   await page.keyboard.insertText('어깨선이 맞나요?');

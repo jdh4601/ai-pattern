@@ -274,7 +274,7 @@ test.each([10, 20])('navigates and displays %d solutions cleanly in the pager an
   expect(props.onSolutionIndexChange).toHaveBeenLastCalledWith(total - 2);
 
   update({
-    view: { step: 'compose', selected: [], related: [] },
+    view: { step: 'compose' },
     past: [{ kind: 'solutions', summary: `${total}개 제안 요약`, cards: many }],
   });
   const earlier = screen.getByRole('region', { name: '이전 대화' });

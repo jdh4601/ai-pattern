@@ -1,7 +1,9 @@
 import type { Adjustment, PatternError, PatternSession, PieceLengthComparison, SingleAdjustment, SolutionPreview } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { pieceLength } from './hem';
+import type { Measured } from './measured-notes';
 import { refusalOf } from './refusals';
+import { rulesOf } from './rules';
 import { checkSeams } from './seams/check';
 import type { Draft } from './solutions';
 
@@ -70,13 +72,24 @@ function lengthsOf(before: PatternSession, after: PatternSession, previews: read
   });
 }
 
+/** A later step may undo what an earlier one does, so only the whole compound is compared with the opened drawing. */
+function alone(session: PatternSession): PatternSession {
+  if (!rulesOf(session).countsFromOriginal) return session;
+  const { baseline: _, ...rest } = session;
+  return rest;
+}
+
+/** The earlier steps may have fitted a cap to a new armhole, so its last height is compared with the amount that was asked for. */
+const askedCaps = (steps: readonly SingleAdjustment[]): Measured[] =>
+  steps.flatMap((step) => (step.kind === 'change-sleeve-cap' ? [{ kind: 'cap-asked' as const, mm: step.mm, pieceNames: step.pieceNames }] : []));
+
 /** Applies every step to the drawing of the step before it, or none at all. */
 export function applyCompound(before: PatternSession, adjustment: Compound, change: Change): Result<Omit<Draft, 'changedEdges'>, PatternError> {
   const problem = problemOf(adjustment.steps);
   if (problem) return err({ code: 'invalid-adjustment', message: problem });
   const ordered = inOrder(adjustment.steps), steps = ordered.map(({ step }) => step), previews: Draft[] = [];
   for (const { step, place } of ordered) {
-    const session = previews.at(-1)?.after ?? before, result = change(session, step, before);
+    const session = previews.length ? alone(previews.at(-1)!.after) : before, result = change(session, step, before);
     if (!result.ok) {
       const reason = refusalOf(session.pattern, step) ?? result.error.message;
       return err({ ...result.error, message: `${place}번째 수정(${NAMES[step.kind]})을 할 수 없습니다. ${reason} 묶음 전체를 적용하지 않았습니다.` });
@@ -85,7 +98,7 @@ export function applyCompound(before: PatternSession, adjustment: Compound, chan
   }
   const after = previews.at(-1)!.after; // there are at least two steps
   const hasCap = steps.some(isCap), hasArmhole = steps.some(isArmhole);
-  const measured = previews.flatMap((preview) => preview.measured ?? []), isCapFitted = measured.some(({ kind }) => kind === 'sleeve-cap' || kind === 'sleeve-width');
+  const measured = [...askedCaps(steps), ...previews.flatMap((preview) => preview.measured ?? [])], isCapFitted = measured.some(({ kind }) => kind === 'sleeve-cap' || kind === 'sleeve-width');
   const mismatch = isCapFitted ? capProblem(before, after) : null;
   if (mismatch) return err({ code: 'invalid-geometry', message: mismatch });
   const width = previews.filter((preview) => preview.width), armhole = previews.find((preview) => preview.armhole);
@@ -102,6 +115,6 @@ export function applyCompound(before: PatternSession, adjustment: Compound, chan
       ...(hasCap && hasArmhole ? [ARMHOLE_CAP_NOTE] : []),
     ])],
     // The last steps have fitted the caps to what the other steps left.
-    measured: measured.filter(({ kind }) => !isCapFitted || kind !== 'cap-left'),
+    measured: measured.filter(({ kind }) => !isCapFitted || (kind !== 'cap-left' && kind !== 'cap-gap')),
   });
 }

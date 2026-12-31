@@ -239,11 +239,12 @@ describe('cancelling and time limits', () => {
   });
 
   it.each([['idleTimeoutMs'], ['totalTimeoutMs']] as const)('stops after %s', async (limit) => {
-    const { send, lastCall } = await setUp(HANGING, { [limit]: 400 });
+    // The fake has to start and record itself before the limit, which takes seconds on a busy machine.
+    const { send, lastCall } = await setUp(HANGING, { [limit]: 3000 });
     expect(await send(request)).toMatchObject({ error: { code: 'connection-failed', message: expect.stringContaining('Gemini') } });
     const { pid } = await lastCall();
     await waitUntil(() => !isRunning(pid));
-  });
+  }, 20_000);
 
   it('works from a folder that has just been created', async () => {
     const workingDirectory = path.join(await temporary(), 'cwd');

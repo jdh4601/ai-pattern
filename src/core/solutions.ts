@@ -1,6 +1,6 @@
 import { COLLAR_MIN_CHANGE, COLLAR_RATIO, formatCollarRatio } from '../shared/collar';
 import type {
-  Adjustment, EdgeRef, Measurements, Pattern, PatternError, PatternPiece, PatternSession, SolutionPreview,
+  Adjustment, EdgeRef, Measurements, Pattern, PatternError, PatternPiece, PatternSession, SingleAdjustment, SolutionPreview,
 } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { parseDxf, serializeDxf, type DxfDocument } from './dxf/document';
@@ -10,13 +10,17 @@ import { adjustWidth } from './width';
 import { applyCompound } from './compound';
 import { adjustFit, isFit, seamProblem } from './fit';
 import { settleCorners } from './fit/seam-notes';
-import { changeLength, lengthPieces, pieceLength } from './hem';
+import { lengthPieces, pieceLength } from './hem';
 import { CUT_LINE_NOTE, measuredCutNotes, measuredNotes, sideNoted, type Measured } from './measured-notes';
 import { garmentOf, measureGarment, type Garment } from './neck';
 import { readPattern } from './pattern';
 import { refusalOf } from './refusals';
-import { bendWarnings, checkSeams, lengthWarnings, seamWarnings } from './seams/check';
+import { bendWarnings, checkSeams, lengthWarnings, seamWarnings, unsewableWarnings } from './seams/check';
 import { checkLengthSides } from './seams/length';
+import { rulesOf } from './rules';
+import { sharpProblem } from './seams/sharp';
+import { amountText, largestAmount } from './amount';
+import { drawLength } from './cuff';
 import { resizeCollar, shiftNeck } from './transform';
 import { agrees, brokenPieces, changedPieceError, isSimple, near, outlineError } from './validation';
 
@@ -130,13 +134,13 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   const beforeError = changedPieceError(doc.value, before.pattern, pieces.value);
   if (beforeError) return err({ code: 'invalid-geometry', message: beforeError });
   const broken = brokenPieces(doc.value, before.pattern);
-  const changed = changeLength(doc.value, before.pattern, pieces.value, adjustment.mm);
-  if (!changed.ok) return changed;
-  const pattern = readPattern(changed.value, before.options);
+  const drawn = drawLength(doc.value, before, pieces.value, adjustment.mm);
+  if (!drawn.ok) return drawn;
+  const { doc: changed, slid, options } = drawn.value, pattern = readPattern(changed, options);
   if (!pattern.ok) return pattern;
-  const afterError = outlineError(changed.value, pattern.value, broken);
+  const afterError = outlineError(changed, pattern.value, broken);
   if (afterError) return err({ code: 'invalid-geometry', message: afterError });
-  const measurements = measureGarment(pattern.value, changed.value);
+  const measurements = measureGarment(pattern.value, changed);
   const checked = pieces.value.flatMap((piece) => {
     const next = pattern.value.pieces.find(({ id }) => id === piece.id);
     return next && isSimple(next.outline) ? [{ piece, next, sides: checkLengthSides(piece, next) }] : [];
@@ -152,22 +156,26 @@ function previewLength(before: PatternSession, adjustment: Extract<Adjustment, {
   return ok({
     adjustment, before, pieceLengths,
     after: {
-      source: serializeDxf(changed.value), options: before.options, measurements, brokenPieces: broken,
+      source: serializeDxf(changed), options, measurements, brokenPieces: broken,
       pattern: { ...pattern.value, placements: before.pattern.placements },
     },
     measurementsBefore: before.measurements.ok ? before.measurements.value : null,
     measurementsAfter: measurements.ok ? measurements.value : null,
     changedEdges: changes(before.pattern, pattern.value),
     warnings: [SEAM_NOTE, '맞물리는 옆판, 안단, 안감의 기장도 같은 양만큼 바뀌었는지 확인해 주세요.', ...pieces.value.flatMap(movedEnd)],
-    measured: [{ kind: 'side-kink', pieceNames: pieces.value.map(({ name }) => name) }],
+    measured: [
+      { kind: 'side-kink', pieceNames: pieces.value.map(({ name }) => name) }, { kind: 'cuff-slid', pieceNames: slid },
+      { kind: 'cuff-kept', pieceNames: pieces.value.filter(({ kind, name }) => kind === 'sleeve' && !slid.includes(name)).map(({ name }) => name) },
+    ],
   });
 }
 
-const plain = ({ baseline: _, ...session }: PatternSession): PatternSession => session;
+const plain = ({ baseline: _, calculation: _version, ...session }: PatternSession): PatternSession => session;
 
-function withBaseline(before: PatternSession, after: PatternSession, isSeamMoved: boolean): PatternSession {
-  const { original, shoulder } = before.baseline ?? { original: before, shoulder: before };
-  return { ...after, baseline: { original, shoulder: isSeamMoved ? plain(after) : shoulder } };
+function withBaseline(before: PatternSession, after: PatternSession, kinds: readonly Adjustment['kind'][]): PatternSession {
+  const { original, shoulder, collar } = before.baseline ?? { original: before, shoulder: before };
+  const fromHere = kinds.includes('match-collar') ? plain(after) : collar;
+  return { ...after, ...(before.calculation ? { calculation: before.calculation } : {}), baseline: { original, shoulder: kinds.includes('shift-shoulder-seam') ? plain(after) : shoulder, ...(fromHere ? { collar: fromHere } : {}) } };
 }
 
 /** One change. Its result remembers the drawing that was opened. */
@@ -175,7 +183,7 @@ function change(before: PatternSession, adjustment: Adjustment, first = before):
   const result = apply(before, adjustment, first);
   if (!result.ok) return result;
   const steps = adjustment.kind === 'compound' ? adjustment.steps : [adjustment];
-  return ok({ ...result.value, after: withBaseline(before, result.value.after, steps.some(({ kind }) => kind === 'shift-shoulder-seam')) });
+  return ok({ ...result.value, after: withBaseline(before, result.value.after, steps.map(({ kind }) => kind)) });
 }
 
 /** `first` is the drawing before every step of a compound. */
@@ -254,6 +262,21 @@ function apply(before: PatternSession, adjustment: Adjustment, first = before): 
   });
 }
 
+const withAmount = (step: SingleAdjustment, mm: number): SingleAdjustment => ('mm' in step ? { ...step, mm } : step);
+
+/** The largest whole amount in the same direction that keeps the sides smooth. In a compound only its length is made smaller. */
+function possibleAmount(before: PatternSession, adjustment: Adjustment): string {
+  const steps = adjustment.kind === 'compound' ? adjustment.steps : [adjustment], lengths = steps.filter(({ kind }) => kind === 'change-length');
+  const target = adjustment.kind === 'compound' ? (lengths.length === 1 ? lengths[0] : undefined) : adjustment;
+  if (!target || !('mm' in target)) return '조정량을 줄여 주세요.';
+  const amount = largestAmount(target.mm, (mm) => {
+    const smaller = steps.map((step) => (step === target ? withAmount(step, mm) : step));
+    const result = change(before, adjustment.kind === 'compound' ? { ...adjustment, steps: smaller } : smaller[0]!);
+    return result.ok && !sharpProblem(before, result.value.after);
+  });
+  return amountText(amount, adjustment.kind === 'compound' ? '기장은 이 도면에서' : undefined);
+}
+
 /** Every change ends with a check of the seams that the changed lines belong to. */
 export function preview(before: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError> {
   const result = change(before, adjustment);
@@ -261,13 +284,16 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
     const message = refusalOf(before.pattern, adjustment);
     return message ? err({ ...result.error, message }) : result;
   }
+  const sharp = rulesOf(before).refusesSharpSides ? sharpProblem(before, result.value.after) : null;
+  if (sharp) return err({ code: 'invalid-geometry', message: `${sharp} ${possibleAmount(before, adjustment)}` });
   const { measured = [], ...draft } = result.value;
   const steps = adjustment.kind === 'compound' ? adjustment.steps : [adjustment];
   const report = checkSeams(before, draft.after, steps.find((step) => step.kind === 'match-collar')?.ratio);
   const { seams, notes: corners } = steps.some(({ kind }) => kind === 'shift-shoulder-seam') ? settleCorners(report.seams) : { seams: report.seams, notes: [] };
   const bends = bendWarnings(seams, sideNoted(measured));
-  const warnings = [...draft.warnings, ...measuredNotes(before, draft.after, measured), ...corners, ...seamWarnings({ ...report, seams }), ...bends];
-  const cutWarnings = [...measuredCutNotes(before, draft.after, measured), ...lengthWarnings({ seams }), ...bends];
+  const unsewable = unsewableWarnings({ seams });
+  const warnings = [...draft.warnings, ...unsewable, ...measuredNotes(before, draft.after, measured), ...corners, ...seamWarnings({ ...report, seams }), ...bends];
+  const cutWarnings = [...unsewable, ...measuredCutNotes(before, draft.after, measured), ...lengthWarnings({ seams }), ...bends];
   // Every step of a compound has its own words for the same reminder.
   const isDraft = adjustment.kind === 'compound';
   return ok({ ...draft, ...report, seams, cutWarnings, warnings: isDraft ? [CUT_LINE_NOTE, ...warnings.filter((text) => text !== CUT_LINE_NOTE && !SEAM_NOTES.includes(text))] : warnings });

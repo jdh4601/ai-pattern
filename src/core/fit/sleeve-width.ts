@@ -5,6 +5,7 @@ import { add, length } from '../geometry';
 import { readPattern } from '../pattern';
 import { checkSeams, provenSeams, SEAM } from '../seams/check';
 import { readSeams } from '../seams/shape';
+import { judgeGap, startOf } from '../seams/since';
 import { followed } from '../seams/walk';
 import { capField, capHeightOf, moveCapNotches } from './cap';
 import { applyField } from './field';
@@ -42,13 +43,13 @@ function riseFor(pattern: Pattern, { b: [cap] }: SeamPair, target: number): numb
   return (low + high) / 2;
 }
 
-/** Raises or lowers the caps of sleeves that became narrower or wider, so that each keeps its armhole and the ease of the first drawing. */
+/** Raises or lowers the caps of sleeves that became narrower or wider, so that each fits its armhole with the ease of the opened drawing. */
 export function fitCapHeights(doc: DxfDocument, first: PatternSession, changed: Pattern, caps: readonly SeamPair[]): Result<DxfDocument, PatternError> {
   let current = doc;
   for (const pair of caps) {
     const now = followed(first.pattern, changed, pair), name = pair.b[0]!.pieceName;
     if (!now) return refuse(`‘${name}’의 소매산과 암홀을 다시 짝지을 수 없어 수정하지 않았습니다.`);
-    const rise = riseFor(changed, now, total(now.a) + total(pair.b) - total(pair.a));
+    const ease = startOf(first, pair)?.pair ?? pair, rise = riseFor(changed, now, total(now.a) + total(ease.b) - total(ease.a));
     if (rise === null) return refuse(`‘${name}’의 소매산 길이를 암홀에 맞추려면 소매산 높이를 한도(원래 높이의 10%, 최대 ${MAX_HEIGHT}mm) 이상 바꿔야 해서 수정하지 않았습니다. 소매통 조정량을 줄여 주세요.`);
     const piece = changed.pieces.find(({ id }) => id === now.b[0]!.pieceId)!; // followed() has found it
     current = applyField(current, changed, piece, capField(piece, now.b[0]!.points, rise));
@@ -63,8 +64,8 @@ export function widthProblem(first: PatternSession, after: PatternSession, names
     const name = [...seam.pair.a, ...seam.pair.b].map(({ pieceName }) => pieceName).find((pieceName) => names.includes(pieceName));
     if (!name) continue;
     if (seam.pair.kind === 'armhole-cap') {
-      const gap = Math.max(...[seam, ...seam.sections].map(({ newGap }) => Math.abs(newGap)));
-      if (gap > SEAM[1]) return `‘${name}’의 소매산과 암홀의 길이 차이가 새로 ${gap.toFixed(1)}mm 생겨 기준인 ${SEAM[1]}mm를 넘습니다. 소매통 조정량을 줄여 주세요.`;
+      const [gap] = [seam, ...seam.sections].filter((change) => judgeGap(change, SEAM) === 'unresolved').sort((a, b) => Math.abs(b.newGap) - Math.abs(a.newGap));
+      if (gap) return `‘${name}’의 소매산과 암홀의 길이 차이가 ${gap.isFromOriginal ? '원본보다' : '새로'} ${Math.abs(gap.newGap).toFixed(1)}mm 생겨 기준인 ${SEAM[1]}mm를 넘습니다. 소매통 조정량을 줄여 주세요.`;
     }
     const joint = seam.pair.kind === 'underarm' ? seam.joints.find(({ status }) => status === 'unresolved') : undefined;
     if (joint) return `‘${name}’의 소매통을 바꾸면 ${joint.at}의 이음각이 ${joint.isFromOriginal ? '원본보다 ' : ''}${Math.abs(joint.change).toFixed(1)}° 달라져 기준(5°)을 넘습니다. 조정량을 줄이거나 소매부리를 함께 손으로 다듬어 주세요.`;

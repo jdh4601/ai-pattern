@@ -25,6 +25,8 @@ export interface PatternEdge {
   points: readonly Point[];
 }
 
+export type AttachedPart = 'hood' | 'cuff' | 'waistband';
+
 export interface PatternPiece {
   id: string;
   name: string;
@@ -32,6 +34,8 @@ export interface PatternPiece {
   role: PieceRole | null;
   /** null: the labels are missing or disagree. */
   kind?: PieceKind | null;
+  /** What a piece in the kind `auxiliary` is sewn on as, when its labels say so. */
+  attached?: AttachedPart;
   outline: readonly Point[];
   edges: readonly PatternEdge[];
   internalLines: readonly (readonly Point[])[];
@@ -50,6 +54,8 @@ export interface PatternPiece {
    * `grainline`, only its arrow says so, in a file where no direction is proven.
    */
   upHint?: 'shape' | 'grainline';
+  /** Its side seams are shorter than those of any sleeve that is recognized by its shape. See `OpenOptions.shortSleeves`. */
+  isShortSleeve?: true;
   /** Set when it is known which way is down, so that the hem can be moved. Otherwise `blocked` says why not. */
   canChangeLength?: true;
   /** `direction`: can be changed once the user has said which end is up. `message` is Korean copy. */
@@ -212,8 +218,11 @@ export interface MeasuredSeam {
   unmatchedNotches: { a: number; b: number };
 }
 
+/** Pieces whose seam is not compared at all. `message` is Korean copy. */
+export interface UncheckedSeam { part: AttachedPart; pieceNames: readonly string[]; message: string }
+
 /** The seams of a drawing before any change. */
-export interface SeamOverview { seams: readonly MeasuredSeam[]; questions: readonly SeamQuestion[] }
+export interface SeamOverview { seams: readonly MeasuredSeam[]; questions: readonly SeamQuestion[]; unchecked?: readonly UncheckedSeam[] }
 
 export type SeamStatus = 'ok' | 'warning' | 'unresolved';
 export interface SeamLengthChange {
@@ -221,6 +230,10 @@ export interface SeamLengthChange {
   after: SeamLength;
   /** The difference that the change caused. For a collar it is measured from the first ratio to the neck. */
   newGap: number;
+  /** `before` is the drawing as it was opened, because earlier changes have moved this seam too. */
+  isFromOriginal?: true;
+  /** The change makes an earlier difference smaller, so it is not refused. */
+  isCloser?: true;
 }
 
 /** The angle across a seam where it ends, in degrees. 180 is a smooth line. */
@@ -245,7 +258,7 @@ export interface SeamCheck extends SeamLengthChange {
   /** Of the lengths and joints. `bend` has a status of its own. */
   status: SeamStatus;
   /** The largest new corner in degrees inside a side seam, an underarm seam or a leg seam. */
-  bend?: { change: number; status: SeamStatus };
+  bend?: { change: number; status: SeamStatus; /** Since the opened drawing. */ isFromOriginal?: true; /** Smaller than after the earlier changes. */ isCloser?: true };
   /** Korean copy: what could not be compared. */
   note?: string;
 }
@@ -285,6 +298,8 @@ export interface OpenOptions {
   edgeRoles?: Readonly<Record<string, EdgeRole>>;
   /** Every seam that the user has confirmed. Answers for another size are used too when the piece is drawn the same way. */
   seamPairs?: readonly ConfirmedSeam[];
+  /** Ids of sleeves that a change has made so short that their side seams are only found when they are known to be there. */
+  shortSleeves?: readonly string[];
 }
 
 /** Immutable. `source` is the complete DXF text including every applied change. */
@@ -296,8 +311,10 @@ export interface PatternSession {
   measurements: Result<Measurements, PatternError>;
   /** Set by a change: ids of pieces that were already broken in the opened file and are saved untouched. */
   brokenPieces?: readonly string[];
-  /** Set by a change: the drawings that sewn angles are compared with, so that many small changes do not add up unnoticed. */
+  /** Set by a change: the drawings that seams are compared with, so that many small changes do not add up unnoticed. */
   baseline?: SeamBaseline;
+  /** Only while a change of an older version is calculated again. Its rules are in `src/core/rules.ts`. */
+  calculation?: 2;
 }
 
 export interface SeamBaseline {
@@ -305,6 +322,8 @@ export interface SeamBaseline {
   original: PatternSession;
   /** For the shoulder joints. A moved shoulder seam cuts the same sewn shape elsewhere, so they are compared from there on. */
   shoulder: PatternSession;
+  /** For the neck and its collar, from the last ratio that the user asked for. */
+  collar?: PatternSession;
 }
 
 export interface SolutionPreview {
@@ -355,7 +374,7 @@ export interface SeamEngine {
 export interface PatternEngine {
   open(source: string, options?: OpenOptions): Result<PatternSession, PatternError>;
   preview(session: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError>;
-  replayLegacy?(session: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError>;
+  replayLegacy?(session: PatternSession, adjustment: Adjustment, version?: 2): Result<SolutionPreview, PatternError>;
   /** Re-reads the text and checks measurements within 0.1 mm before returning it. */
   exportDxf(session: PatternSession): Result<string, PatternError>;
   /** `area` is in sheet millimetres. */

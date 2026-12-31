@@ -1,4 +1,7 @@
-/** Run in each git archive with tsx: history-compat.ts <record|replay> <template> <directory> [size]. */
+/**
+ * Run in each git archive with tsx: history-compat.ts <record|replay> <template> <directory> [size].
+ * QA_CALCULATION is the calculationVersion that the recording code wrote. Leave it unset for code before PR #31.
+ */
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -10,6 +13,8 @@ import { versionRecord } from '../../electron/ipc-schemas';
 import type { Adjustment, PatternSession, SingleAdjustment } from '../shared/pattern';
 import type { VersionRecord } from '../shared/version-history';
 
+const calculation = Number(process.env.QA_CALCULATION) || undefined;
+const versioned = (record: VersionRecord) => (calculation ? { ...record, calculationVersion: calculation } as VersionRecord : record);
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 function drawing(session: PatternSession): string {
   const result = engine.exportDxf(session);
@@ -47,7 +52,7 @@ async function main() {
     for (const adjustment of candidates(root)) {
       const result = engine.preview(root, adjustment);
       if (!result.ok) continue;
-      const record: VersionRecord = { id: randomUUID(), parentId: 'original', createdAt: new Date().toISOString(), title: adjustment.kind, adjustment };
+      const record = versioned({ id: randomUUID(), parentId: 'original', createdAt: new Date().toISOString(), title: adjustment.kind, adjustment });
       if (!versionRecord.safeParse(record).success) continue;
       await store.append(fingerprint, scope, record);
       saved.push({ record, hash: drawing(result.value.after) });
@@ -62,7 +67,7 @@ async function main() {
         for (const [adjustment, parentId, session] of [[steps[1]!, first.record.id, parent.value.after], [{ kind: 'compound', steps }, 'original', root]] as const) {
           const result = engine.preview(session, adjustment as Adjustment);
           if (!result.ok) continue;
-          const record: VersionRecord = { id: randomUUID(), parentId, createdAt: new Date().toISOString(), title: adjustment.kind, adjustment: adjustment as Adjustment };
+          const record = versioned({ id: randomUUID(), parentId, createdAt: new Date().toISOString(), title: adjustment.kind, adjustment: adjustment as Adjustment });
           if (!versionRecord.safeParse(record).success) continue;
           await store.append(fingerprint, scope, record);
           saved.push({ record, hash: drawing(result.value.after) });

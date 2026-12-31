@@ -1,12 +1,14 @@
 import { formatCollarRatio } from '../shared/collar';
 import { formatCm, formatNeckCollarDifference } from '../shared/measure';
-import type { Measurements, PatternSession } from '../shared/pattern';
+import type { Measurements, PatternPiece, PatternSession, Point } from '../shared/pattern';
+import { cuffSize } from './cuff';
 import { gapNotes } from './fit/seam-notes';
 import { capFrameOf } from './fit/sleeve-cap';
 import { distance, dot, last, length } from './geometry';
-import { provenSeams } from './seams/check';
+import { checkSeams, provenSeams } from './seams/check';
 import { checkLengthSides } from './seams/length';
 import { readSeams } from './seams/shape';
+import { originOf } from './seams/since';
 import { followed } from './seams/walk';
 import { hasUnderarm } from './width-shape';
 
@@ -15,7 +17,8 @@ import { hasUnderarm } from './width-shape';
  * drawing, because the measurements between two steps of a compound are of no use to anyone.
  */
 export type Measured =
-  | { kind: 'cap-left' | 'cap-fitted' | 'cap-widened' | 'sleeve-cap' | 'sleeve-width' | 'width-unfitted' | 'line-gap' | 'side-kink'; pieceNames: readonly string[] }
+  | { kind: 'cap-left' | 'cap-fitted' | 'cap-widened' | 'sleeve-cap' | 'sleeve-width' | 'width-unfitted' | 'body-width' | 'cap-gap' | 'line-gap' | 'side-kink' | 'cuff-slid' | 'cuff-kept'; pieceNames: readonly string[] }
+  | { kind: 'cap-asked'; mm: number; pieceNames: readonly string[] }
   | { kind: 'neck' }
   | { kind: 'collar-ratio'; ratio: number };
 
@@ -79,6 +82,19 @@ function widthNote(first: PatternSession, final: PatternSession, names: readonly
 
 const signedCm = (mm: number) => (Math.abs(mm) < 0.05 ? '0.0cm' : `${mm > 0 ? '+' : '-'}${formatCm(Math.abs(mm))}cm`);
 
+const plainMm = (mm: number) => `${Number(Math.abs(mm).toFixed(1))}mm`;
+
+/** A cap that was first fitted to a new armhole ends at another height than the asked amount suggests. */
+function askedCapNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
+  const heightOf = (piece: PatternPiece | undefined) => { const cap = piece && readSeams(piece)?.cap?.points; return cap && capFrameOf(piece, cap)?.height; };
+  return measured.flatMap((item) => (item.kind !== 'cap-asked' ? [] : first.pattern.pieces.filter(({ name }) => item.pieceNames.includes(name)).flatMap((piece) => {
+    const before = heightOf(piece), after = heightOf(final.pattern.pieces.find(({ id }) => id === piece.id));
+    if (!before || !after || Math.abs(after - before - item.mm) <= SAME_LENGTH) return [];
+    const change = Math.abs(after - before) <= SAME_LENGTH ? '원본과 거의 같습니다' : `원본보다 ${plainMm(after - before)} ${after > before ? '높아집니다' : '낮아집니다'}`;
+    return [`‘${piece.name}’ 소매산 높이는 ${change}(${formatCm(before)}cm → ${formatCm(after)}cm). 다른 수정으로 달라진 암홀에 소매산을 먼저 맞춘 뒤, 그 높이에서 ${plainMm(item.mm)} ${item.mm > 0 ? '높인' : '낮춘'} 결과입니다.`];
+  })));
+}
+
 function sleeveCapNotes(first: PatternSession, final: PatternSession, names: readonly string[]): string[] {
   const armCaps = provenSeams(first).filter(({ kind }) => kind === 'armhole-cap');
   return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
@@ -123,6 +139,72 @@ function sleeveWidthNotes(first: PatternSession, final: PatternSession, names: r
   });
 }
 
+/** The armhole of a changed body gives the height of the cap. The sleeve keeps its width. */
+function bodyWidthNotes(first: PatternSession, final: PatternSession, names: readonly string[]): string[] {
+  return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
+    const next = final.pattern.pieces.find(({ id }) => id === piece.id), cap = readSeams(piece)?.cap?.points, moved = next && readSeams(next)?.cap?.points;
+    const old = cap && capFrameOf(piece, cap), now = next && moved && capFrameOf(next, moved);
+    return old && now ? [`‘${piece.name}’: 품을 바꿔 암홀 길이가 달라졌으므로 소매산 높이를 ${formatCm(old.height)}cm → ${formatCm(now.height)}cm로 바꿔 새 암홀 길이와 기존 이세에 맞추고 소매산 노치를 함께 옮겼습니다. 소매통과 소매부리는 그대로이고 소매 기장(정점~부리)은 소매산 높이만큼 달라집니다. 소매 안감을 확인해 주세요.`] : [];
+  });
+}
+
+/** Too little to refuse, but the pattern maker has to know it to a tenth of a millimetre. */
+function capGapNotes(first: PatternSession, final: PatternSession, names: readonly string[]): string[] {
+  return names.flatMap((name) => {
+    const gaps = checkSeams(first, final).seams.filter(({ pair }) => pair.kind === 'armhole-cap' && pair.b[0]!.pieceName === name)
+      .flatMap((seam) => [seam, ...seam.sections]).map(({ newGap }) => Math.abs(newGap));
+    return gaps.length ? [`암홀과 소매산의 길이 차이가 ‘${name}’에서 최대 ${Math.max(...gaps).toFixed(1)}mm 달라집니다. 소매산을 맞추지 못했으니 재단하기 전에 손으로 맞춰 주세요.`] : [];
+  });
+}
+
+/** Lengths of a band and its cuff line that differ less than this share are sewn together without stretching. */
+const SAME_BAND = 0.03;
+/** Shares of the cuff that a whole band has (rounds/M1-maker-3.md). A shorter one may be drawn only up to the fold. */
+const WHOLE_BAND = [0.6, 1.1] as const;
+
+/** Millimetres that the bands need. A knitted band is shorter than the cuff, and keeps its share of it. */
+function bandNote({ pattern }: PatternSession, cuff: number, change: number): string {
+  const verb = change > 0 ? '늘리' : '줄이', kept = '그 조각은 바꾸지 않았습니다.';
+  const bands = pattern.pieces.filter(({ attached }) => attached === 'cuff').map((piece) => ({ name: piece.name, share: longSide(piece) / cuff }));
+  if (!bands.length) return `커프스나 밴드가 있으면 지금 부리와의 길이 비율을 지켜 ${verb === '늘리' ? '늘려' : '줄여'} 주세요. ${kept}`;
+  const amounts = bands.map(({ name, share }) => {
+    if (Math.abs(share - 1) <= SAME_BAND) return `‘${name}’ 조각은 부리와 길이가 거의 같으므로 같은 양만큼 ${verb}면 됩니다`;
+    const percent = `‘${name}’ 조각은 지금 부리의 약 ${Math.round(100 * share)}%`;
+    if (share < WHOLE_BAND[0] || share > WHOLE_BAND[1]) return `${percent}라서 고칠 양을 적지 않았습니다. 밴드가 골선으로 반만 그려졌는지, 이 소매에 다는 조각이 맞는지 확인해 주세요`;
+    return `${percent}이므로 약 ${Math.round(Math.abs(change) * share)}mm ${verb}면 이 비율이 유지됩니다`;
+  });
+  return `이 소매에 다는 커프스나 밴드라면 ${amounts.join(', ')}. ${kept}`;
+}
+
+function longSide({ outline }: PatternPiece): number {
+  const size = (of: (p: Point) => number) => Math.max(...outline.map(of)) - Math.min(...outline.map(of));
+  return Math.max(size(({ x }) => x), size(({ y }) => y));
+}
+
+/** Later changes also tell the difference from the opened drawing, which the sum of the amounts does not give. */
+function sinceOpened(first: PatternSession, id: string, line: number): string {
+  const piece = first.baseline?.original.pattern.pieces.find((one) => one.id === id), opened = piece && cuffSize(piece);
+  if (!opened || Math.abs(line - opened.line) < 0.05) return '';
+  return ` 처음 연 도면의 부리선보다 ${Math.abs(line - opened.line).toFixed(1)}mm ${line > opened.line ? '넓습' : '좁습'}니다.`;
+}
+
+/** How much the cuff line has changed, and what its bands need. */
+function slidCuffNotes(first: PatternSession, final: PatternSession, names: readonly string[]): string[] {
+  return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
+    const next = final.pattern.pieces.find(({ id }) => id === piece.id), old = cuffSize(piece), now = next && cuffSize(next, piece);
+    if (!old || !now) return [];
+    const change = now.line - old.line, isWider = change > 0, amount = `${Math.abs(change).toFixed(1)}mm`;
+    return [`‘${piece.name}’ 기장은 옆선을 따라 소매부리를 평행하게 옮겨 바꿨습니다. 부리 폭을 지키면 옆선이나 부리 끝이 3° 넘게 꺾이거나 바꿀 자리가 없기 때문입니다. 소매부리 폭 ${formatCm(old.width)}cm → ${formatCm(now.width)}cm: 부리선이 ${amount} ${isWider ? '넓어' : '좁아'}집니다.${sinceOpened(first, piece.id, now.line)} ${bandNote(first, old.line, change)}${isWider ? '' : ' 팔둘레의 여유도 확인해 주세요.'}`];
+  });
+}
+
+function keptCuffNotes(first: PatternSession, final: PatternSession, names: readonly string[]): string[] {
+  return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
+    const next = final.pattern.pieces.find(({ id }) => id === piece.id), old = cuffSize(piece), now = next && cuffSize(next, piece);
+    return old && now && Math.abs(old.width - now.width) < 0.05 ? [`‘${piece.name}’ 기장은 소매부리 폭(${formatCm(old.width)}cm)을 그대로 두고 옆선 안에서 바꿨습니다.${sinceOpened(first, piece.id, now.line)}`] : [];
+  });
+}
+
 const quoted = (names: readonly string[]) => names.map((name) => `‘${name}’`).join(', ');
 
 function unfittedNotes({ pattern: { pieces } }: PatternSession, names: readonly string[]): string[] {
@@ -160,7 +242,8 @@ function leftNote(first: PatternSession, final: PatternSession, measured: readon
 function sideNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[], isSharpOnly = false): string[] {
   const names = namesOf(measured, 'side-kink');
   return first.pattern.pieces.filter(({ name }) => names.includes(name)).flatMap((piece) => {
-    const next = final.pattern.pieces.find(({ id }) => id === piece.id), check = next && checkLengthSides(piece, next);
+    const next = final.pattern.pieces.find(({ id }) => id === piece.id), original = originOf(first).pieces.find(({ id }) => id === piece.id);
+    const check = next && checkLengthSides(piece, next, original);
     return check?.warning && (check.isSharp || !isSharpOnly) ? [check.warning] : [];
   });
 }
@@ -170,7 +253,7 @@ export const sideNoted = (measured: readonly Measured[]): readonly string[] => n
 
 /** Those of the sentences below that must be settled before cutting. */
 export const measuredCutNotes = (first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] =>
-  [...leftNote(first, final, measured), ...unfittedNotes(first, namesOf(measured, 'width-unfitted')), ...neckNotes(first, final, measured.filter(({ kind }) => kind === 'neck')), ...sideNotes(first, final, measured, true)];
+  [...askedCapNotes(first, final, measured), ...leftNote(first, final, measured), ...capGapNotes(first, final, namesOf(measured, 'cap-gap')), ...slidCuffNotes(first, final, namesOf(measured, 'cuff-slid')), ...unfittedNotes(first, namesOf(measured, 'width-unfitted')), ...neckNotes(first, final, measured.filter(({ kind }) => kind === 'neck')), ...sideNotes(first, final, measured, true)];
 
 /** Every sentence with a measurement, each once. */
 export function measuredNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
@@ -180,11 +263,16 @@ export function measuredNotes(first: PatternSession, final: PatternSession, meas
   const widened = named('cap-widened').filter((name) => !sleeveCap.includes(name) && !sleeveWidth.includes(name));
   const pieces = first.pattern.pieces;
   return [
+    ...askedCapNotes(first, final, measured),
     ...(left.length ? left : fitted.length ? [CAP_FITTED] : []),
     ...(widened.length ? [widthNote(first, final, widened)] : []),
     ...sleeveCapNotes(first, final, sleeveCap),
     ...sleeveWidthNotes(first, final, sleeveWidth),
+    ...bodyWidthNotes(first, final, named('body-width').filter((name) => !sleeveCap.includes(name) && !sleeveWidth.includes(name))),
+    ...capGapNotes(first, final, named('cap-gap')),
     ...unfittedNotes(first, named('width-unfitted')),
+    ...slidCuffNotes(first, final, named('cuff-slid')),
+    ...keptCuffNotes(first, final, named('cuff-kept')),
     ...otherSleeveNotes(first, sleeveCap, '소매산 높이는'),
     ...otherSleeveNotes(first, sleeveWidth, '소매통과 소매산 높이는'),
     ...gapNotes(pieces.filter(({ name }) => gaps.includes(name)), final.pattern),

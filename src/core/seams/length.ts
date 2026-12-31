@@ -1,7 +1,7 @@
 import type { LengthComparison, PatternPiece, Point } from '../../shared/pattern';
 import { cross, dot, length, sub } from '../geometry';
-import { statusOf } from './limits';
 import { readSeams } from './shape';
+import { bendSince, judgeBend, largestBend, type Bend } from './since';
 
 /** The new turning angle inside an otherwise continuous side seam. */
 function turn(points: readonly Point[], i: number): number {
@@ -18,6 +18,9 @@ export function biggestTurn(before: readonly Point[], after: readonly Point[]): 
 }
 
 export interface SideLengthCheck {
+  /** Korean name of the side seams of this piece. */
+  name: string;
+  bend: Bend;
   /** A new kink that is to be settled before cutting. */
   isSharp: boolean;
   lengths: readonly LengthComparison[];
@@ -26,19 +29,19 @@ export interface SideLengthCheck {
 }
 
 /** Follows original side points rather than redetecting their boundaries after the change. */
-export function checkLengthSides(before: PatternPiece, after: PatternPiece): SideLengthCheck {
+export function checkLengthSides(before: PatternPiece, after: PatternPiece, original?: PatternPiece): SideLengthCheck {
   const shape = readSeams(before);
   const lines = shape?.sides.flatMap(({ points }) => {
     const indices = points.map(p => before.outline.indexOf(p));
     if (indices.some(i => i < 0 || i >= after.outline.length)) return [];
     const changed = indices.map(i => after.outline[i]!);
-    return [{ lengths: { before: length(points), after: length(changed) }, turn: biggestTurn(points, changed) }];
+    const from = original?.outline.length === before.outline.length ? indices.map(i => original.outline[i]!) : undefined;
+    return [{ lengths: { before: length(points), after: length(changed) }, bend: bendSince(from, points, changed) }];
   }) ?? [];
-  const biggest = Math.max(0, ...lines.map(({ turn }) => turn));
-  const status = statusOf(biggest, [2, 3]);
+  const biggest = largestBend(lines.map(({ bend }) => bend)), status = judgeBend(biggest, [2, 3]);
   const name = shape?.part === 'sleeve' ? '소매 옆선' : '옆선';
   return {
-    isSharp: status === 'unresolved', lengths: lines.map(({ lengths }) => lengths),
-    warning: status === 'ok' ? null : `‘${before.name}’ ${name} 안에 ${biggest.toFixed(1)}° 꺾임이 새로 생깁니다. ${status === 'unresolved' ? '재단 전에 옆선을 곡선으로 다시 다듬거나 조정량을 줄여 주세요.' : '옆선이 매끈한지 확인해 주세요.'}`,
+    name, bend: biggest, isSharp: status === 'unresolved', lengths: lines.map(({ lengths }) => lengths),
+    warning: status === 'ok' ? null : `‘${before.name}’ ${name} 안에 ${biggest.isFromOriginal ? '원본보다 ' : ''}${biggest.change.toFixed(1)}° 꺾임이 새로 생깁니다. ${status === 'unresolved' ? '재단 전에 옆선을 곡선으로 다시 다듬거나 조정량을 줄여 주세요.' : '옆선이 매끈한지 확인해 주세요.'}`,
   };
 }

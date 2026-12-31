@@ -77,7 +77,7 @@ export interface MeasuredChange extends Pick<SolutionPreview, 'measurementsBefor
 export interface ReadCard extends Omit<SolutionCard, 'preview'> { preview: MeasuredChange }
 
 export type PanelView =
-  | { step: 'compose'; selected: readonly MeasureRow[]; related: readonly MeasureRow[] }
+  | { step: 'compose' }
   /** `draft` is the checked text of the answer so far. */
   | { step: 'analyzing' | 'proposing'; question: SentQuestion; draft?: string }
   /** `failedSymptomId` is the diagnosis whose solutions could not be made, so that the same one can be asked again. */

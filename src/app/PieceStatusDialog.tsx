@@ -14,6 +14,8 @@ interface PieceStatusDialogProps {
   states: readonly PieceState[];
   onCancel(): void;
   onConfirm(pieceUp: Readonly<Record<string, UpDirection>>): void;
+  /** The answer is being saved, so it cannot be given again. */
+  isSaving?: boolean;
 }
 
 const SOURCES: Readonly<Record<NonNullable<PatternPiece['upSource']>, string>> = {
@@ -59,7 +61,7 @@ function Row({ pattern, state, turn, onTurn }: RowProps) {
 }
 
 /** Lists what can be changed on each piece, and asks which end is up where the drawing does not show it. */
-export function PieceStatusDialog({ pattern, states, onCancel, onConfirm }: PieceStatusDialogProps) {
+export function PieceStatusDialog({ pattern, states, onCancel, onConfirm, isSaving = false }: PieceStatusDialogProps) {
   const [turns, setTurns] = useState<Readonly<Record<string, Turn>>>({});
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -104,7 +106,7 @@ export function PieceStatusDialog({ pattern, states, onCancel, onConfirm }: Piec
         {needsAnswer && answered.length > 0 && <p>적용을 누르면 {answered.length}개 조각의 방향을 확정합니다.</p>}
         <div className={dialogStyles.actions}>
           <button type="button" onClick={onCancel}>닫기</button>
-          <button type="submit" disabled={answered.length === 0}>적용</button>
+          <button type="submit" disabled={isSaving || answered.length === 0}>적용</button>
         </div>
       </form>
     </dialog>

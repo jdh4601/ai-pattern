@@ -8,10 +8,13 @@ const JOINT: Limit = [3, 5];
 /** Directions are taken over this length, so that a tiny segment does not look like a corner. */
 const CHORD = 8;
 
+/** Where the lower ends of a sewn sleeve seam meet. */
+export const CUFF_END = '소매부리';
+
 /** The start and the end of a seam. A cap of a set-in sleeve ends where the side seams already do. */
 const ENDS: Readonly<Partial<Record<SeamKind, readonly [string, string]>>> = {
   side: ['옆선 밑단', '겨드랑이'], shoulder: ['어깨 끝', '옆목점'], 'armhole-cap': ['래글런 겨드랑이', '래글런 목선'],
-  underarm: ['소매부리', '소매 겨드랑이'], inseam: ['바지 안쪽 밑단', '밑위점'], outseam: ['바지 바깥쪽 밑단', '바지 허리'],
+  underarm: [CUFF_END, '소매 겨드랑이'], inseam: ['바지 안쪽 밑단', '밑위점'], outseam: ['바지 바깥쪽 밑단', '바지 허리'],
 };
 
 function ringOf(piece: PatternPiece): Point[] {

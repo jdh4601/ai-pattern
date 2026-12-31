@@ -28,7 +28,7 @@ export function Dialogs({ workspace }: { workspace: ReturnType<typeof useWorkspa
       onOpenFolder={() => void workspace.openTemplateFolder()} onStart={workspace.startTemplate} />;
   }
   if (dialog.name === 'piece-status') {
-    return <PieceStatusDialog pattern={dialog.pattern} states={dialog.states} onCancel={closeDialog} onConfirm={(pieceUp) => void workspace.assignDirections(pieceUp)} />;
+    return <PieceStatusDialog pattern={dialog.pattern} states={dialog.states} onCancel={closeDialog} isSaving={workspace.isSaving} onConfirm={(pieceUp) => void workspace.assignDirections(pieceUp)} />;
   }
   if (!document) return null;
   const { pattern, measurements } = document.session;

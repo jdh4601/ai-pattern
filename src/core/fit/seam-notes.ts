@@ -3,8 +3,9 @@ import type { Pattern, PatternPiece, PatternSession, Point, SeamCheck, SeamPair 
 import { distance, last } from '../geometry';
 import { provenSeams, SEAM } from '../seams/check';
 import { isStraighter } from '../seams/kink';
-import { statusOf, worst } from '../seams/limits';
+import { worst } from '../seams/limits';
 import { readSeams } from '../seams/shape';
+import { judgeGap } from '../seams/since';
 import { walk } from '../seams/walk';
 import { ATTACHED, gapTo } from './field';
 import { AT_NOTCH, NEAR_SHOULDER } from './seam-shift';
@@ -56,7 +57,7 @@ export function settleCorners(seams: readonly SeamCheck[]): { seams: readonly Se
       notes.add(`${joint.at}에 원래 있던 이음각(${joint.before.toFixed(1)}°)의 모서리가 새 어깨선 옆에 그대로 남습니다. 새로 생긴 꺾임이 아닙니다.`);
       return { ...joint, status: 'ok' as const };
     });
-    const lengths = [seam, ...seam.sections].map(({ newGap }) => statusOf(newGap, SEAM));
+    const lengths = [seam, ...seam.sections].map((gap) => judgeGap(gap, SEAM));
     return { ...seam, joints, status: worst([...lengths, ...joints.map(({ status }) => status), ...(seam.note ? ['warning' as const] : [])]) };
   });
   return { seams: settled, notes: [...notes] };
