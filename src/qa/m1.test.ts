@@ -3,7 +3,9 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { createFileNotes } from '../../electron/file-notes';
+import type { DxfFiles } from '../../electron/dxf-files';
+import { fingerprintOf } from '../../electron/dxf-files';
+import { createFileNotes, withDirections } from '../../electron/file-notes';
 import { patternEngine as engine, seamEngine } from '../core';
 import { block, dxf, line, poly, unwrap, type Pair } from '../core/sample';
 import { openConfirmed, templateText } from '../core/testing-templates';
@@ -187,6 +189,15 @@ describe('손상된 저장 파일', () => {
     await writeFile(file(), '{broken');
     await notes.copy(hash, other).catch(() => undefined);
     expect(await notes.seams(other)).toEqual([seam]);
+  });
+
+  test('내보낸 파일에는 원본에서 확인한 짝이 복사된다', async () => {
+    const notes = createFileNotes(directory);
+    const files = { originalFingerprint: () => hash, saveDxf: async () => ({ ok: true, value: {} }) } as unknown as DxfFiles;
+    const desktop = withDirections(files, notes);
+    await desktop.saveSeams('doc', [seam]);
+    await desktop.saveDxf('doc', 'v2.dxf', '수정한 도면');
+    expect(await notes.seams(fingerprintOf('수정한 도면'))).toEqual([seam]);
   });
 
   test('도면에 맞지 않는 저장 값은 짝으로 쓰지 않고 파일을 연다', () => {
