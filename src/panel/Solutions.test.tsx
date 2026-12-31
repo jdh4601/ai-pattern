@@ -178,7 +178,7 @@ test('with zero proposals and empty summary a default fallback notice is shown',
   renderPanel({ view: solutions([], 0, '') });
   expect(screen.getByText('이 패턴에 안전하게 적용할 수 있는 해결안이 없습니다.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '돌아가기' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '적용하기' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '적용' })).not.toBeInTheDocument();
 });
 
 test.each([5, -1])('an out-of-range solution index (%d) falls back without crashing', (index) => {
@@ -212,8 +212,8 @@ test('AppliedView falls back to card description when appliedSummary is empty', 
 
 test('a solution can be applied or left', async () => {
   const { props } = renderPanel({ view: solutions(all) });
-  await userEvent.click(screen.getByRole('button', { name: '돌아가기' }));
-  await userEvent.click(screen.getByRole('button', { name: '적용하기' }));
+  await userEvent.click(screen.getByRole('button', { name: '취소' }));
+  await userEvent.click(screen.getByRole('button', { name: '적용' }));
   expect(props.onBack).toHaveBeenCalledTimes(1);
   expect(props.onApply).toHaveBeenCalledTimes(1);
 });
@@ -222,7 +222,7 @@ test('with zero proposals the panel displays the dynamic summary explaining why 
   renderPanel({ view: solutions([], 0, '목둘레와 카라를 모두 고정한 채 차이를 0으로 만드는 것은 기하학적으로 불가능합니다.') });
   expect(screen.getByText('목둘레와 카라를 모두 고정한 채 차이를 0으로 만드는 것은 기하학적으로 불가능합니다.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '돌아가기' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '적용하기' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '적용' })).not.toBeInTheDocument();
 });
 
 test.each([
@@ -242,7 +242,7 @@ test.each([
 
 test('the applied step has no buttons besides the header and the input', () => {
   renderPanel({ view: { step: 'applied', card: cards.raise } });
-  expect(screen.queryByRole('button', { name: /돌아가기|내보내기|적용/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /돌아가기|취소|내보내기|적용/ })).not.toBeInTheDocument();
 });
 
 test('a length change lists the changed pieces instead of the neck, also without neck measurements', () => {
@@ -305,9 +305,9 @@ test('shows the selected solution title next to the footer actions and lists ski
     view: solutions(all, 1, '제안 요약입니다.', [], question.attachments, skipped),
   });
 
-  // Footer shows current solution title next to 돌아가기 / 적용하기
-  const applyButton = screen.getByRole('button', { name: '적용하기' });
-  const footer = applyButton.closest('div')?.parentElement as HTMLElement;
+  // Footer shows current solution title next to 취소 / 적용, the names used on the drawing
+  const footer = screen.getByRole('group', { name: '선택한 해결안' });
+  expect(within(footer).getAllByRole('button').map((button) => button.textContent)).toEqual(['취소', '적용']);
   expect(within(footer).getByText(cards.narrow.title)).toHaveAttribute('title', cards.narrow.title);
 
   // Skipped solutions are inside a collapsed <details> with full reasons intact

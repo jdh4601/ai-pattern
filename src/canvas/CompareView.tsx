@@ -121,12 +121,10 @@ export function CompareView({ cards, index, onSelect, onClose }: Props) {
 
   return <section ref={root} className={styles.compare} role="dialog" aria-label="해결안 비교" onKeyDown={onKeyDown}>
     <header className={styles.header}>
-      <div><h2>해결안 비교</h2><span>{cards.length}개 안 · 선택하면 해결안으로 돌아갑니다</span></div>
       <button type="button" className={styles.close} onClick={onClose} aria-label="비교 닫기">닫기 (Esc)</button>
     </header>
     <div className={styles.scroll}>
       {groups.map(group => <section key={group.entries[0]!.index} className={styles.group}>
-        {group.entries.length > 1 && <h3>{group.title}</h3>}
         <div className={styles.grid}>
           {group.entries.map(({ card, index: cardIndex }, order) => <button type="button" key={cardIndex}
             data-option-index={cardIndex} aria-label={`해결안 ${cardIndex + 1} ${card.title}`}

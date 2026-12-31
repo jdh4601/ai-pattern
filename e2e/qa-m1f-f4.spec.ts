@@ -74,7 +74,7 @@ test('F4 암홀: 소매 연동과 소매 미맞춤 경고를 화면에 보이고
     // Proposal 1: depth +3mm (sleeve auto-matched)
     await expect(page.getByText(/소매산 높이와 소매부리는 그대로 두고 소매통/).first()).toBeVisible();
     const original = await outlines();
-    await page.getByRole('button', { name: '적용하기' }).click();
+    await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
     const applied3 = await outlines();
     expect(applied3).not.toBe(original);
@@ -93,7 +93,7 @@ test('F4 암홀: 소매 연동과 소매 미맞춤 경고를 화면에 보이고
     await expect(compare).toHaveCount(0);
     await expect(page.getByText(/소매산은 함께 고치지 못했습니다/).first()).toBeVisible();
     await expect(page.getByText(/24\.0cm → 24\.5cm/).first()).toBeVisible();
-    await page.getByRole('button', { name: '적용하기' }).click();
+    await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
     const applied5 = await outlines();
     expect(applied5).not.toBe(original);

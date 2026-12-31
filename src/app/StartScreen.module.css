@@ -20,27 +20,16 @@
   pointer-events: auto;
 }
 
-.heading {
-  margin-bottom: 18px;
-  text-align: center;
-}
-
 .readOnlyNote {
-  margin: 0 0 6px;
+  margin: 0 0 18px;
   padding: 6px 10px;
+  text-align: center;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--card);
   color: var(--label);
   font-size: 12px;
   font-weight: 500;
-}
-
-.summary {
-  margin: 0;
-  color: var(--secondary);
-  font-size: 14px;
-  line-height: 1.5;
 }
 
 .actions {

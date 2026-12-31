@@ -19,14 +19,6 @@ const stopCanvasEvent = (e: { stopPropagation(): void }) => {
   e.stopPropagation();
 };
 
-function formatCutWarningSummary(warnings: readonly string[]): { readonly first: string; readonly extraCount: number; readonly full: string } | null {
-  if (warnings.length === 0) return null;
-  const firstRaw = warnings[0]!.trim();
-  const sentenceMatch = firstRaw.match(/^.+?[.!?](?=\s|$)/);
-  const first = sentenceMatch ? sentenceMatch[0] : firstRaw;
-  return { first, extraCount: warnings.length - 1, full: warnings.join('\n') };
-}
-
 interface ReviewDecisionBoxProps {
   readonly review: SolutionReview;
   readonly basePattern: Pattern;
@@ -52,7 +44,7 @@ export function ReviewDecisionBox({
   const applyButtonRef = useRef<HTMLButtonElement | null>(null);
   const [boxSize, setBoxSize] = useState<BoxSize>(DEFAULT_BOX_SIZE);
   const lastPlacementRef = useRef<{ key: string; placement: DecisionPlacement } | null>(null);
-  const warningSummary = formatCutWarningSummary(review.cutWarnings);
+  const hasWarning = review.cutWarnings.length > 0;
   const { applyOnce, handleApplyKeyDown } = useDecisionEnterApply(
     applyButtonRef,
     review.onApply,
@@ -71,7 +63,7 @@ export function ReviewDecisionBox({
           : { width: rect.width, height: rect.height },
       );
     }
-  }, [review.title, warningSummary?.full]);
+  }, [review.title, hasWarning]);
 
   const anchor = pickAnchorPieceBounds(pieces, viewport, canvasSize, focusPieceIds);
   const obstacles = useMemo(
@@ -107,7 +99,9 @@ export function ReviewDecisionBox({
       onWheel={stopCanvasEvent}
     >
       <div className={styles.decisionTopRow}>
-        {warningSummary && <span className={styles.cutWarningBadge}>확인 필요</span>}
+        {hasWarning && (
+          <span className={styles.cutWarningBadge} title={review.cutWarnings.join('\n')}>확인 필요</span>
+        )}
         <span className={styles.decisionTitle} title={review.title}>{review.title}</span>
         <div className={styles.decisionActions}>
           <button type="button" className={styles.decisionCancel} onClick={review.onCancel}>취소</button>
@@ -125,14 +119,6 @@ export function ReviewDecisionBox({
           </button>
         </div>
       </div>
-      {warningSummary && (
-        <div className={styles.cutWarningRow} data-part="cut-warning-summary" title={warningSummary.full}>
-          <span className={styles.cutWarningText}>{warningSummary.first}</span>
-          {warningSummary.extraCount > 0 && (
-            <span className={styles.cutWarningExtra}>외 {warningSummary.extraCount}개</span>
-          )}
-        </div>
-      )}
     </div>
   );
 }

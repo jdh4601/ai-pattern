@@ -75,7 +75,7 @@ test('F1·F2·F3·F6 안을 화면에서 적용하고 한 번에 취소하며, �
       await expect(dialog).toHaveCount(0);
       await expect(page.getByRole('complementary', { name: '도우미' }).getByText(`${i + 1} / ${CASES.length}`, { exact: true }), title).toBeVisible();
       const original = await outlines();
-      await page.getByRole('button', { name: '적용하기' }).click();
+      await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
       await expect(page.getByText('패턴 적용 완료'), title).toBeVisible();
       const applied = await outlines();
       expect(applied, title).not.toBe(original);
@@ -100,7 +100,7 @@ test('F1·F2·F3·F6 안을 화면에서 적용하고 한 번에 취소하며, �
     await compare.click();
     await expect(cards).toHaveCount(CASES.length);
     await cards.nth(3).click();
-    await page.getByRole('button', { name: '적용하기' }).click();
+    await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
   } finally {
     await app.close();
@@ -118,7 +118,7 @@ test('한 단계라도 안 되는 묶음은 적용할 수 없고 도면이 그�
     await ask(page, '가봉 수정안을 비교해 주세요');
     await page.getByRole('button', { name: /가봉 수정 안 보기/ }).click();
     await expect(page.getByText(/묶음 전체를 적용하지 않았습니다/).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: '적용하기' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' })).toHaveCount(0);
   } finally {
     await app.close();
   }

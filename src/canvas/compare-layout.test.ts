@@ -14,7 +14,6 @@ test('groups adjustment amounts without losing the original indices, including a
   cards[2] = { ...cards[2]!, title: '카라 맞춤', preview: createCollarMatchPreview(before) };
   const groups = compareGroups(cards);
   expect(groups.map(group => group.entries.length)).toEqual([19, 1]);
-  expect(groups[0]?.title).toBe('앞목 올리기 · 19개 조정량');
   expect(groups[0]?.entries.map(entry => entry.index)).not.toContain(2);
   expect(groups[1]?.entries[0]?.index).toBe(2);
 });

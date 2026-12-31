@@ -37,7 +37,7 @@ test('overlays only changed parts in orange before apply and switches to normal 
     expect(await pathList(baseOutlines)).toEqual(originalOutlines);
     expect(await pathList(orangeEdges)).not.toEqual(firstOverlay);
 
-    await page.getByRole('button', { name: '돌아가기' }).click();
+    await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '취소' }).click();
     await expect(overlay).toHaveCount(0);
     expect(await pathList(baseOutlines)).toEqual(originalOutlines);
 
@@ -45,7 +45,7 @@ test('overlays only changed parts in orange before apply and switches to normal 
     await expect(panel.getByText('1 / 3')).toBeVisible();
     const transformBeforeApply = await stage.getAttribute('transform');
 
-    await page.getByRole('button', { name: '적용하기' }).click();
+    await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
     await expect(overlay).toHaveCount(0);
     await expect(page.getByText('변경한 패턴이 적용되었습니다')).toBeVisible();
     expect(await pathList(baseOutlines)).not.toEqual(originalOutlines);

@@ -81,12 +81,9 @@ export function StartScreen({ isReadOnlyConversation, onOpen, onOpenTemplates }:
   return (
     <div className={styles.overlay}>
       <section className={styles.card} aria-label="시작 화면">
-        <div className={styles.heading}>
-          {isReadOnlyConversation && (
-            <p className={styles.readOnlyNote}>열린 파일이 없어 이전 대화를 읽기 전용으로 보고 있습니다.</p>
-          )}
-          <p className={styles.summary}>패턴을 열고, 고칠 부분을 묻고, 해결안을 골라 저장하세요.</p>
-        </div>
+        {isReadOnlyConversation && (
+          <p className={styles.readOnlyNote}>열린 파일이 없어 이전 대화를 읽기 전용으로 보고 있습니다.</p>
+        )}
         <div className={styles.actions}>
           <button type="button" className={styles.actionCard} onClick={onOpen}>
             <div className={styles.artBox}>

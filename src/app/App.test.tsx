@@ -47,7 +47,7 @@ test('starts with a centered start screen over the grid, opens DXF or templates,
   const { container } = render(<App desktop={desktop} />);
 
   const startRegion = screen.getByRole('region', { name: '시작 화면' });
-  expect(startRegion).toHaveTextContent('패턴을 열고, 고칠 부분을 묻고, 해결안을 골라 저장');
+  expect(startRegion).not.toHaveTextContent('해결안을 골라 저장');
   const openBtn = within(startRegion).getByRole('button', { name: /DXF 열기/ });
   expect(openBtn).toHaveTextContent('⌘O');
   const templateBtn = within(startRegion).getByRole('button', { name: /원형으로 시작/ });
@@ -194,7 +194,7 @@ test('renders settings, pieces/edges, export (ASTM header vs style name), and ex
   fireEvent.change(screen.getByRole('textbox', { name: '질문' }), { target: { value: '카라가 울어요' } });
   fireEvent.click(screen.getByRole('button', { name: '보내기' }));
   fireEvent.click(await screen.findByRole('button', { name: /목둘레 당김/ }));
-  fireEvent.click(await screen.findByRole('button', { name: '적용하기' }));
+  fireEvent.click(within(await screen.findByRole('group', { name: '선택한 해결안' })).getByRole('button', { name: '적용' }));
   await triggerMenu('export');
   const exportDlg = await screen.findByRole('dialog', { name: '새 버전을 DXF로 내보내기' });
   expect(exportDlg).toHaveTextContent('형식ASTM');
@@ -231,7 +231,7 @@ test('treats a file named ASTM without an ASTM/D header as plain DXF format in E
   fireEvent.change(screen.getByRole('textbox', { name: '질문' }), { target: { value: '질문' } });
   fireEvent.click(screen.getByRole('button', { name: '보내기' }));
   fireEvent.click(await screen.findByRole('button', { name: /당김/ }));
-  fireEvent.click(await screen.findByRole('button', { name: '적용하기' }));
+  fireEvent.click(within(await screen.findByRole('group', { name: '선택한 해결안' })).getByRole('button', { name: '적용' }));
   await triggerMenu('export');
   expect(await screen.findByRole('dialog', { name: '새 버전을 DXF로 내보내기' })).toHaveTextContent('원본과 같은 DXF');
 });
@@ -257,7 +257,7 @@ test('compare selects a proposal without applying and can reopen after undo', as
   expect(within(dialog).getAllByRole('button', { name: /^해결안 \d+/ })).toHaveLength(3);
   fireEvent.click(within(dialog).getByRole('button', { name: '해결안 3 앞목 4mm 올리기' }));
   expect(dialog).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '적용' })).toHaveFocus();
+  expect(within(screen.getByRole('region', { name: '해결안 결정' })).getByRole('button', { name: '적용' })).toHaveFocus();
   const panel = screen.getByRole('complementary', { name: '도우미' });
   expect(within(panel).getByText('3 / 3')).toBeInTheDocument();
   expect(within(screen.getByRole('region', { name: '해결안 탐색' })).getByText('3 / 3')).toBeInTheDocument();
@@ -274,7 +274,7 @@ test('compare selects a proposal without applying and can reopen after undo', as
   expect(screen.getByRole('region', { name: '해결안 결정' })).toBeInTheDocument();
   expect(screen.getByRole('region', { name: '해결안 탐색' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '대화 열기' }));
-  fireEvent.click(screen.getByRole('button', { name: '적용하기' }));
+  fireEvent.click(within(screen.getByRole('group', { name: '선택한 해결안' })).getByRole('button', { name: '적용' }));
   expect(screen.queryByRole('button', { name: '모두 비교' })).not.toBeInTheDocument();
   await triggerMenu('undo');
   expect(screen.getByRole('button', { name: '모두 비교' })).toBeInTheDocument();
@@ -285,7 +285,7 @@ test('compare selects a proposal without applying and can reopen after undo', as
   const panelPrev = within(reopenedPanel).getByRole('button', { name: '이전 해결안' });
   panelPrev.focus();
   fireEvent.click(panelPrev, { detail: 1 });
-  expect(screen.getByRole('button', { name: '적용' })).toHaveFocus();
+  expect(within(screen.getByRole('region', { name: '해결안 결정' })).getByRole('button', { name: '적용' })).toHaveFocus();
   const panelNext = within(reopenedPanel).getByRole('button', { name: '다음 해결안' });
   panelNext.focus();
   fireEvent.click(panelNext, { detail: 0 });

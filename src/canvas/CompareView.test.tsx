@@ -17,6 +17,9 @@ test.each([10, 20])('shows all %i options and selects the original index by keyb
   const dialog = screen.getByRole('dialog', { name: '해결안 비교' });
   const options = within(dialog).getAllByRole('button', { name: /^해결안 \d+/ });
   expect(options).toHaveLength(count);
+  // Only the cards: no title, hint or group headings above them.
+  expect(within(dialog).queryByRole('heading')).not.toBeInTheDocument();
+  expect(dialog).not.toHaveTextContent(/선택하면|조정량/);
   expect(options[0]).toHaveFocus();
   fireEvent.keyDown(options[0]!, { key: 'ArrowRight' });
   expect(options[1]).toHaveFocus();
