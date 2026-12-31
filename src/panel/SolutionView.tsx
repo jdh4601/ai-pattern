@@ -154,13 +154,13 @@ interface SolutionActionsProps { title?: string; canApply: boolean; isComparing:
 
 export function SolutionActions({ title, canApply, isComparing, onBack, onApply }: SolutionActionsProps) {
   return (
-    <div className={styles.footer}>
+    <div className={styles.footer} role="group" aria-label="선택한 해결안">
       {canApply && title && (
         <span className={styles.footerTitle} title={title}>{title}</span>
       )}
       <div className={styles.footerButtons}>
-        <button type="button" className={styles.back} onClick={onBack}>돌아가기</button>
-        {canApply && <button type="button" className={styles.apply} disabled={isComparing} onClick={onApply}>적용하기</button>}
+        <button type="button" className={styles.back} onClick={onBack}>{canApply ? '취소' : '돌아가기'}</button>
+        {canApply && <button type="button" className={styles.apply} disabled={isComparing} onClick={onApply}>적용</button>}
       </div>
     </div>
   );

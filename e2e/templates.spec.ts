@@ -32,7 +32,7 @@ test('a pattern is started from a template, changed and exported without touchin
     await confirmDirections(page);
     await ask(page, '기장을 3cm 줄여 주세요');
     await page.getByRole('button', { name: /몸판 기장 3cm 줄이기.*수정안 보기/ }).last().click();
-    await page.getByRole('button', { name: '적용하기' }).click();
+    await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
     await expect(page.getByText('패턴 적용 완료').last()).toBeVisible();
     await answerSaveDialog(app, join(folder, 'result.dxf'));
     await clickMenu(app, 'DXF 내보내기');

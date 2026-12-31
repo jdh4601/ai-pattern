@@ -29,7 +29,7 @@ test('opens a pattern, asks with an attachment, applies, undoes and exports a ne
     expect(requests).toHaveLength(2);
     for (const request of requests) expect(request).toContain('카라 달림선이 웁니다');
 
-    await page.getByRole('button', { name: '적용하기' }).click();
+    await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
     await expect(panel.getByText('1 / 3')).toBeHidden();
     await clickMenu(app, '실행 취소');
     await expect(panel.getByText('1 / 3')).toBeVisible();
@@ -126,7 +126,7 @@ test('a jacket that cannot be measured is asked about and shortened without choo
     await page.getByRole('button', { name: /몸판 기장 3cm 줄이기/ }).click();
     await expect(page.getByText('Body_Front 기장')).toBeVisible();
     await expect(page.getByText('74.0')).toHaveCount(2);
-    await page.getByRole('button', { name: '적용하기' }).click();
+    await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
 
     const earlier = page.getByRole('region', { name: '이전 대화' });
@@ -159,7 +159,7 @@ test('the body of a jacket is widened by its whole girth and the new width is sh
     await page.getByRole('button', { name: /몸판 품 4cm 늘리기/ }).click();
     await expect(page.getByText('전체 둘레')).toBeVisible();
     await expect(page.getByText('Body_Front 품 너비')).toBeVisible();
-    await page.getByRole('button', { name: '적용하기' }).click();
+    await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
   } finally {
     await app.close();
@@ -215,7 +215,7 @@ test('an earlier version is reached from the history, branched from, and still l
   const change = async (text: string, card: RegExp) => {
     await ask(page, text);
     await page.getByRole('button', { name: card }).last().click();
-    await page.getByRole('button', { name: '적용하기' }).click();
+    await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
     await expect(page.getByText('패턴 적용 완료').last()).toBeVisible();
   };
   try {

@@ -17,8 +17,7 @@ test('compares twenty proposals, chooses, applies, undoes and reopens the saved 
     await expect(panel.getByText('1 / 20', { exact: true })).toBeVisible();
     await compare.click();
     await expect(cards).toHaveCount(20);
-    await expect(dialog.getByRole('heading', { name: /10개 조정량/ })).toBeVisible();
-    await expect(dialog.getByRole('heading', { name: /9개 조정량/ })).toBeVisible();
+    await expect(dialog.getByRole('heading')).toHaveCount(0);
     await expect(cards.first()).toBeFocused();
     await expect(cards.first().locator('svg')).not.toHaveCount(0);
     // Off-screen drawings are mounted as they approach the visible scroll region.
@@ -36,7 +35,7 @@ test('compares twenty proposals, chooses, applies, undoes and reopens the saved 
     await page.keyboard.press('Escape');
     await expect(compare).toBeFocused();
     await expect(dialog).toHaveCount(0);
-    await page.getByRole('button', { name: '적용하기' }).click();
+    await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
     await clickMenu(app, '실행 취소');
     await expect(panel.getByText('19 / 20', { exact: true })).toBeVisible();

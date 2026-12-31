@@ -58,7 +58,7 @@ To build an app, run `npm run package`. It creates `release/mac-arm64/AI Pattern
 
 1. Press `⌘O` and open a DXF, or click **원형** (template) and pick one. Add your own files with **원형 폴더 열기** (open the template folder) in the same window.
 2. Write what you want to change. If it helps, drag over the drawing or drop a file.
-3. Click **수정안 보기** (show the change), check the shape and measurements, and click **적용하기** (apply).
+3. Click **수정안 보기** (show the change), check the shape and measurements, and click **적용** (apply).
 4. Press `⌘E` to save a new DXF.
 
 `⌘Z` undoes a change and `⇧⌘Z` redoes it.

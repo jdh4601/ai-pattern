@@ -33,7 +33,7 @@ test('start screen, full fit, zoom controls, on-drawing review, narrow layout, a
     // 1. Start screen (Item 4)
     const start = page.getByRole('region', { name: '시작 화면' });
     await expect(start).toBeVisible();
-    await expect(start).toContainText('패턴을 열고, 고칠 부분을 묻고, 해결안을 골라 저장');
+    await expect(start).not.toContainText('해결안을 골라 저장');
     await expect(start.getByRole('button', { name: /DXF 열기/ })).toContainText('⌘O');
     await expect(start.getByRole('button', { name: /원형으로 시작/ }).locator('svg')).toBeVisible();
     await saveShot(page, '01-start-screen.png');

@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Rect } from '../shared/pattern';
 import type { PatternCanvasProps } from '../shared/ui';
 import { PatternCanvas } from './PatternCanvas';
@@ -951,16 +951,13 @@ describe('PatternCanvas (Item 1: on-drawing decision box, bottom review bar, and
       />,
     );
 
-    // Decision box shows full title in title attribute, cut warning text + first sentence + '외 1개', and [취소] [적용]
+    // The box stays one line: the badge says there is a warning and holds its full text, which the panel shows
     const decisionBox = screen.getByRole('region', { name: '해결안 결정' });
     expect(decisionBox).toHaveTextContent(title);
     expect(decisionBox.querySelector(`[title="${title}"]`)).toBeInTheDocument();
-    expect(decisionBox).toHaveTextContent('확인 필요');
-    expect(decisionBox).toHaveTextContent('소매산을 함께 확인해 주세요.');
-    expect(decisionBox).not.toHaveTextContent('시접 여유도 점검하세요.');
-    expect(decisionBox).toHaveTextContent('외 1개');
-    const warningEl = decisionBox.querySelector('[data-part="cut-warning-summary"]');
-    expect(warningEl).toHaveAttribute(
+    expect(decisionBox).toHaveTextContent(`확인 필요${title}취소적용↵`);
+    expect(decisionBox).not.toHaveTextContent('소매산을 함께 확인해 주세요.');
+    expect(within(decisionBox).getByText('확인 필요')).toHaveAttribute(
       'title',
       '소매산을 함께 확인해 주세요. 시접 여유도 점검하세요.\n노치 위치를 확인해 주세요.',
     );

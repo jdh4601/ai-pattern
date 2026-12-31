@@ -73,7 +73,7 @@ test('F5 안과 암홀 묶음을 화면에서 적용하고 한 번에 취소하�
       await expect(dialog).toHaveCount(0);
       await expect(page.getByRole('complementary', { name: '도우미' }).getByText(`${i + 1} / ${CASES.length}`, { exact: true }), title).toBeVisible();
       const original = await outlines();
-      await page.getByRole('button', { name: '적용하기' }).click();
+      await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
       await expect(page.getByText('패턴 적용 완료'), title).toBeVisible();
       const applied = await outlines();
       expect(applied, title).not.toBe(original);
@@ -98,7 +98,7 @@ test('F5 안과 암홀 묶음을 화면에서 적용하고 한 번에 취소하�
     await compare.click();
     await expect(cards).toHaveCount(CASES.length);
     await cards.nth(2).click();
-    await page.getByRole('button', { name: '적용하기' }).click();
+    await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
     await expect(page.getByText('패턴 적용 완료')).toBeVisible();
   } finally {
     await app.close();
@@ -116,7 +116,7 @@ test('금지한 암홀·소매산 묶음은 이유를 알리고 적용할 수 �
     await ask(page, '가봉 수정안을 비교해 주세요');
     await page.getByRole('button', { name: /가봉 수정 안 보기/ }).click();
     await expect(page.getByText(/팔을 들기 더 어려워져 묶을 수 없습니다/).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: '적용하기' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' })).toHaveCount(0);
   } finally {
     await app.close();
   }

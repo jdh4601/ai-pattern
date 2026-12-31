@@ -14,7 +14,7 @@ async function createConversation(desktop: RunningApp) {
   await expect(conversation(page)).toContainText('카라 심지 두께와 원단 탄성 회복률을 확인하세요.');
   await ask(page, second);
   await page.getByRole('button', { name: /몸판 기장 3cm 줄이기/ }).click();
-  await page.getByRole('button', { name: '적용하기' }).click();
+  await page.getByRole('group', { name: '선택한 해결안' }).getByRole('button', { name: '적용' }).click();
   const thread = conversation(page);
   await expect(thread.getByRole('status')).toHaveText('패턴 적용 완료');
   await expect(thread.getByText('74.0', { exact: true })).toHaveCount(2);

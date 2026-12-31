@@ -5,7 +5,7 @@ import { computePieceDiff, diffPolyline, type PieceDiff } from './preview-diff';
 import { IDENTITY_MATRIX, applyPlacement, piecePlacementMap, type Matrix } from './viewport';
 
 interface Entry { card: SolutionCard; index: number }
-interface Group { title: string; entries: readonly Entry[] }
+interface Group { entries: readonly Entry[] }
 
 /** Keep the target, operation, and order of bundled adjustments; ignore the magnitude of each adjustment. */
 function methodKey(adjustment: SolutionPreview['adjustment']): string {
@@ -27,11 +27,7 @@ export function compareGroups(cards: readonly SolutionCard[]): readonly Group[] 
     if (group) group.push(entry);
     else groups.set(key, [entry]);
   });
-  return [...groups.values()].map(entries => {
-    const title = entries[0]!.card.title;
-    const method = title.replace(/[+−-]?\d+(?:\.\d+)?\s*(?:mm|cm|㎜|㎝)(?=\s|[가-힣]|$)/gi, '').replace(/\s+/g, ' ').trim();
-    return { entries, title: entries.length === 1 ? title : `${method || title} · ${entries.length}개 조정량` };
-  });
+  return [...groups.values()].map(entries => ({ entries }));
 }
 
 export interface ComparedRow { label: string; before: string; after: string; change?: string }
