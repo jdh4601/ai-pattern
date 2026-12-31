@@ -100,6 +100,16 @@ test('small kinks inside a side seam are added up from the opened drawing', () =
   expect(second!.warnings.join(' ')).toMatch(/옆선 안에 원본보다 \d\.\d° 꺾임/);
 });
 
+test.each([[10], [-10]])('a shoulder slope of one piece by %d mm is refused with the amount that works', (mm) => {
+  const before = openTemplate(POLO), slope = (amount: number): Adjustment => ({ kind: 'change-shoulder-slope', mm: amount, pieceNames: [pieceEnding(before, 'FR').name] });
+  const amount = (session: PatternSession) => { const result = engine.preview(session, slope(mm)); return Number(/이 도면에서는 ([+-]?\d+)mm까지/.exec(result.ok ? '' : result.error.message)![1]); };
+  expect(engine.preview(before, slope(amount(before))).ok).toBe(true);
+  expect(engine.preview(before, slope(amount(before) + Math.sign(mm))).ok).toBe(false);
+  // Less is left after the first change.
+  const second = unwrap(engine.preview(before, slope(mm / 2))).after;
+  expect(Math.abs(amount(second))).toBeLessThan(Math.abs(amount(before)));
+});
+
 test('a step of a compound may go beyond the limit when a later one comes back', () => {
   const before = openTemplate(POLO), [front, back] = ['FR', 'BK'].map((ending) => pieceEnding(before, ending).name);
   const uneven = unwrap(engine.preview(before, { kind: 'change-shoulder-slope', mm: 3, pieceNames: [front!] }));

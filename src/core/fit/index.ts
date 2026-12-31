@@ -1,5 +1,6 @@
 import type { Measurements, PatternError, PatternPiece, PatternSession, SeamCheck, SeamPair, SingleAdjustment } from '../../shared/pattern';
 import { err, ok, type Result } from '../../shared/result';
+import { amountText, largestAmount } from '../amount';
 import { safePiece } from '../armhole-shape';
 import { parseDxf, serializeDxf, type DxfDocument } from '../dxf/document';
 import { CUT_LINE_NOTE, type Measured } from '../measured-notes';
@@ -57,9 +58,11 @@ function keepsRest(before: PatternSession, after: PatternSession, kind: BodyFitA
   return (Object.keys(old) as (keyof Measurements)[]).every((key) => FREE[kind].has(key) || Math.abs(old[key] - next[key]) <= DRAWN);
 }
 
+const shoulderGap = (seams: readonly SeamCheck[]) => seams.find((gap) => gap.pair.kind === 'shoulder' && judgeGap(gap, SEAM) === 'unresolved');
+
 /** Moving the seam line leaves the sewn shape alone, so an angle there is not new. The seam check still mentions it. */
 export function seamProblem(seams: readonly SeamCheck[], kind?: FitAdjustment['kind']): string | null {
-  const shoulder = seams.find((gap) => gap.pair.kind === 'shoulder' && judgeGap(gap, SEAM) === 'unresolved');
+  const shoulder = shoulderGap(seams);
   if (shoulder) return `앞뒤 어깨선 길이의 차이가 ${shoulder.isFromOriginal ? '원본보다' : '새로'} ${Math.abs(shoulder.newGap).toFixed(2)}mm 생겨 기준인 ${SEAM[1]}mm를 넘습니다. 조정량을 줄이거나 앞판과 뒤판을 함께 수정해 주세요.`;
   if (kind === 'shift-shoulder-seam') return null;
   const joint = seams.filter(({ pair }) => pair.kind === 'shoulder').flatMap(({ joints }) => joints).find(({ status }) => status === 'unresolved');
@@ -137,8 +140,10 @@ export function adjustFit(before: PatternSession, adjustment: FitAdjustment, fir
   const whole = withSleeves(before, body.value, caps, broken);
   const after = (whole ?? body.value).session;
   if (!keepsRest(before, after, adjustment.kind)) return refuse('목둘레나 카라 길이가 함께 바뀌어 수정하지 않았습니다. 조정량을 줄여 주세요.');
-  const seam = seamProblem(checkSeams(before, after).seams, adjustment.kind);
-  if (seam) return refuse(seam);
+  const { seams } = checkSeams(before, after), seam = seamProblem(seams, adjustment.kind);
+  if (seam) {
+    return refuse(shoulderGap(seams) ? `${seam} ${amountText(largestAmount(mm, (less) => adjustFit(before, { ...adjustment, mm: less }, first).ok))}` : seam);
+  }
   const measured = adjustment.kind === 'shift-shoulder-seam' ? 'line-gap' : whole ? 'cap-fitted' : 'cap-left';
   return ok({ after, warnings: [CUT_LINE_NOTE, ...notesFor(adjustment, before, whole !== null)], measured: [{ kind: measured, pieceNames }] });
 }
