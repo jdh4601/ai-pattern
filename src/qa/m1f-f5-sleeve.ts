@@ -146,7 +146,12 @@ export function describeSleeve(file: string, name: string): void {
       }
       expect(wrong.slice(0, 4)).toEqual([]);
     });
+  });
+}
 
+/** Kept apart from `describeSleeve` so that each test file stays fast. */
+export function describeRepeated(file: string, name: string): void {
+  describe(`F5 ${file} ${name}`, () => {
     // The rule compares with the original drawing, so that several small changes cannot pass the limit together.
     test('같은 방향으로 나눠 적용해도 원본 도면 기준의 이음각 한도를 넘지 않는다', () => {
       const source = templateText(file), over: string[] = [];
