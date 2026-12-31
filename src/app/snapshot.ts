@@ -99,6 +99,8 @@ const card = z.object({
       pieces: z.array(comparison.extend({ name: z.string(), part: z.enum(['body', 'sleeve']), copies: z.number() })),
     }).optional(),
     warnings: z.array(z.string()),
+    /** Not saved by the first builds of version 3. */
+    cutWarnings: z.array(z.string()).optional(),
   }),
 });
 const question = z.object({

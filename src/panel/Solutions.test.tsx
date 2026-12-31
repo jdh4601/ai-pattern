@@ -282,3 +282,14 @@ test.each([10, 20])('navigates and displays %d solutions cleanly in the pager an
   expect(within(earlier).getByText(`${total} / ${total}`)).toBeVisible();
   expect(within(earlier).getAllByRole('listitem')).toHaveLength(total);
 });
+
+test('notes that affect cutting stand above the description with a label, and the others stay below', () => {
+  const warnings = ['소매를 맞추지 못했습니다.', '재단선 기준으로 계산했습니다.'];
+  const noisy = card({ kind: 'match-collar' }, matched, { description: ['설명 첫 줄'] }, { warnings, cutWarnings: [warnings[0]!] });
+  renderPanel({ view: solutions([noisy]) });
+  const urgent = screen.getByRole('region', { name: '확인 필요' });
+  expect(within(urgent).getAllByRole('listitem').map((item) => item.textContent)).toEqual([warnings[0]]);
+  expect(urgent.compareDocumentPosition(screen.getByText('설명 첫 줄')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const rest = screen.getByRole('region', { name: '확인할 점' });
+  expect(within(rest).getAllByRole('listitem').map((item) => item.textContent)).toEqual([warnings[1]]);
+});

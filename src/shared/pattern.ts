@@ -277,6 +277,8 @@ export interface SolutionPreview {
   seamQuestions?: readonly SeamQuestion[];
   /** Korean notes about notches, seam allowance or the placket. */
   warnings: readonly string[];
+  /** Those of `warnings` that affect cutting, such as a cap that could not be fitted. They are shown first. */
+  cutWarnings?: readonly string[];
 }
 
 export type SnapMode = 'endpoint' | 'free' | 'intersection' | 'midpoint';

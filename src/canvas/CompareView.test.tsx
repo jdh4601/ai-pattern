@@ -103,3 +103,9 @@ test.each([
     expect(placed.y).toBeLessThanOrEqual(y + height);
   }
 });
+
+test('a solution with a note that affects cutting shows it in one line', () => {
+  const list = cards(2).map((card, i) => ({ ...card, preview: { ...card.preview, warnings: ['소매를 맞추지 못했습니다.', '시접 안내'], ...(i === 0 && { cutWarnings: ['소매를 맞추지 못했습니다.'] }) } }));
+  render(<CompareView cards={list} index={0} onSelect={jest.fn()} onClose={jest.fn()} />);
+  expect(screen.getAllByText('확인 필요: 소매를 맞추지 못했습니다.')).toHaveLength(1);
+});
