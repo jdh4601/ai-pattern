@@ -1,3 +1,5 @@
+import { useRef, useState } from 'react';
+
 import type { DesktopApi, OpenedDxf } from '../../shared/desktop';
 import { seamEngine } from '../../core';
 import type { ConfirmedSeam, OpenOptions, PatternEngine, PatternSession, PieceDirections, SeamEngine, SeamPair } from '../../shared/pattern';
@@ -96,19 +98,11 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
     screen.showDialog({ name: 'piece-status', pattern: document.session.pattern, states: pieceStates(engine, document.session) });
   };
 
-  const rememberDirections = async (documentId: string, pieceUp: PieceDirections) => {
-    try {
-      await desktop.saveDirections(documentId, pieceUp);
-    } catch (error) {
-      screen.reportFailure('확인한 방향을 저장하지 못했습니다. 이 파일을 다시 열면 방향을 다시 확인해 주세요.', error);
-    }
-  };
-
   /**
    * Reads the original again and repeats the changes made so far, because they depend on which end is up.
    * The dialog stays until everything is ready, so the unchanged original is never on screen in between.
    */
-  const reopen = async (added: OpenOptions, isStillWanted: () => boolean, onReady: (documentId: string) => void, failed: string) => {
+  const reopen = async (added: OpenOptions, isStillWanted: () => boolean, onReady: () => void, failed: string) => {
     const { document, versionHistory: history, step } = screen.latestState();
     if (!document || !history || isPending(step)) return;
     const opened = engine.open(history.root.source, { ...document.session.options, ...added });
@@ -118,33 +112,55 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
     const untouched = { ...history, root, entries: history.entries.map(({ record }) => ({ record })) };
     const result = await replayVersion(untouched, history.currentId, engine, isCurrent);
     if (result.cancelled || !isCurrent()) return;
-    onReady(document.id);
+    onReady();
     screen.dispatch({ type: 'reidentified', session: root });
     screen.dispatch({ type: 'version-replayed', root, result });
     if (result.failedId) screen.showNotice(failed);
     else screen.dispatch({ type: 'go-version', id: history.currentId });
   };
 
+  const [isSaving, setIsSaving] = useState(false);
+  // Two clicks can arrive before the buttons are seen as disabled.
+  const saving = useRef(false);
+
+  /**
+   * Saves an answer before the screen shows it, so that closing the app right after cannot lose it.
+   * A failed save is told, and the answer still counts while the file is open.
+   */
+  const saveThenReopen = async (added: OpenOptions, save: (documentId: string) => Promise<void>, onReady: () => void,
+    replayFailed: string, saveFailed: string) => {
+    const { document, versionHistory: history, step } = screen.latestState();
+    if (saving.current || !document || !history || isPending(step)) return;
+    const readable = engine.open(history.root.source, { ...document.session.options, ...added });
+    if (!readable.ok) { screen.showDialog(null); screen.showNotice(readable.error.message); return; }
+    saving.current = true;
+    setIsSaving(true);
+    let failure: { error: unknown } | null = null;
+    try {
+      await save(document.id);
+    } catch (error) {
+      failure = { error };
+    }
+    if (screen.latestState().document?.id === document.id) await reopen(added, () => true, onReady, replayFailed);
+    saving.current = false;
+    setIsSaving(false);
+    if (failure) screen.reportFailure(saveFailed, failure.error);
+  };
+
   const assignDirections = async (pieceUp: PieceDirections) => {
     const shown = screen.latestDialog();
     const options = screen.latestState().document?.session.options;
     if (!shown) return;
-    await reopen({ pieceUp: { ...options?.pieceUp, ...pieceUp } }, () => screen.latestDialog() === shown, (documentId) => {
-      screen.showDialog(null);
-      void rememberDirections(documentId, pieceUp);
-    }, '바뀐 방향으로는 이전 수정을 다시 만들 수 없어 원본을 표시합니다.');
+    await saveThenReopen({ pieceUp: { ...options?.pieceUp, ...pieceUp } }, (documentId) => desktop.saveDirections(documentId, pieceUp),
+      () => { if (screen.latestDialog() === shown) screen.showDialog(null); },
+      '바뀐 방향으로는 이전 수정을 다시 만들 수 없어 원본을 표시합니다.',
+      '확인한 방향을 저장하지 못했습니다. 이 파일을 다시 열면 방향을 다시 확인해 주세요.');
   };
 
-  const rememberSeams = async (documentId: string, seamPairs: readonly ConfirmedSeam[]) => {
-    try {
-      await desktop.saveSeams(documentId, seamPairs);
-    } catch (error) {
-      screen.reportFailure('확인한 봉제선을 저장하지 못했습니다. 이 파일을 다시 열면 짝을 다시 확인해 주세요.', error);
-    }
-  };
-
-  const applySeams = (seamPairs: readonly ConfirmedSeam[]) => void reopen({ seamPairs }, () => true,
-    (documentId) => void rememberSeams(documentId, seamPairs), '확인한 짝으로는 이전 수정을 다시 만들 수 없어 원본을 표시합니다.');
+  const applySeams = (seamPairs: readonly ConfirmedSeam[]) => void saveThenReopen({ seamPairs },
+    (documentId) => desktop.saveSeams(documentId, seamPairs), () => undefined,
+    '확인한 짝으로는 이전 수정을 다시 만들 수 없어 원본을 표시합니다.',
+    '확인한 봉제선을 저장하지 못했습니다. 이 파일을 다시 열면 짝을 다시 확인해 주세요.');
 
   /** Returns why the lines cannot be a seam. The drawing is then read again, as with the directions. */
   const confirmSeam: SeamEngine['confirmSeam'] = (session, kind, a, b) => {
@@ -155,5 +171,5 @@ export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Scr
 
   const removeSeam = (session: PatternSession, pair: SeamPair) => applySeams(seamEngine.removeSeam(session, pair));
 
-  return { open, openFile, chooseOpenOptions, assignRoles, showPieceStatus, assignDirections, confirmSeam, removeSeam };
+  return { open, openFile, chooseOpenOptions, assignRoles, showPieceStatus, assignDirections, confirmSeam, removeSeam, isSaving };
 }

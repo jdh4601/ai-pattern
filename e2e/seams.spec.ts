@@ -143,3 +143,36 @@ test('원본에 있던 차이는 수정하기 전에 봉제선 확인 상자에�
     await app.close();
   }
 });
+
+/** Makes the main process take long to save seam answers, as on a slow disk. */
+const slowSeamSave = ({ app }: RunningApp) => app.evaluate(({ ipcMain }) => {
+  type Handler = (...args: unknown[]) => unknown;
+  const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers;
+  const save = handlers.get('saveSeams')!;
+  handlers.set('saveSeams', async (...args) => {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    return save(...args);
+  });
+});
+
+test('저장이 느려도, 화면이 바뀐 뒤 바로 앱을 닫으면 확인한 짝이 남아 있다', async () => {
+  const first = await startApp();
+  try {
+    await importTemplate(first, 'MEN_CLASSIC_TEE.DXF');
+    await slowSeamSave(first);
+    await first.page.getByRole('button', { name: '봉제선 확인 2개' }).click();
+    const box = first.page.getByRole('dialog', { name: '봉제선 짝 확인' });
+    await box.getByRole('radio').first().check();
+    await box.getByRole('button', { name: '이 짝으로 확인' }).click();
+    await expect(first.page.getByRole('button', { name: '봉제선 확인 1개' })).toBeVisible({ timeout: 15_000 });
+  } finally {
+    await first.app.close();
+  }
+  const second = await startApp(first.folder);
+  try {
+    await importTemplate(second, 'MEN_CLASSIC_TEE.DXF');
+    await expect(second.page.getByRole('button', { name: '봉제선 확인 1개' })).toBeVisible();
+  } finally {
+    await second.app.close();
+  }
+});

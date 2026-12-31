@@ -106,7 +106,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
               <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions} confirmed={confirmedSeams} originals={originals}
                 onRemove={(pair) => workspace.removeSeam(document.session, pair)}
                 cautions={(kind, a, b) => seamEngine.cautionsFor(document.session, kind, a, b)}
-                selection={selectedEdges(selection)} isBusy={isPending(step)} onClose={() => setSeamsFor(null)}
+                selection={selectedEdges(selection)} isBusy={isPending(step) || workspace.isSaving} onClose={() => setSeamsFor(null)}
                 onConfirm={(kind, a, b) => {
                   const confirmed = workspace.confirmSeam(document.session, kind, a, b);
                   return confirmed.ok ? null : confirmed.error.message;
@@ -115,19 +115,19 @@ export function App({ desktop }: { desktop: DesktopApi }) {
           </div>
           <StatusBar tool={tool} message={comparing ? '해결안을 골라 비교 화면에서 돌아갈 수 있습니다' : statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode}>
             {document && hasSeamBox && (
-              <button type="button" className={styles.pieces} disabled={isPending(step)}
+              <button type="button" className={styles.pieces} disabled={isPending(step) || workspace.isSaving}
                 onClick={() => setSeamsFor(seamsFor === document.id ? null : document.id)}>
                 {needed > 0 ? `봉제선 확인 ${needed}개` : '봉제선 확인'}
               </button>
             )}
             {document && !hasSeamBox && unknown.main > 0 && (
-              <button type="button" className={styles.pieces} disabled={isPending(step)} onClick={workspace.showPieceStatus}>
+              <button type="button" className={styles.pieces} disabled={isPending(step) || workspace.isSaving} onClick={workspace.showPieceStatus}>
                 봉제선 확인은 방향 확인 뒤에
               </button>
             )}
             {document && (
               <button type="button" className={`${styles.pieces} ${unknown.main > 0 ? styles.needsAnswer : ''}`}
-                disabled={isPending(step)} onClick={workspace.showPieceStatus}>
+                disabled={isPending(step) || workspace.isSaving} onClick={workspace.showPieceStatus}>
                 {statusLabel}
               </button>
             )}
