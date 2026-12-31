@@ -28,12 +28,33 @@ function along(line: readonly Point[], q: Point): { at: number; off: number } {
   return best;
 }
 
-/** Which saved vertices are the cap and which are the cuff, decided from the original drawing only. */
-function partsOf(piece: PatternPiece, saved: readonly Point[]) {
+/**
+ * Which saved vertices are the cap and which are the cuff, decided from the original drawing only.
+ * A cuff can be split into several edges, so its corners are where the two side seams from the underarms end.
+ */
+export function partsOf(piece: PatternPiece, saved: readonly Point[]) {
   const lines = piece.edges.map(edge => edge.points.map(p => nearest(saved, p)));
   const cap = [...lines].sort((a, b) => b.length - a.length)[0]!;
-  const level = (line: number[]) => line.reduce((sum, i) => sum + saved[i]!.x * piece.up!.x + saved[i]!.y * piece.up!.y, 0) / line.length;
-  const cuff = lines.filter(line => dist(saved[line[0]!]!, saved[line.at(-1)!]!) > 1).sort((a, b) => level(a) - level(b))[0]!;
+  // Edges of no length, such as GMH1006 has beside a cut point, are no part of any side.
+  const rest = new Set(lines.filter(line => line !== cap && line.some(i => dist(saved[i]!, saved[line[0]!]!) >= 0.5)));
+  const same = (i: number, j: number) => dist(saved[i]!, saved[j]!) < 0.5;
+  const down = (from: number, to: number) => {
+    const d = minus(saved[to]!, saved[from]!);
+    return -(d.x * piece.up!.x + d.y * piece.up!.y) / Math.hypot(d.x, d.y);
+  };
+  /** Follows edges from an underarm while they run down, or are a small step such as the one of GMH1006 FLS. */
+  const cornerBelow = (underarm: number): number => {
+    for (const line of rest) {
+      const ordered = same(line[0]!, underarm) ? line : same(line.at(-1)!, underarm) ? [...line].reverse() : null;
+      const end = ordered?.at(-1);
+      if (end === undefined || same(end, underarm) || (down(underarm, end) < 0.7 && dist(saved[underarm]!, saved[end]!) > 30)) continue;
+      rest.delete(line);
+      return cornerBelow(end);
+    }
+    return underarm;
+  };
+  const [from, to] = [cornerBelow(cap[0]!), cornerBelow(cap.at(-1)!)];
+  const cuff = [from, ...[...rest].flat().filter(i => !same(i, from) && !same(i, to)), to];
   return { cap, cuff };
 }
 
