@@ -7,7 +7,7 @@ import { COLLAR_RATIO } from '../src/shared/collar';
 import type { DesktopApi } from '../src/shared/desktop';
 import type { Adjustment, Measurements } from '../src/shared/pattern';
 import { conversationId, conversationRecord } from './conversations';
-import { directionsSchema } from './file-notes';
+import { directionsSchema, seamsSchema } from './file-notes';
 import { makeVersionRecordSchema, versionScope } from './version-history';
 
 /** The preload script turns dropped files into paths, which the page itself never sees. */
@@ -128,6 +128,7 @@ export const ARGUMENTS: { readonly [Name in keyof DesktopHandlers]: z.ZodType<Pa
   suggestExportName: z.tuple([id]),
   saveDxf: z.tuple([id, z.string().max(1000), z.string().max(60_000_000)]),
   saveDirections: z.tuple([id, directionsSchema]),
+  saveSeams: z.tuple([id, seamsSchema]),
   pickAttachments: z.tuple([z.enum(['files', 'folder'])]),
   attachDropped: z.tuple([z.array(z.string().max(4096).refine((file) => path.isAbsolute(file))).min(1).max(1000)]),
   removeAttachment: z.tuple([id]),

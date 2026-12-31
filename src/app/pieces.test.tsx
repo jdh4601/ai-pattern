@@ -2,11 +2,11 @@
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
-import { patternEngine } from '../core';
+import { patternEngine, seamEngine } from '../core';
 import { block, garment, jacket, poly } from '../core/sample';
-import { templateText } from '../core/testing-templates';
+import { openConfirmed, templateText } from '../core/testing-templates';
 import type { DesktopApi, MenuCommand } from '../shared/desktop';
-import type { PatternSession, PieceDirections } from '../shared/pattern';
+import type { ConfirmedSeam, PatternSession, PieceDirections } from '../shared/pattern';
 import { mixedJacket } from '../qa/m0-dxf';
 import { ok } from '../shared/result';
 import { App } from './App';
@@ -19,10 +19,10 @@ beforeAll(() => {
 const saveDirections = jest.fn(async () => undefined);
 beforeEach(() => { saveDirections.mockClear(); });
 
-async function openFile(text: string, pieceUp?: PieceDirections) {
+async function openFile(text: string, pieceUp?: PieceDirections, seamPairs?: readonly ConfirmedSeam[]) {
   let onMenu: (command: MenuCommand) => void = () => undefined;
   const desktop = {
-    openDxf: async () => ok({ documentId: 'd', fileName: 'a.dxf', text, ...(pieceUp && { pieceUp }) }),
+    openDxf: async () => ok({ documentId: 'd', fileName: 'a.dxf', text, ...(pieceUp && { pieceUp }), ...(seamPairs && { seamPairs }) }),
     listConversations: async () => [], saveConversation: async () => undefined,
     saveDirections, loadVersionHistory: async () => [], appendVersion: async () => undefined, onAiDraft: () => () => undefined,
     onMenuCommand: (listener: typeof onMenu) => { onMenu = listener; return () => undefined; },
@@ -180,4 +180,15 @@ test('the changes of the shoulder and balance that do not work are listed with t
   const row = openDialog(/^조각 상태/).getByRole('listitem', { name: 'GMX1416S18FR' });
   expect(row).toHaveTextContent('할 수 없는 수정: 어깨 경사, 어깨선 위치, 앞뒤 기장 밸런스');
   expect(row).toHaveTextContent('‘GMX1416S18FR’에서 어깨선과 암홀을 구분할 수 없습니다.');
+});
+
+test('seams confirmed earlier are given to the engine with the file', async () => {
+  const text = templateText('clo-pattern.dxf'), session = openConfirmed(text), pieceUp = session.options.pieceUp!;
+  const { kind, a, b } = seamEngine.measureSeams(session).questions[0]!.options![0]!;
+  const confirmed = seamEngine.confirmSeam(session, kind, a, b);
+  if (!confirmed.ok) throw new Error(confirmed.error.message);
+  const read = jest.spyOn(patternEngine, 'open');
+  await openFile(text, pieceUp, confirmed.value);
+  expect(read).toHaveBeenCalledWith(text, { pieceUp, seamPairs: confirmed.value });
+  read.mockRestore();
 });

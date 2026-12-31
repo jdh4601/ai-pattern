@@ -47,7 +47,9 @@ export function checkMeasurements(engine: PatternEngine, screen: Screen, session
 
 export function useFiles(desktop: DesktopApi, engine: PatternEngine, screen: Screen, stopRequest: (requestId: string) => Promise<void>) {
   const openFile = (file: OpenedDxf, options: OpenOptions = {}) => {
-    const opened = engine.open(file.text, file.pieceUp ? { ...options, pieceUp: file.pieceUp } : options);
+    const opened = engine.open(file.text, {
+      ...options, ...(file.pieceUp ? { pieceUp: file.pieceUp } : {}), ...(file.seamPairs ? { seamPairs: file.seamPairs } : {}),
+    });
     if (!opened.ok) {
       const { code, message, sizes = [] } = opened.error;
       const canChoose = code === 'size-required' || code === 'size-not-found' || code === 'unknown-units';

@@ -3,9 +3,12 @@ import path from 'node:path';
 
 import { createFileNotes, withDirections } from './file-notes';
 import { createDxfFiles } from './dxf-files';
+import type { ConfirmedSeam } from '../src/shared/pattern';
 import { captureLog, createFakeDialogs, makeDirectory } from './testing';
 
 const A = 'a'.repeat(64), B = 'b'.repeat(64);
+const line = (pieceId: string) => ({ pieceId, start: 1, count: 4, of: 20, copies: 1 });
+const SIDE: ConfirmedSeam = { kind: 'side', a: [line('Front_M')], b: [{ ...line('Back_M'), isReversed: true }] };
 let log: ReturnType<typeof captureLog>;
 beforeEach(() => { log = captureLog(); });
 afterEach(() => log.mockRestore());
@@ -82,4 +85,40 @@ it('a confirmed direction comes back with the same file and with its export, but
   await writeFile(file('b.dxf'), 'CHANGED IN ANOTHER CAD');
   expect((await open('b.dxf')).pieceUp).toBeUndefined();
   await expect(api.saveDirections('unknown', { Front_M: 'down' })).rejects.toThrow();
+});
+
+it('confirmed seams are stored beside the directions, and the latest list is the whole answer', async () => {
+  const directory = await makeDirectory(), notes = createFileNotes(directory);
+  await notes.addDirections(A, { Front_M: 'down' });
+  await notes.saveSeams(A, [SIDE]);
+  expect(await createFileNotes(directory).seams(A)).toEqual([SIDE]);
+  expect(await notes.directions(A)).toEqual({ Front_M: 'down' });
+  await notes.saveSeams(A, []);
+  expect(await notes.seams(A)).toEqual([]);
+});
+
+it.each([[{ ...SIDE, kind: 'pocket' }], [{ ...SIDE, b: [] }], [{ ...SIDE, a: [{ ...line('Front_M'), start: -1 }] }]])('refuses to store what is no seam: %j', async (seam) => {
+  const notes = createFileNotes(await makeDirectory());
+  await expect(notes.saveSeams(A, [seam as ConfirmedSeam])).rejects.toThrow();
+  expect(await notes.seams(A)).toEqual([]);
+});
+
+it('a confirmed seam comes back with the same file and with its export', async () => {
+  const folder = await makeDirectory(), file = (name: string) => path.join(folder, name);
+  await writeFile(file('a.dxf'), 'ORIGINAL');
+  const dialogs = createFakeDialogs(), api = withDirections(createDxfFiles(dialogs), createFileNotes(file('notes')));
+  const open = async (name: string) => {
+    dialogs.openFiles.mockResolvedValueOnce([file(name)]);
+    const opened = await api.openDxf();
+    if (!opened.ok) throw new Error(opened.error.message);
+    return opened.value;
+  };
+  const first = await open('a.dxf');
+  expect(first).not.toHaveProperty('seamPairs');
+  await api.saveSeams(first.documentId, [SIDE]);
+  dialogs.saveFile.mockResolvedValueOnce(file('b.dxf'));
+  await api.saveDxf(first.documentId, 'b.dxf', 'CHANGED');
+  expect((await open('a.dxf')).seamPairs).toEqual([SIDE]);
+  expect((await open('b.dxf')).seamPairs).toEqual([SIDE]);
+  await expect(api.saveSeams('unknown', [SIDE])).rejects.toThrow();
 });
