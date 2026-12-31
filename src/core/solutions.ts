@@ -181,10 +181,10 @@ function change(before: PatternSession, adjustment: Adjustment, first = before):
 /** `first` is the drawing before every step of a compound. */
 function apply(before: PatternSession, adjustment: Adjustment, first = before): Result<Draft, PatternError> {
   if (adjustment?.kind === 'change-width') {
-    const result = adjustWidth(before, adjustment);
+    const result = adjustWidth(before, adjustment, first);
     if (!result.ok) return result;
-    const { after, width, warnings } = result.value;
-    return ok({ adjustment, before, after, width, warnings, pieceLengths: [],
+    const { after, width, warnings, measured } = result.value;
+    return ok({ adjustment, before, after, width, warnings, measured, pieceLengths: [],
       measurementsBefore: before.measurements.ok ? before.measurements.value : null,
       measurementsAfter: after.measurements.ok ? after.measurements.value : null,
       changedEdges: changes(before.pattern, after.pattern) });

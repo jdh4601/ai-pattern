@@ -80,6 +80,11 @@ test('an explicitly selected sleeve with an unrecognised name can be measured fr
   expect(preview.width!.pieces[0]!.after - preview.width!.pieces[0]!.before).toBeCloseTo(5, 3);
 });
 
+test('a sleeve without an armhole in the drawing keeps its cap, and that is to be settled before cutting', () => {
+  const { cutWarnings } = unwrap(engine.preview(unwrap(engine.open(sleeveFile())), change(5, ['Upper_Sleeve'], 'sleeve')));
+  expect(cutWarnings!.join(' ')).toMatch(/‘Upper_Sleeve’와 맞물리는 암홀을 확인할 수 없어 소매산을 맞추지 않았습니다/);
+});
+
 test('width measurements and changed side seams are shown without a neck measurement', () => {
   const before = unwrap(engine.open(sleeveFile()));
   const preview = unwrap(engine.preview(before, change(5, ['Upper_Sleeve'], 'sleeve')));
