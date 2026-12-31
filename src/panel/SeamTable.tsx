@@ -61,10 +61,19 @@ function namesInTable(seams: readonly SeamCheck[]): ReadonlyMap<string, string> 
 const largest = (sections: SeamCheck['sections']): number =>
   sections.reduce((found, { after }) => (Math.abs(after.difference) > Math.abs(found) ? after.difference : found), 0);
 
+/** Which side has notches that the other side does not answer. */
+function lonelyNotches({ pair, unmatchedNotches }: SeamCheck, start: string): readonly string[] {
+  if (!unmatchedNotches) return [];
+  const sides = (['a', 'b'] as const).filter((side) => unmatchedNotches[side] > 0)
+    .map((side) => `${pair[side].map(({ pieceName }) => pieceName.slice(start.length)).join(' + ')} ${unmatchedNotches[side]}개`);
+  return sides.length > 0 ? [`짝 없는 노치: ${sides.join(', ')}`] : [];
+}
+
 function SeamItem({ seam, start, name }: { seam: SeamCheck; start: string; name: string }) {
   const { before, after, joints, bend, note } = seam;
   const status = statusOf(seam);
   const notes = [
+    ...lonelyNotches(seam, start),
     ...(seam.sections.length > 1 ? [`노치 구간 ${seam.sections.length}개 중 최대 차이 ${mm(largest(seam.sections))} mm`] : []),
     ...joints.filter((joint) => joint.status !== 'ok').map(({ at, change }) => `${at} 각도 ${mm(Math.abs(change))}° 변화`),
     ...(bend && bend.status !== 'ok' ? [`봉제선 안쪽 새 꺾임 ${mm(Math.abs(bend.change))}°`] : []),

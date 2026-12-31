@@ -68,3 +68,9 @@ test('two seams with the same name and pieces are told apart by their place on t
   expect(screen.getByRole('listitem', { name: '옆선 (도면 왼쪽)' })).toBeInTheDocument();
   expect(screen.getByRole('listitem', { name: '옆선 (도면 오른쪽)' })).toBeInTheDocument();
 });
+
+test('notches without a partner are told with the pieces that have them', () => {
+  render(<SeamTable seams={[check({ unmatchedNotches: { a: 1, b: 0 } })]} questions={[]} />);
+  expect(items()[0]).toHaveTextContent('짝 없는 노치: FR 1개');
+  expect(items()[0]).not.toHaveTextContent('BK 0개');
+});
