@@ -1,7 +1,7 @@
 import type { Measurements, Pattern, PatternError, PatternPiece, PatternSession, Point, SeamPair, SingleAdjustment } from '../../shared/pattern';
 import { err, ok, type Result } from '../../shared/result';
 import { axis, isSleeve } from '../armhole-shape';
-import { applyWarp, area, matchesWarp, projectedShift, type OutlineWarp } from '../armhole-warp';
+import { applyWarp, area, matchesWarp, projectedShift, reachAfterSteps, type OutlineWarp } from '../armhole-warp';
 import { parseDxf, serializeDxf, type DxfDocument } from '../dxf/document';
 import { add, blockFor, distance, dot, last, length, scale, sub, unit } from '../geometry';
 import { CUT_LINE_NOTE, type Measured } from '../measured-notes';
@@ -197,12 +197,14 @@ export function adjustSleeveCap(before: PatternSession, adjustment: SleeveCapAdj
   const preError = changedPieceError(doc.value, before.pattern, pieces);
   if (preError) return refuse(preError);
   const broken = brokenPieces(doc.value, before.pattern).filter((id) => !pieces.some((p) => p.id === id));
+  const firstDoc = first === before ? doc : parseDxf(first.source);
+  if (!firstDoc.ok) return firstDoc;
   let current = doc.value;
   const warps: OutlineWarp[] = [];
   for (const target of targets.value) {
     const { shape } = target, warp = solveCapWarp(target, mm);
     if (typeof warp === 'string') return refuse(warp);
-    const next = applyWarp(current, before.pattern, warp);
+    const next = applyWarp(current, before.pattern, warp, first === before ? undefined : reachAfterSteps(firstDoc.value, first.pattern, shape.piece.id));
     if (typeof next === 'string') return refuse(`‘${shape.piece.name}’ 조각: ${next}`);
     warps.push(warp);
     current = next;

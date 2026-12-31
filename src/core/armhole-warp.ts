@@ -282,8 +282,18 @@ const COPIES = '외곽선의 검증용 사본이 외곽선과 달라 함께 고�
 
 /** How far a copy may lie beside the outline, in millimetres. */
 const COPY_REACH = 1;
+/** Every step of a compound can move a copy a little further from the outline than it was in the file. */
+const STEP_DRIFT = 0.2;
 
-function consistentCopy(original: DxfDocument, doc: DxfDocument, pattern: Pattern, warp: OutlineWarp, factor: number) {
+/** The reach for a later step of a compound. A copy that was already too far away in the file gets no more. */
+export function reachAfterSteps(first: DxfDocument, pattern: Pattern, pieceId: string): number {
+  const block = blockFor(first, pattern, pieceId), piece = pattern.pieces.find(({ id }) => id === pieceId);
+  const copy = block && contour(block, 84, factorFor(pattern.units));
+  const isNear = copy && piece && copy.every((p) => gapTo(piece.outline, p) <= COPY_REACH);
+  return isNear ? COPY_REACH + STEP_DRIFT : COPY_REACH;
+}
+
+function consistentCopy(original: DxfDocument, doc: DxfDocument, pattern: Pattern, warp: OutlineWarp, factor: number, reach: number) {
   const block = blockFor(doc, pattern, warp.piece.id);
   if (!block || !connectedCopies(block, factor)) return false;
   if (!block.paths.some(path => path.layer === 84)) return true;
@@ -291,12 +301,12 @@ function consistentCopy(original: DxfDocument, doc: DxfDocument, pattern: Patter
   if (!copy || !old || !isSimple(copy)) return false;
   // Some files draw the copy as a finer curve beside the outline. It may not lie further away than before.
   const furthest = (points: readonly Point[], from: readonly Point[]) => Math.max(...points.map(p => gapTo(from, p)));
-  return furthest(copy, warp.outline) <= Math.min(COPY_REACH, furthest(old, warp.piece.outline)) + 0.1 &&
-    furthest(warp.outline, copy) <= Math.min(COPY_REACH, furthest(warp.piece.outline, old)) + 0.1;
+  return furthest(copy, warp.outline) <= Math.min(reach, furthest(old, warp.piece.outline)) + 0.1 &&
+    furthest(warp.outline, copy) <= Math.min(reach, furthest(warp.piece.outline, old)) + 0.1;
 }
 
 /** The changed document, or the reason in Korean. */
-export function applyWarp(doc: DxfDocument, pattern: Pattern, warp: OutlineWarp): DxfDocument | string {
+export function applyWarp(doc: DxfDocument, pattern: Pattern, warp: OutlineWarp, reach = COPY_REACH): DxfDocument | string {
   const block = blockFor(doc, pattern, warp.piece.id);
   if (!block) return COPIES;
   const factor = factorFor(pattern.units);
@@ -308,9 +318,9 @@ export function applyWarp(doc: DxfDocument, pattern: Pattern, warp: OutlineWarp)
     if (planned) return scale(planned[index]!, 1 / factor);
     if (!editable.has(path.layer)) return p;
     const point = scale(p, factor);
-    return scale(warp.move(point, path.layer === 1 ? 0.01 : path.layer === 84 ? COPY_REACH : 2), 1 / factor);
+    return scale(warp.move(point, path.layer === 1 ? 0.01 : path.layer === 84 ? reach : 2), 1 / factor);
   }, pattern.units === 'inch' ? 5 : 4);
-  return consistentCopy(doc, changed, pattern, warp, factor) ? changed : COPIES;
+  return consistentCopy(doc, changed, pattern, warp, factor, reach) ? changed : COPIES;
 }
 
 export function matchesWarp(warp: OutlineWarp, piece: PatternPiece) {

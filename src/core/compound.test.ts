@@ -116,6 +116,13 @@ test('a sleeve width in the same solution is not undone by the cap, and the new 
   }
 });
 
+test('a cap follows a shoulder slope that moved the copy of the sleeve outline a little', () => {
+  const before = openTemplate('SS17_M_POLO_REG_ASTM.DXF');
+  const pieceNames = ['FR', 'BK'].map((ending) => pieceEnding(before, ending).name);
+  const { seams } = unwrap(engine.preview(before, compound({ kind: 'change-shoulder-slope', mm: 5, pieceNames }, { kind: 'change-sleeve-cap', mm: -3, pieceNames: [pieceEnding(before, 'SL1').name] })));
+  expect(seams!.filter(({ pair }) => pair.kind === 'armhole-cap').map(({ status }) => status)).toEqual(['ok']);
+});
+
 test('a sleeve that is not named may not be left behind by an armhole in the same solution', () => {
   const before = openTemplate('GMX1016S18_AAMA.DXF');
   const steps = (mm: number) => compound({ kind: 'change-armhole', basis: 'depth', mm }, { kind: 'change-sleeve-cap', mm: -3, pieceNames: ['GMX1016S18SS'] });
