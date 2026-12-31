@@ -47,6 +47,12 @@ export function HorizontalRuler({ length, viewport }: RulerProps) {
   );
 }
 
+/** The ruler is 18px wide, so numbers from 100 on are turned along it. */
+function verticalLabelPlace(label: string, positionPx: number) {
+  if (Math.abs(Number(label)) < 100) return { x: 1.5, y: positionPx + 9 };
+  return { x: 9, y: positionPx + 3, textAnchor: 'end' as const, transform: `rotate(-90 9 ${positionPx + 3})` };
+}
+
 export function VerticalRuler({ length, viewport }: RulerProps) {
   const ticks = computeRulerTicks(length, viewport.offsetY, viewport.scale);
   return (
@@ -62,7 +68,7 @@ export function VerticalRuler({ length, viewport }: RulerProps) {
               className={tick.major ? styles.majorTick : styles.minorTick}
             />
             {tick.label !== null && (
-              <text x={1.5} y={tick.positionPx + 9} className={styles.rulerText}>
+              <text {...verticalLabelPlace(tick.label, tick.positionPx)} className={styles.rulerText}>
                 {tick.label}
               </text>
             )}

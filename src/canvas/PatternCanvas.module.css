@@ -558,6 +558,40 @@
   font-weight: 600;
 }
 
+/* Between the history and the seam box the drawing can be less than 200px wide. */
+@container (max-width: 380px) {
+  .reviewBar {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 3px;
+  }
+
+  .reviewCount,
+  .reviewBar .zoomDivider,
+  .zoomPercent {
+    display: none;
+  }
+
+  .bottomRight {
+    align-self: center;
+  }
+
+  .decisionTopRow {
+    flex-wrap: wrap;
+  }
+
+  .decisionTitle {
+    flex: 1 0 100%;
+    max-width: 100%;
+    order: -1;
+  }
+
+  /* The panel shows the same text in full. */
+  .cutWarningRow {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .zoomIconButton,
   .fitButton,

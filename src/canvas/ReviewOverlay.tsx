@@ -78,7 +78,7 @@ export function ReviewDecisionBox({
     () => buildPlacementObstacles(basePattern, afterPattern, viewport),
     [basePattern, afterPattern, viewport],
   );
-  const safeBottomInset = canvasSize.width <= 600 ? 112 : 68;
+  const safeBottomInset = canvasSize.width <= 380 ? 148 : canvasSize.width <= 600 ? 112 : 68;
   const target = anchor
     ? rectToScreen(anchor.sheetBounds, viewport)
     : { left: canvasSize.width / 2, top: canvasSize.height / 2, right: canvasSize.width / 2, bottom: canvasSize.height / 2 };

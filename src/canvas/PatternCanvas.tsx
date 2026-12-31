@@ -82,6 +82,7 @@ export function PatternCanvas({
   fitRequest,
   onSelect,
   onSnapModeChange,
+  onShowOriginalChange,
 }: PatternCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -172,8 +173,10 @@ export function PatternCanvas({
   const prevFitRequestRef = useRef(fitRequest);
   const hasFittedInitialRef = useRef(false);
 
+  useEffect(() => setShowOriginal(false), [preview]);
+  useEffect(() => onShowOriginalChange?.(showOriginal), [showOriginal, onShowOriginalChange]);
+
   useEffect(() => {
-    setShowOriginal(false);
     if (!preview || !diffBounds?.unionSheetBounds) {
       prevRevealPreviewRef.current = preview;
       return;

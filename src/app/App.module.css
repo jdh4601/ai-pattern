@@ -2,13 +2,16 @@
 .work { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--canvas); }
 .stage { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; }
 .drawing { position: absolute; inset: 0; z-index: 0; isolation: isolate; }
-.canvas { position: relative; flex: 1; min-height: 0; min-width: 0; }
+.canvas { position: relative; flex: 1; min-height: 0; min-width: 0; container-type: inline-size; }
 /* The toolbar needs this much room for all of its tools. */
 .panel { flex: none; min-height: 0; max-width: calc(100vw - 744px); }
 .reopen { position: absolute; top: 11px; right: 16px; z-index: 10; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--control); font-size: 13px; font-weight: 500; -webkit-app-region: no-drag; }
 .reopen:hover { background: var(--bubble); }
-.notice { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; max-width: 560px; padding: 9px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--dark); box-shadow: 0 8px 24px #0008; }
+/* Stands above the zoom and review bars of the drawing. */
+.notice { position: absolute; left: 50%; bottom: 62px; z-index: 8; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; width: max-content; max-width: min(560px, calc(100% - 42px)); padding: 9px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--dark); box-shadow: 0 8px 24px #0008; }
 .notice button { flex: none; font-weight: 600; }
+@container (max-width: 618px) { .notice { bottom: 106px; } }
+@container (max-width: 398px) { .notice { bottom: 142px; } }
 .dialog { width: 380px; padding: 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--sidebar); color: var(--label); }
 .dialog::backdrop { background: #0008; }
 .dialog h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }

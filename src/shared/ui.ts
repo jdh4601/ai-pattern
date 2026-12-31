@@ -39,6 +39,8 @@ export interface PatternCanvasProps {
   /** The whole new selection. Shift + drag adds an area to the current ones, and no areas clears the selection. */
   onSelect(selection: PatternSelection): void;
   onSnapModeChange(mode: SnapMode): void;
+  /** The review hides or shows the changed lines. */
+  onShowOriginalChange?(isShown: boolean): void;
 }
 /** Leaves the first 80px free for the native window buttons and is the window drag region. */
 export interface ToolbarProps {

@@ -5,7 +5,7 @@ export const DEFAULT_SCALE = DEFAULT_PX_PER_CM / 10; // 1.08 px per sheet mm
 export const DEFAULT_OFFSET_X = 82.8;
 export const DEFAULT_OFFSET_Y = 36;
 export const MIN_SCALE = 0.15;
-export const ABS_MIN_SCALE = 0.01;
+export const ABS_MIN_SCALE = 0.001;
 export const MAX_SCALE = 20;
 /** Extra bottom margin reserved for the bottom zoom/review bars so fitted hems stay visible above them. */
 export const BOTTOM_BAR_INSET = 48;
@@ -115,7 +115,8 @@ export function zoomViewportAtCenter(
 }
 
 export function formatZoomPercent(scale: number): string {
-  return `${Math.round((scale / SCALE_AT_100_PERCENT) * 100)}%`;
+  const percent = (scale / SCALE_AT_100_PERCENT) * 100;
+  return percent < 1 ? `${percent.toFixed(1)}%` : `${Math.round(percent)}%`;
 }
 
 export function isAtMinScale(scale: number, minScale = MIN_SCALE): boolean {
@@ -273,6 +274,14 @@ export function fitPatternViewport(
   return { scale, offsetX, offsetY };
 }
 
+/** Ruler steps in cm, finest first. The first one whose labels stand far enough apart is used. */
+const RULER_STEPS = [
+  { minor: 1, major: 5 }, { minor: 1, major: 10 }, { minor: 5, major: 25 }, { minor: 10, major: 50 },
+  { minor: 20, major: 100 }, { minor: 50, major: 250 }, { minor: 100, major: 500 }, { minor: 200, major: 1000 },
+  { minor: 500, major: 2500 }, { minor: 1000, major: 5000 },
+] as const;
+const MIN_LABEL_GAP_PX = 35;
+
 export function computeRulerTicks(
   lengthPx: number,
   offsetPx: number,
@@ -281,8 +290,8 @@ export function computeRulerTicks(
   const pxPerCm = scalePxPerMm * 10;
   if (lengthPx <= 0 || pxPerCm <= 0) return [];
 
-  const minorStepCm = pxPerCm < 1.5 ? 10 : pxPerCm < 4 ? 5 : 1;
-  const majorStepCm = pxPerCm < 1.5 ? 50 : pxPerCm < 4 ? 25 : pxPerCm < 7 ? 10 : 5;
+  const { minor: minorStepCm, major: majorStepCm } =
+    RULER_STEPS.find(({ major }) => major * pxPerCm >= MIN_LABEL_GAP_PX) ?? RULER_STEPS[RULER_STEPS.length - 1]!;
   const startCm = Math.floor(-offsetPx / pxPerCm / minorStepCm) * minorStepCm;
   const endCm = Math.ceil((lengthPx - offsetPx) / pxPerCm / minorStepCm) * minorStepCm;
   const ticks: RulerTick[] = [];

@@ -306,4 +306,24 @@ describe('viewport math', () => {
     const pannedAway = panViewport(fitted, 3000, 3000);
     expect(shouldFitAfterApply(session.pattern, session.pattern, pannedAway, 958, 750)).toBe(true);
   });
+
+  it.each([0.001, 0.005, 0.01, 0.03, 0.06, 0.1, 0.15, 0.4, 1, 5])('keeps ruler labels apart at scale %d', (scale) => {
+    const majors = computeRulerTicks(1200, 60, scale).filter(({ major }) => major);
+    const gaps = majors.slice(1).map(({ positionPx }, i) => positionPx - majors[i]!.positionPx);
+    expect(gaps.length).toBeGreaterThan(0);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(32);
+  });
+
+  it('shows both ends of an 80 m wide piece and its scale below 1%', () => {
+    const samplePattern = createSampleSession().pattern;
+    const pattern = {
+      ...samplePattern,
+      pieces: [{ ...samplePattern.pieces[0]!, outline: [{ x: 0, y: 0 }, { x: 80_000, y: 0 }, { x: 80_000, y: 500 }, { x: 0, y: 500 }] }],
+      placements: [],
+    };
+    const viewport = fitPatternViewport(pattern, 660, 600);
+    expect(sheetToScreen({ x: 0, y: 0 }, viewport).x).toBeGreaterThanOrEqual(39);
+    expect(sheetToScreen({ x: 80_000, y: 0 }, viewport).x).toBeLessThanOrEqual(621);
+    expect(formatZoomPercent(viewport.scale)).toBe('0.7%');
+  });
 });

@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEven
 let trackerInstalled = false;
 let globalEnterHeld = false;
 let globalComposing = false;
+/** A button that is pressed with the keyboard and then disabled leaves the focus on the body. The next Enter still belongs to that button. */
+let lastKeyControl: Element | null = null;
 
 function ensureGlobalKeyTracker(): void {
   if (trackerInstalled || typeof window === 'undefined') return;
@@ -11,9 +13,13 @@ function ensureGlobalKeyTracker(): void {
     'keydown',
     (e) => {
       if (e.key === 'Enter') globalEnterHeld = true;
+      if (!isBodyFocused()) lastKeyControl = document.activeElement;
     },
     true,
   );
+  window.addEventListener('pointerdown', () => {
+    lastKeyControl = null;
+  }, true);
   window.addEventListener(
     'keyup',
     (e) => {
@@ -59,6 +65,10 @@ function isBodyFocused(): boolean {
   return active === null || active === document.body || active === document.documentElement;
 }
 
+function hasLostKeyControl(): boolean {
+  return lastKeyControl !== null && (!lastKeyControl.isConnected || lastKeyControl.matches(':disabled'));
+}
+
 function isComposingKey(e: { readonly isComposing?: boolean; readonly keyCode?: number }): boolean {
   return Boolean(e.isComposing || e.keyCode === 229 || globalComposing);
 }
@@ -73,6 +83,10 @@ export function useDecisionEnterApply(
   onApplyRef.current = onApply;
   const appliedRef = useRef(false);
   const ignoreUntilEnterUpRef = useRef(globalEnterHeld);
+
+  useEffect(() => {
+    lastKeyControl = null;
+  }, []);
 
   useEffect(() => {
     appliedRef.current = false;
@@ -103,7 +117,7 @@ export function useDecisionEnterApply(
       if (e.key !== 'Enter') return;
       if (e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (isComposingKey(e) || ignoreUntilEnterUpRef.current || hasOpenModalDialog()) return;
-      if (!isBodyFocused()) return;
+      if (!isBodyFocused() || hasLostKeyControl()) return;
       e.preventDefault();
       applyOnce();
     };

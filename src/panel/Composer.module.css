@@ -32,8 +32,8 @@
   gap: 4px 5px;
   pointer-events: none;
 }
+/* A click on the label reaches the input below it. */
 .selection {
-  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -46,7 +46,7 @@
   font-weight: 500;
   white-space: nowrap;
 }
-.selectionRemove { display: flex; align-items: center; justify-content: center; width: 14px; height: 14px; }
+.selectionRemove { pointer-events: auto; display: flex; align-items: center; justify-content: center; width: 14px; height: 14px; }
 .input {
   display: block;
   width: 100%;

@@ -41,6 +41,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   const { document, step, draft, selection } = state;
   const [compareFor, setCompareFor] = useState<readonly SolutionCard[] | null>(null);
   const [applyFocusRequest, setApplyFocusRequest] = useState(0);
+  const [isOriginalShown, setIsOriginalShown] = useState(false);
   const [suppressApplyFocus, setSuppressApplyFocus] = useState(false);
   const cards = step.name === 'solutions' ? step.cards : null;
   if (compareFor && compareFor !== cards) setCompareFor(null);
@@ -121,6 +122,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                   fitRequest={workspace.fitRequest}
                   onSelect={workspace.selectOnDrawing}
                   onSnapModeChange={setSnapMode}
+                  onShowOriginalChange={setIsOriginalShown}
                 />
               </div>
               {!document && (
@@ -140,6 +142,12 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                   setCompareFor(null);
                   workspace.showSolution(index);
                 }} />}
+              {notice && (
+                <div className={styles.notice} role="status">
+                  <span>{notice}</span>
+                  <button type="button" onClick={workspace.dismissNotice}>닫기</button>
+                </div>
+              )}
             </div>
             {!comparing && document && seamsFor === document.id && (
               <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions} confirmed={confirmedSeams} originals={originals} unchecked={unchecked}
@@ -152,7 +160,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                 }} />
             )}
           </div>
-          <StatusBar tool={tool} message={comparing ? '해결안을 골라 비교 화면에서 돌아갈 수 있습니다' : statusMessage(state)} snapMode={snapMode} onSnapModeChange={setSnapMode}>
+          <StatusBar tool={tool} message={comparing ? '해결안을 골라 비교 화면에서 돌아갈 수 있습니다' : statusMessage(state, isOriginalShown)} snapMode={snapMode} onSnapModeChange={setSnapMode}>
             {document && hasSeamBox && (
               <button type="button" className={styles.pieces} disabled={isPending(step) || workspace.isSaving}
                 onClick={() => setSeamsFor(seamsFor === document.id ? null : document.id)}>
@@ -213,12 +221,6 @@ export function App({ desktop }: { desktop: DesktopApi }) {
           <button type="button" className={styles.reopen} onClick={workspace.togglePanel}>대화 열기</button>
         )}
       </div>
-      {notice && (
-        <div className={styles.notice} role="status">
-          <span>{notice}</span>
-          <button type="button" onClick={workspace.dismissNotice}>닫기</button>
-        </div>
-      )}
       <Dialogs workspace={workspace} />
     </>
   );
