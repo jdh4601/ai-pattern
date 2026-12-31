@@ -145,15 +145,20 @@ function capGapNotes(first: PatternSession, final: PatternSession, names: readon
 
 /** Lengths of a band and its cuff line that differ less than this share are sewn together without stretching. */
 const SAME_BAND = 0.03;
+/** Shares of the cuff that a whole band has (rounds/M1-maker-3.md). A shorter one may be drawn only up to the fold. */
+const WHOLE_BAND = [0.6, 1.1] as const;
 
 /** Millimetres that the bands need. A knitted band is shorter than the cuff, and keeps its share of it. */
 function bandNote({ pattern }: PatternSession, cuff: number, change: number): string {
   const verb = change > 0 ? '늘리' : '줄이', kept = '그 조각은 바꾸지 않았습니다.';
   const bands = pattern.pieces.filter(({ attached }) => attached === 'cuff').map((piece) => ({ name: piece.name, share: longSide(piece) / cuff }));
   if (!bands.length) return `커프스나 밴드가 있으면 지금 부리와의 길이 비율을 지켜 ${verb === '늘리' ? '늘려' : '줄여'} 주세요. ${kept}`;
-  const amounts = bands.map(({ name, share }) => (Math.abs(share - 1) <= SAME_BAND
-    ? `‘${name}’ 조각은 부리와 길이가 거의 같으므로 같은 양만큼 ${verb}면 됩니다`
-    : `‘${name}’ 조각은 지금 부리의 약 ${Math.round(100 * share)}%이므로 약 ${Math.round(Math.abs(change) * share)}mm ${verb}면 이 비율이 유지됩니다`));
+  const amounts = bands.map(({ name, share }) => {
+    if (Math.abs(share - 1) <= SAME_BAND) return `‘${name}’ 조각은 부리와 길이가 거의 같으므로 같은 양만큼 ${verb}면 됩니다`;
+    const percent = `‘${name}’ 조각은 지금 부리의 약 ${Math.round(100 * share)}%`;
+    if (share < WHOLE_BAND[0] || share > WHOLE_BAND[1]) return `${percent}라서 고칠 양을 적지 않았습니다. 밴드가 골선으로 반만 그려졌는지, 이 소매에 다는 조각이 맞는지 확인해 주세요`;
+    return `${percent}이므로 약 ${Math.round(Math.abs(change) * share)}mm ${verb}면 이 비율이 유지됩니다`;
+  });
   return `이 소매에 다는 커프스나 밴드라면 ${amounts.join(', ')}. ${kept}`;
 }
 

@@ -74,6 +74,14 @@ test('the end of the cuff is compared with the opened drawing', () => {
   expect(second.cutWarnings!.join(' ')).toMatch(/옆선을 따라/);
 });
 
+test.each([0.5, 1.5])('a band of %d times its length may be drawn on the fold, so no millimetres are told', (times) => {
+  const before = openTemplate(GMX), band = pieceEnding(before, 'CU');
+  const pieces = before.pattern.pieces.map((piece) => (piece === band ? { ...band, outline: band.outline.map(({ x, y }) => ({ x: x * times, y: y * times })) } : piece));
+  const notes = unwrap(engine.preview({ ...before, pattern: { ...before.pattern, pieces } }, lengthOf(before, ['SS1'], -20))).cutWarnings!.join(' ');
+  expect(notes).toMatch(/‘GMX1016S18CU’ 조각은 지금 부리의 약 (39|117)%.*골선/);
+  expect(notes).not.toMatch(/약 \d+mm/);
+});
+
 test('a later change tells how far the cuff is from the opened drawing', () => {
   const before = openTemplate('GMX1416S18_AAMA.DXF'), first = unwrap(engine.preview(before, lengthOf(before, ['SS1'], -20)));
   expect(first.cutWarnings!.join(' ')).not.toMatch(/처음 연 도면/);
