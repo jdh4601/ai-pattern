@@ -7,7 +7,7 @@ export const SEAM_KINDS: Readonly<Record<SeamKind, string>> = {
 };
 
 /** A mark and words, so the status does not depend on colour. */
-const STATUS: Readonly<Record<SeamStatus, string>> = { ok: '✓ 맞음', warning: '! 확인 필요', unresolved: '✕ 맞지 않음' };
+const STATUS: Readonly<Record<SeamStatus, string>> = { ok: '✓ 맞음', warning: '! 확인 필요', unresolved: '× 맞지 않음' };
 const ORDER: readonly SeamStatus[] = ['ok', 'warning', 'unresolved'];
 
 const mm = (value: number): string => value.toFixed(1);

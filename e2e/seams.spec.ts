@@ -3,22 +3,28 @@ import { join } from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { patternEngine } from '../src/core';
 import { templateText } from '../src/core/testing-templates';
 import { answerOpenDialog, clickMenu, startApp, type RunningApp } from './support/app';
 import { ask, drawing } from './support/drawing';
 
 async function importTemplate({ app, page, folder }: RunningApp, name: string) {
   const path = join(folder, name);
-  await writeFile(path, templateText(name), 'latin1');
+  const text = templateText(name);
+  const opened = patternEngine.open(text);
+  if (!opened.ok) throw new Error(opened.error.message);
+  await writeFile(path, text, 'latin1');
   await answerOpenDialog(app, path);
   await clickMenu(app, 'DXF 가져오기');
+  // Until the title changes, the buttons and lines on the screen belong to the drawing before.
+  await expect(page.getByText(opened.value.pattern.styleName, { exact: true })).toBeVisible();
   const skip = page.getByRole('button', { name: '지정하지 않고 질문하기' });
   await expect(drawing(page).locator('[data-part="edge"]').first()).toBeAttached();
   if (await skip.isVisible()) await skip.click();
 }
 
 /** How many lines each visible status takes: one box per line of its text. */
-const linesOfStatus = (page: Page) => page.getByText(/^(✓ 맞음|✓ 원본 비율 유지|! 확인 필요|✕ 맞지 않음)$/)
+const linesOfStatus = (page: Page) => page.getByText(/^(✓ 맞음|✓ 원본 비율 유지|! 확인 필요|× 맞지 않음)$/)
   .evaluateAll((nodes) => nodes.filter((node) => (node as HTMLElement).offsetParent !== null).map((node) => {
     const range = document.createRange();
     range.selectNodeContents(node);
@@ -95,7 +101,8 @@ test('도면에서 고른 선으로 봉제선 짝을 확인하면 파일을 다�
     await importTemplate(desktop, 'MEN_CLASSIC_TEE.DXF');
     await expect(page.getByRole('button', { name: '봉제선 확인 1개' })).toBeVisible();
     // The answer can be taken back, and stays taken back.
-    if (!(await box.isVisible())) await page.getByRole('button', { name: '봉제선 확인 1개' }).click();
+    await expect(box).toBeHidden();
+    await page.getByRole('button', { name: '봉제선 확인 1개' }).click();
     await box.getByRole('button', { name: '암홀·소매산 짝 지우기' }).click();
     await expect(page.getByRole('button', { name: '봉제선 확인 2개' })).toBeVisible();
     await importTemplate(desktop, 'SS17_M_POLO_REG_ASTM.DXF');
