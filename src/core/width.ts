@@ -1,8 +1,9 @@
 import type { PatternError, PatternPiece, PatternSession, WidthAdjustment, WidthComparison } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
-import { axis, isBody, isSleeve, safePiece, widthBodyShape, widthSleeveShape } from './armhole-shape';
+import { axis, isBody, isSleeve, widthBodyShape, widthSleeveShape } from './armhole-shape';
 import { applyWarp, matchesWarp, reachAfterSteps } from './armhole-warp';
 import { parseDxf, serializeDxf, type DxfDocument } from './dxf/document';
+import { unsafeReason } from './unsafe';
 import { fitToBody } from './fit/body-width';
 import { fitCapHeights, sewnCaps, widthProblem, withoutArmhole } from './fit/sleeve-width';
 import { CUT_LINE_NOTE, type Measured } from './measured-notes';
@@ -20,18 +21,20 @@ type Target = { piece: PatternPiece; copies: number; part: 'body' | 'sleeve' };
 const canWiden = (piece: PatternPiece, part: Target['part']): boolean =>
   (part === 'body' ? widthBodyShape(piece, true) !== null : widthSleeveShape(piece));
 
-function targets(before: PatternSession, doc: DxfDocument, { part, pieces: selected }: WidthAdjustment): Target[] | null {
-  if (!selected.length || new Set(selected.map((p) => p.pieceName)).size !== selected.length) return null;
+function targets(before: PatternSession, doc: DxfDocument, { part, pieces: selected }: WidthAdjustment): Result<Target[], PatternError> {
+  if (!selected.length || new Set(selected.map((p) => p.pieceName)).size !== selected.length) return badSelection;
   const result: Target[] = [];
   for (const { pieceName, copies } of selected) {
     const pieces = before.pattern.pieces.filter(p => p.name === pieceName);
     const piece = pieces[0];
-    if (pieces.length !== 1 || !piece || !safePiece(doc, before.pattern, piece) || !Number.isSafeInteger(copies) || copies < 1) return null;
+    if (pieces.length !== 1 || !piece || !Number.isSafeInteger(copies) || copies < 1) return badSelection;
+    const unsafe = unsafeReason(doc, before.pattern, piece);
+    if (unsafe) return err({ code: 'invalid-geometry', message: unsafe });
     const named = isSleeve(piece) ? 'sleeve' : isBody(piece) ? 'body' : null;
-    if (named ? named !== part : !canWiden(piece, part)) return null;
+    if (named ? named !== part : !canWiden(piece, part)) return badSelection;
     result.push({ piece, copies, part });
   }
-  return result;
+  return ok(result);
 }
 
 /** A whole circumference needs every piece of it, or the seams would no longer meet. */
@@ -101,8 +104,9 @@ export function adjustWidth(before: PatternSession, adjustment: WidthAdjustment,
   const parsed = parseDxf(before.source), opened = parseDxf(first.source);
   if (!parsed.ok) return parsed;
   if (!opened.ok) return opened;
-  const selected = targets(before, parsed.value, adjustment);
-  if (!selected) return badSelection;
+  const chosen = targets(before, parsed.value, adjustment);
+  if (!chosen.ok) return chosen;
+  const selected = chosen.value;
   const missing = missingPiece(before, adjustment, selected);
   if (missing) return err({ code: 'invalid-adjustment', message: `‘${missing.name}’도 함께 바꿔야 전체 둘레를 조정할 수 있습니다. 조각마다 바꿀 양을 요청해 주세요.` });
   const count = selected.reduce((sum, target) => sum + target.copies, 0);
