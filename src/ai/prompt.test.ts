@@ -221,3 +221,8 @@ it('tells how far each first fitting change goes on this drawing', () => {
   expect(text).toMatch(/"내리기·줄이기·뒤로": "3mm까지"/);
   expect(SOLUTION_SYSTEM).toContain("'이 도면에 적용되는 첫 가봉 양'");
 });
+
+it('starts the cap height at 3mm and asks the reason to explain the order', () => {
+  expect(SOLUTION_SYSTEM).toContain('소매산 높이는 처음에 3mm');
+  expect(SOLUTION_SYSTEM).toContain('적용 결과를 확인하라는 말로 대신하지 않는다');
+});
