@@ -157,11 +157,11 @@ test('a new corner inside a side seam is judged apart from its length', () => {
   expect(shoulder.bend).toBeUndefined();
 });
 
-test('a kink of more than 3° inside a side seam is allowed, but is told once and before cutting', () => {
+test('a kink of 3° to 5° inside a side seam is allowed, but is told once and before cutting', () => {
   const before = openTemplate('SS17_M_POLO_REG_ASTM.DXF'), name = pieceEnding(before, 'SL1').name;
-  const { warnings, cutWarnings } = unwrap(engine.preview(before, { kind: 'change-length', mm: 30, pieceNames: [name] }));
+  const { warnings, cutWarnings } = unwrap(engine.preview(before, { kind: 'change-length', mm: 20, pieceNames: [name] }));
   const told = warnings.filter((text) => text.includes('소매 옆선 안에'));
-  expect(told).toEqual([expect.stringMatching(/5\.\d° 꺾임이 새로 생깁니다/)]);
+  expect(told).toEqual([expect.stringMatching(/3\.\d° 꺾임이 새로 생깁니다/)]);
   expect(cutWarnings).toEqual(expect.arrayContaining(told));
   const small = unwrap(engine.preview(openTemplate('A232F4ORU001.dxf'), { kind: 'change-length', mm: -5, pieceNames: ['L-AMX1408F22-SL_selffabric_1'] }));
   expect(small.cutWarnings!.join(' ')).not.toMatch(/꺾임/);

@@ -1,6 +1,6 @@
 import { COLLAR_MIN_CHANGE, COLLAR_RATIO, formatCollarRatio } from '../shared/collar';
 import type {
-  Adjustment, EdgeRef, Measurements, Pattern, PatternError, PatternPiece, PatternSession, SolutionPreview,
+  Adjustment, EdgeRef, Measurements, Pattern, PatternError, PatternPiece, PatternSession, SingleAdjustment, SolutionPreview,
 } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { parseDxf, serializeDxf, type DxfDocument } from './dxf/document';
@@ -17,6 +17,7 @@ import { readPattern } from './pattern';
 import { refusalOf } from './refusals';
 import { bendWarnings, checkSeams, lengthWarnings, seamWarnings } from './seams/check';
 import { checkLengthSides } from './seams/length';
+import { sharpProblem } from './seams/sharp';
 import { resizeCollar, shiftNeck } from './transform';
 import { agrees, brokenPieces, changedPieceError, isSimple, near, outlineError } from './validation';
 
@@ -255,6 +256,27 @@ function apply(before: PatternSession, adjustment: Adjustment, first = before): 
   });
 }
 
+const withAmount = (step: SingleAdjustment, mm: number): SingleAdjustment => ('mm' in step ? { ...step, mm } : step);
+
+/** The largest whole amount in the same direction that keeps the sides smooth. In a compound only its length is made smaller. */
+function possibleAmount(before: PatternSession, adjustment: Adjustment): string {
+  const steps = adjustment.kind === 'compound' ? adjustment.steps : [adjustment], lengths = steps.filter(({ kind }) => kind === 'change-length');
+  const target = adjustment.kind === 'compound' ? (lengths.length === 1 ? lengths[0] : undefined) : adjustment;
+  if (!target || !('mm' in target)) return '조정량을 줄여 주세요.';
+  const sign = Math.sign(target.mm), isPossible = (amount: number) => {
+    const smaller = steps.map((step) => (step === target ? withAmount(step, sign * amount) : step));
+    const result = change(before, adjustment.kind === 'compound' ? { ...adjustment, steps: smaller } : smaller[0]!);
+    return result.ok && !sharpProblem(before, result.value.after);
+  };
+  let low = 0, high = Math.ceil(Math.abs(target.mm));
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (isPossible(middle)) low = middle; else high = middle;
+  }
+  const what = adjustment.kind === 'compound' ? '기장은 이 도면에서' : '이 도면에서는';
+  return low ? `${what} ${sign > 0 ? '+' : '-'}${low}mm까지 바꿀 수 있습니다.` : `${what} 이 방향으로 1mm도 바꿀 수 없습니다.`;
+}
+
 /** Every change ends with a check of the seams that the changed lines belong to. */
 export function preview(before: PatternSession, adjustment: Adjustment): Result<SolutionPreview, PatternError> {
   const result = change(before, adjustment);
@@ -262,6 +284,8 @@ export function preview(before: PatternSession, adjustment: Adjustment): Result<
     const message = refusalOf(before.pattern, adjustment);
     return message ? err({ ...result.error, message }) : result;
   }
+  const sharp = sharpProblem(before, result.value.after);
+  if (sharp) return err({ code: 'invalid-geometry', message: `${sharp} ${possibleAmount(before, adjustment)}` });
   const { measured = [], ...draft } = result.value;
   const steps = adjustment.kind === 'compound' ? adjustment.steps : [adjustment];
   const report = checkSeams(before, draft.after, steps.find((step) => step.kind === 'match-collar')?.ratio);
