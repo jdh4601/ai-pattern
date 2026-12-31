@@ -54,7 +54,9 @@ export function App({ desktop }: { desktop: DesktopApi }) {
   /** Optional questions only say that a seam is not checked, so they are asked last and not counted. */
   const seamQuestions = [...overview.questions].sort((a, b) => Number(a.isOptional ?? false) - Number(b.isOptional ?? false));
   const needed = seamQuestions.filter(({ isOptional }) => !isOptional).length;
-  const hasSeamBox = seamQuestions.length > 0 || confirmedSeams.length > 0 || originals.length > 0;
+  const hasAnswers = seamQuestions.length > 0 || confirmedSeams.length > 0 || originals.length > 0;
+  const unchecked = overview.unchecked ?? [];
+  const hasSeamBox = hasAnswers || unchecked.length > 0;
   /** The document the seam box was opened for, so it does not follow to another file. */
   const [seamsFor, setSeamsFor] = useState<string | null>(null);
   const unknown = countUnknownDirections(session);
@@ -103,7 +105,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                 }} />}
             </div>
             {!comparing && document && seamsFor === document.id && (
-              <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions} confirmed={confirmedSeams} originals={originals}
+              <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions} confirmed={confirmedSeams} originals={originals} unchecked={unchecked}
                 onRemove={(pair) => workspace.removeSeam(document.session, pair)}
                 cautions={(kind, a, b) => seamEngine.cautionsFor(document.session, kind, a, b)}
                 selection={selectedEdges(selection)} isBusy={isPending(step) || workspace.isSaving} onClose={() => setSeamsFor(null)}
@@ -120,7 +122,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
                 {needed > 0 ? `봉제선 확인 ${needed}개` : '봉제선 확인'}
               </button>
             )}
-            {document && !hasSeamBox && unknown.main > 0 && (
+            {document && !hasAnswers && unknown.main > 0 && (
               <button type="button" className={styles.pieces} disabled={isPending(step) || workspace.isSaving} onClick={workspace.showPieceStatus}>
                 봉제선 확인은 방향 확인 뒤에
               </button>

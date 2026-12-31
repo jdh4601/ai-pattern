@@ -184,3 +184,19 @@ test('confirmed directions are shown only once they are saved', async () => {
   expect(screen.queryByRole('dialog', { name: '조각 상태' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '봉제선 확인 1개' })).toBeInTheDocument();
 });
+
+test.each([['GMH2446F17_INCLALLOWANCE_AAMA.DXF', 3], ['GMX1016S18_AAMA.DXF', 1]])(
+  'the seams of %s that are not checked are listed in the seam box', async (file, count) => {
+    let onMenu: (command: MenuCommand) => void = () => undefined;
+    const desktop = {
+      openDxf: async () => ok({ documentId: file, fileName: file, text: templateText(file) }),
+      listConversations: async () => [], saveConversation: async () => undefined, saveSeams: async () => undefined,
+      saveDirections: async () => undefined, loadVersionHistory: async () => [], appendVersion: async () => undefined,
+      onAiDraft: () => () => undefined,
+      onMenuCommand: (listener: typeof onMenu) => { onMenu = listener; return () => undefined; },
+    } as unknown as DesktopApi;
+    render(<App desktop={desktop} />);
+    await act(async () => { onMenu('open'); });
+    fireEvent.click(screen.getByRole('button', { name: /^봉제선 확인( \d+개)?$/ }));
+    expect(box().getByRole('list', { name: '검사하지 않은 봉제선' }).children).toHaveLength(count);
+  }, 60_000);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { SEAM_KINDS } from '../panel/SeamTable';
-import type { EdgeRef, MeasuredSeam, Pattern, SeamKind, SeamPair, SeamPart, SeamQuestion } from '../shared/pattern';
+import type { EdgeRef, MeasuredSeam, Pattern, SeamKind, SeamPair, SeamPart, SeamQuestion, UncheckedSeam } from '../shared/pattern';
 import type { OriginalGap } from './original-gaps';
 import { describeSide, pickedParts } from './seam-parts';
 import styles from './SeamPairDialog.module.css';
@@ -14,6 +14,8 @@ interface SeamPairDialogProps {
   onRemove(pair: SeamPair): void;
   /** Differences that the opened drawing already has. */
   originals?: readonly OriginalGap[];
+  /** Seams that are not compared at all, such as a hood or a cuff. */
+  unchecked?: readonly UncheckedSeam[];
   /** The lines selected on the drawing now. */
   selection: readonly EdgeRef[];
   isBusy: boolean;
@@ -28,7 +30,7 @@ type Sides = readonly [readonly SeamPart[], readonly SeamPart[]];
 const NOTHING: Sides = [[], []];
 const SIDES = ['첫째', '둘째'] as const;
 
-type QuestionFormProps = Omit<SeamPairDialogProps, 'confirmed' | 'onRemove' | 'originals'>;
+type QuestionFormProps = Omit<SeamPairDialogProps, 'confirmed' | 'onRemove' | 'originals' | 'unchecked'>;
 
 function QuestionForm({ pattern, questions, selection, isBusy, cautions, onConfirm, onClose }: QuestionFormProps) {
   const [asked, setAsked] = useState(0);
@@ -121,8 +123,20 @@ function OriginalGaps({ originals = [] }: Pick<SeamPairDialogProps, 'originals'>
   );
 }
 
+function UncheckedList({ unchecked = [] }: Pick<SeamPairDialogProps, 'unchecked'>) {
+  if (unchecked.length === 0) return null;
+  return (
+    <>
+      <h3 id="unchecked-title">검사하지 않은 봉제선</h3>
+      <ul aria-labelledby="unchecked-title" className={styles.confirmed}>
+        {unchecked.map(({ part, message }) => <li key={`${part}-${message}`}>{message}</li>)}
+      </ul>
+    </>
+  );
+}
+
 /** Stays beside the drawing instead of covering it, so that lines can be picked there. */
-export function SeamPairDialog({ confirmed, onRemove, originals, ...form }: SeamPairDialogProps) {
+export function SeamPairDialog({ confirmed, onRemove, originals, unchecked, ...form }: SeamPairDialogProps) {
   return (
     <div role="dialog" aria-labelledby="seam-title" className={styles.box}>
       <h2 id="seam-title">봉제선 짝 확인</h2>
@@ -131,6 +145,7 @@ export function SeamPairDialog({ confirmed, onRemove, originals, ...form }: Seam
       )}
       <ConfirmedList confirmed={confirmed} isBusy={form.isBusy} onRemove={onRemove} />
       <OriginalGaps originals={originals} />
+      <UncheckedList unchecked={unchecked} />
     </div>
   );
 }
