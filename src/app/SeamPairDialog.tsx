@@ -14,6 +14,8 @@ interface SeamPairDialogProps {
   /** The lines selected on the drawing now. */
   selection: readonly EdgeRef[];
   isBusy: boolean;
+  /** What to tell before the pair is made, such as a line that another pair would lose. */
+  cautions(kind: SeamKind, a: readonly SeamPart[], b: readonly SeamPart[]): readonly string[];
   /** Returns why the lines cannot be a seam, or null. */
   onConfirm(kind: SeamKind, a: readonly SeamPart[], b: readonly SeamPart[]): string | null;
   onClose(): void;
@@ -25,25 +27,32 @@ const SIDES = ['첫째', '둘째'] as const;
 
 type QuestionFormProps = Omit<SeamPairDialogProps, 'confirmed' | 'onRemove'>;
 
-function QuestionForm({ pattern, questions, selection, isBusy, onConfirm, onClose }: QuestionFormProps) {
+function QuestionForm({ pattern, questions, selection, isBusy, cautions, onConfirm, onClose }: QuestionFormProps) {
   const [asked, setAsked] = useState(0);
   const [option, setOption] = useState<number | null>(null);
   const [picked, setPicked] = useState<Sides>(NOTHING);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The warnings shown for the lines now chosen. Choosing other lines takes them away. */
+  const [warnings, setWarnings] = useState<readonly string[]>([]);
   const question = questions[asked] ?? questions[0];
   if (!question) return null;
 
-  const reset = () => { setOption(null); setPicked(NOTHING); setProblem(null); };
+  const clear = () => { setProblem(null); setWarnings([]); };
+  const reset = () => { setOption(null); setPicked(NOTHING); clear(); };
   const choice = option === null ? undefined : question.options?.[option];
   const [a, b] = choice ? [choice.a, choice.b] : picked;
   const lines = pickedParts(pattern, selection, question.candidates);
 
   const put = (side: 0 | 1) => {
     setOption(null);
+    clear();
     setPicked(side === 0 ? [lines, picked[1]] : [picked[0], lines]);
   };
   const confirm = () => {
-    const failure = onConfirm(choice?.kind ?? question.kind, a, b);
+    const kind = choice?.kind ?? question.kind;
+    const found = warnings.length > 0 ? [] : cautions(kind, a, b);
+    if (found.length > 0) { setWarnings(found); return; }
+    const failure = onConfirm(kind, a, b);
     if (failure === null) { reset(); setAsked(0); } else setProblem(failure);
   };
 
@@ -58,7 +67,7 @@ function QuestionForm({ pattern, questions, selection, isBusy, onConfirm, onClos
       <p>{question.reason}</p>
       {question.options?.map((pair, i) => (
         <label key={pair.id} className={styles.option}>
-          <input type="radio" name="seam-option" checked={option === i} onChange={() => { setOption(i); setProblem(null); }} />
+          <input type="radio" name="seam-option" checked={option === i} onChange={() => { setOption(i); clear(); }} />
           {describeSide(pair.a)} ↔ {describeSide(pair.b)}
         </label>
       ))}
@@ -70,9 +79,10 @@ function QuestionForm({ pattern, questions, selection, isBusy, onConfirm, onClos
         </div>
       ))}
       {problem && <p role="alert">{problem}</p>}
+      {warnings.length > 0 && <div role="alert">{warnings.map((text) => <p key={text}>! {text}</p>)}</div>}
       <div className={styles.actions}>
         <button type="button" onClick={onClose}>닫기</button>
-        <button type="button" disabled={isBusy || a.length === 0 || b.length === 0} onClick={confirm}>이 짝으로 확인</button>
+        <button type="button" disabled={isBusy || a.length === 0 || b.length === 0} onClick={confirm}>{warnings.length > 0 ? '그래도 확인' : '이 짝으로 확인'}</button>
       </div>
     </>
   );

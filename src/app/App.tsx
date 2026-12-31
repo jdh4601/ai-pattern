@@ -99,6 +99,7 @@ export function App({ desktop }: { desktop: DesktopApi }) {
             {!comparing && document && seamsFor === document.id && (
               <SeamPairDialog key={document.id} pattern={document.session.pattern} questions={seamQuestions} confirmed={confirmedSeams}
                 onRemove={(pair) => workspace.removeSeam(document.session, pair)}
+                cautions={(kind, a, b) => seamEngine.cautionsFor(document.session, kind, a, b)}
                 selection={selectedEdges(selection)} isBusy={isPending(step)} onClose={() => setSeamsFor(null)}
                 onConfirm={(kind, a, b) => {
                   const confirmed = workspace.confirmSeam(document.session, kind, a, b);
