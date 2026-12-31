@@ -244,55 +244,31 @@ describe('the earlier conversation', () => {
   });
 });
 
-describe('composer position in a new conversation', () => {
+describe('the composer in a new conversation', () => {
   const panel = () => screen.getByRole('complementary', { name: '도우미' });
   const question = { text: '카라가 처져요', attachments: [], selectionLabels: [] };
-  const pastQuestion = [{ kind: 'question' as const, question }];
 
-  test('centers the composer before the first question and moves it to the bottom otherwise', () => {
-    const { update } = renderPanel();
-    expect(panel()).toHaveAttribute('data-composer-position', 'center');
-
-    update({ past: pastQuestion, view: { step: 'compose' } });
-    expect(panel()).toHaveAttribute('data-composer-position', 'bottom');
-
-    update({ past: [], view: { step: 'analyzing', question } });
-    expect(panel()).toHaveAttribute('data-composer-position', 'bottom');
-
-    update({
-      past: [],
-      view: { step: 'solutions', question, summary: '요약', cards: [], index: 0, evidence: [] },
-    });
-    expect(panel()).toHaveAttribute('data-composer-position', 'bottom');
-
-    update({ past: [], view: { step: 'compose' } });
-    expect(panel()).toHaveAttribute('data-composer-position', 'center');
-  });
-
-  test('keeps the same textarea element and focus when switching between center and bottom', () => {
+  test('keeps the same textarea element and focus when a conversation starts and ends', () => {
     const { update } = renderPanel({ draft: { text: '입력 중', attachments: [], selectionCount: 0 } });
     const textarea = screen.getByRole('textbox', { name: '질문' });
     textarea.focus();
     expect(textarea).toHaveFocus();
 
     update({ view: { step: 'analyzing', question }, draft: { text: '입력 중', attachments: [], selectionCount: 0 } });
-    expect(panel()).toHaveAttribute('data-composer-position', 'bottom');
     expect(screen.getByRole('textbox', { name: '질문' })).toBe(textarea);
     expect(textarea).toHaveFocus();
     expect(textarea).toHaveValue('입력 중');
 
     update({ past: [], view: { step: 'compose' }, draft: { text: '입력 중', attachments: [], selectionCount: 0 } });
-    expect(panel()).toHaveAttribute('data-composer-position', 'center');
     expect(screen.getByRole('textbox', { name: '질문' })).toBe(textarea);
     expect(textarea).toHaveFocus();
   });
 
-  test('attach menu, error notice, and file drop still work while centered', async () => {
+  test('attach menu, error notice, and file drop work before the first question', async () => {
     const { props } = renderPanel({
       draft: { text: '카라가 처져요', attachments: [], selectionCount: 0 },
       error: { code: 'connection-failed', message: '연결을 확인하세요.' },
     });
-    expect(panel()).toHaveAttribute('data-composer-position', 'center');
 
     const alert = screen.getByRole('alert');
     const textarea = screen.getByRole('textbox', { name: '질문' });

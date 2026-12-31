@@ -3,7 +3,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { AiError, AttachmentEvidence, ContextUsage, DiagnosedSymptom, OnDraft, PatternAdvisor, PatternContext, SymptomAnalysis } from '../shared/ai';
 import { err, ok } from '../shared/result';
 import type { Result } from '../shared/result';
-import { sendWithAgyCli } from './agy-cli';
+import { sendWithAgyCli, thinkWithAgy } from './agy-cli';
 import { sendWithApi } from './api';
 import type { ApiClient } from './api';
 import { readAttachments } from './attachments';
@@ -23,12 +23,13 @@ import {
 import { START_NUMBERS } from './start-values';
 import { finishedSentences } from './reason';
 import type { SendRequest } from './request';
+import { withThoughts } from './thinking';
 
 export type AdvisorClient = ApiClient;
 export interface AdvisorOptions { client: AdvisorClient; readAttachment: ReadAttachment }
 export interface CliAdvisorOptions extends CliOptions {
   readAttachment: ReadAttachment;
-  /** Optional Antigravity CLI (`agy`) path for automatic Gemini 4 Neon fallback when GPT usage is exhausted. */
+  /** Antigravity CLI (`agy`) path. Without it every question goes to the Codex CLI. */
   agyExecutable?: string | null;
 }
 
@@ -148,13 +149,12 @@ export const createAdvisor = ({ client, readAttachment }: AdvisorOptions): Patte
   createAdvisorWith(sendWithApi(client), readAttachment);
 
 /**
- * Codex CLI with gpt-6.2-sol, automatically falling back to Gemini 4 Neon via Antigravity CLI (`agy`)
- * when GPT usage is exhausted or Codex CLI is unavailable.
+ * Gemini Helium via Antigravity CLI (`agy`), automatically falling back to gpt-6.2-sol via Codex CLI
+ * when Gemini usage is exhausted or `agy` is unavailable.
  */
 export const createCliAdvisor = ({ readAttachment, agyExecutable = null, ...cli }: CliAdvisorOptions): PatternAdvisor => {
-  const primary = sendWithCli(cli);
-  const send = agyExecutable
-    ? sendWithFallback(primary, sendWithAgyCli({ ...cli, executable: agyExecutable }))
-    : primary;
-  return createAdvisorWith(send, readAttachment);
+  const gpt = sendWithCli(cli);
+  if (!agyExecutable) return createAdvisorWith(gpt, readAttachment);
+  const agy = { ...cli, executable: agyExecutable };
+  return withThoughts(createAdvisorWith(sendWithFallback(sendWithAgyCli(agy), gpt), readAttachment), thinkWithAgy(agy));
 };

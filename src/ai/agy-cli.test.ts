@@ -40,11 +40,11 @@ const temporary = async (): Promise<string> => {
 afterAll(() => Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true }))));
 
 describe('request', () => {
-  it('asks gemini-4-neon-high for structured output and returns it as JSON text', async () => {
+  it('asks gemini-helium-medium for structured output and returns it as JSON text', async () => {
     const { send, lastCall } = await setUp(agySuccess(reply));
     expect(await send(request)).toEqual(ok(JSON.stringify(reply)));
     const { argv, schema } = await lastCall();
-    expect(valueOf(argv, '--model')).toBe('gemini-4-neon-high');
+    expect(valueOf(argv, '--model')).toBe('gemini-helium-medium');
     expect(schema).toMatchObject({ type: 'object' });
   });
 

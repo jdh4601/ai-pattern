@@ -447,6 +447,7 @@ describe('an answer that is being written', () => {
 
   test('is shown only for the current request', () => {
     expect(drafted.step).toMatchObject({ name: 'analyzing', draft: '첫 문장.' });
+    expect(reduce(pending, { type: 'drafted', requestId: 'r1', text: '균형을 봅니다.', isThought: true }).step).toMatchObject({ thought: '균형을 봅니다.' });
     expect(reduce(pending, { type: 'drafted', requestId: 'old', text: '늦은 글' })).toBe(pending);
     expect(reduce(symptoms, { type: 'drafted', requestId: 'r1', text: '늦은 글' })).toBe(symptoms);
   });

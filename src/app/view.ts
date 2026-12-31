@@ -5,7 +5,7 @@ export function toPanelView({ step, failedSymptomId }: AppState): PanelView {
   switch (step.name) {
     case 'compose': return { step: 'compose' };
     case 'analyzing':
-    case 'proposing': return { step: step.name, question: step.question, draft: step.draft };
+    case 'proposing': return { step: step.name, question: step.question, draft: step.draft, thought: step.thought };
     case 'symptoms': return { step: 'symptoms', question: step.question, analysis: step.analysis, failedSymptomId };
     case 'solutions': {
       const { question, summary, cards, index, evidence } = step;

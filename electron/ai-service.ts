@@ -22,7 +22,7 @@ export interface AiServiceOptions {
   choose: ChooseAdvisor;
   checkAttachments(ids: readonly string[]): Result<void, { message: string }>;
   /** Receives the text of an answer while it is written. */
-  onDraft?(requestId: string, text: string): void;
+  onDraft?(requestId: string, text: string, isThought?: boolean): void;
 }
 export interface AiService {
   analyze(requestId: string, context: PatternContext): Promise<Result<SymptomAnalysis, AiError>>;
@@ -44,7 +44,7 @@ export const createAiService = ({ choose, checkAttachments, onDraft }: AiService
     const controller = new AbortController();
     running.get(requestId)?.abort();
     running.set(requestId, controller);
-    const draft: OnDraft = (text) => { if (!controller.signal.aborted) onDraft?.(requestId, text); };
+    const draft: OnDraft = (text, isThought) => { if (!controller.signal.aborted) onDraft?.(requestId, text, isThought); };
     try {
       const advisor = await choose();
       if (controller.signal.aborted) return err(aiError('cancelled'));

@@ -42,7 +42,7 @@ async function start(answer: object = advice) {
   const { ANTHROPIC_API_KEY: _key, OPENAI_API_KEY: _openai, ...env } = process.env as Record<string, string>;
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${join(folder, 'profile')}`],
-    env: { ...env, AI_PATTERN_CODEX_PATH: codex, AI_PATTERN_AGY_PATH: resolve('e2e/support/fake-agy.mjs') },
+    env: { ...env, AI_PATTERN_CODEX_PATH: codex, AI_PATTERN_AGY_PATH: '' },
   });
   const page = await app.firstWindow();
   await page.getByRole('img', { name: '패턴 도면' }).waitFor();

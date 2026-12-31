@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { PatternPreview } from '../canvas';
-import { isCollar, isUnconfirmed } from '../core/piece-kind';
+import { isCollar } from '../core/piece-kind';
 import type { Pattern, PatternPiece, UpDirection } from '../shared/pattern';
 import { directionOf, type PieceState } from './piece-states';
 
@@ -37,7 +37,7 @@ function Row({ pattern, state, turn, onTurn }: RowProps) {
   return (
     <li className={styles.row} aria-label={piece.name}>
       <span className={styles.picture}>
-        {!isCollar(piece) && <span aria-hidden="true">▲ 위{isUnconfirmed(piece) && '?'}</span>}
+        {!isCollar(piece) && <span aria-hidden="true">▲ 위</span>}
         <span className={styles.drawing}><PatternPreview pattern={{ ...pattern, pieces: [piece] }} /></span>
       </span>
       <span className={styles.text}>

@@ -60,7 +60,7 @@ export function useWorkspace(desktop: DesktopApi, engine: PatternEngine) {
     void latestCommands.current[command]();
   }), [desktop, latestDialog]);
 
-  useEffect(() => desktop.onAiDraft(({ requestId, text }) => dispatch({ type: 'drafted', requestId, text })), [desktop, dispatch]);
+  useEffect(() => desktop.onAiDraft((draft) => dispatch({ type: 'drafted', ...draft })), [desktop, dispatch]);
 
   return {
     state, dialog, notice, isPanelOpen, isVersionHistoryOpen, fitRequest, togglePanel, toggleVersionHistory, confirmExport,

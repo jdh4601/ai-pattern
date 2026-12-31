@@ -74,6 +74,13 @@ const WINDOW_KEYS = ['model_context_window', 'modelContextWindow', 'context_wind
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
+/**
+ * `agy` does not report the context window.
+ * Source: https://ai.google.dev/gemini-api/docs/models/gemini-helium and .../gemini-4-neon
+ */
+const GEMINI_CONTEXT_WINDOW = 1_048_576;
+const geminiContextWindow = (model: string): number | null => (/^gemini-(?:helium|4-neon)(?:-|$)/.test(model) ? GEMINI_CONTEXT_WINDOW : null);
+
 /** Reads token usage from an Antigravity CLI (`agy`) `result` object when reported. */
 export const readAgyUsage = (result: unknown, fallbackModel: string): ContextUsage | null => {
   if (!isRecord(result)) return null;
@@ -86,7 +93,7 @@ export const readAgyUsage = (result: unknown, fallbackModel: string): ContextUsa
   const summed = input !== null && output !== null ? input + output : null;
   const usedTokens = total ?? (summed !== null && summed > 0 ? summed : null);
   if (usedTokens === null) return null;
-  const contextWindow = firstPositive(container, WINDOW_KEYS) ?? firstPositive(result, WINDOW_KEYS);
+  const contextWindow = firstPositive(container, WINDOW_KEYS) ?? firstPositive(result, WINDOW_KEYS) ?? geminiContextWindow(model);
   return { model, usedTokens, contextWindow };
 };
 

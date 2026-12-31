@@ -58,11 +58,11 @@ test('a drawing that cannot be changed at all says why, for each piece and when 
   expect(row).toHaveTextContent('완성선이 따로 있는');
 });
 
-test('the drawing marks the upper end, with a question mark when it is not known', async () => {
+test('the drawing marks a known upper end and leaves small parts whose direction is not known unmarked', async () => {
   const { container } = await openFile(templateText('GMX1016S18_AAMA.DXF'));
   const marks = [...container.querySelectorAll('[data-part="up-mark"]')].map((mark) => mark.textContent);
-  expect(marks.filter((text) => text?.includes('?'))).toHaveLength(5);
-  expect(marks.filter((text) => !text?.includes('?'))).toHaveLength(4); // not the collar
+  expect(marks).toEqual(Array(4).fill('▲ 위')); // neither the collar nor the five small parts
+  expect(screen.getByRole('button', { name: '조각 상태 (부속 5개 방향 미확인)' })).toBeInTheDocument();
 });
 
 test('a neck that proves the direction cannot be turned over, and nothing is shown without a file', async () => {
@@ -120,7 +120,7 @@ test('a suggested direction that nobody chose is not confirmed along with anothe
 
 test('suggested directions are confirmed together, a wrong one is turned over, and the answers are remembered', async () => {
   const { container } = await openFile(mixedJacket());
-  expect(container.querySelector('[data-part="up-mark"]')).toHaveTextContent('위?');
+  expect(container.querySelector('[data-part="up-mark"]')).toHaveTextContent('방향 확인 필요');
   const front = openDialog(/^방향 확인 3개$/).getByRole('listitem', { name: 'Body_Front' });
   expect(front).toHaveTextContent('방향 확인 필요');
   expect(front).toHaveTextContent('다른 조각을 보고 추정');
@@ -146,7 +146,8 @@ test('pieces that nothing identifies are confirmed together from their pictures,
   const status = openDialog(/^방향 확인 9개$/);
   for (const row of status.getAllByRole('listitem')) {
     expect(row.querySelector('svg')).toBeInTheDocument();
-    expect(row).toHaveTextContent('▲ 위?');
+    expect(row).toHaveTextContent('▲ 위');
+    expect(row).not.toHaveTextContent('위?');
     expect(row).not.toHaveTextContent('다른 조각');
   }
   expect(status.getByRole('listitem', { name: '11' })).toHaveTextContent('조각의 종류를 몰라 모양만 보고 표시한 방향');

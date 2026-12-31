@@ -232,3 +232,20 @@ it('says that a sleeve width change refits the cap, and that it is refused when 
   expect(ANALYSIS_SYSTEM).toContain('맞출 수 없으면 적용되지 않는다');
   expect(ANALYSIS_SYSTEM).not.toContain('소매는 소매 기장과 소매산 높이');
 });
+
+it('does not promise that a shorter sleeve keeps its cuff', () => {
+  for (const system of [ANALYSIS_SYSTEM, SOLUTION_SYSTEM]) {
+    expect(system).toContain('부리 폭이나 커프스가 유지된다고 쓰지 않는다');
+    expect(system).toContain('옆선을 따라 부리를 평행하게');
+  }
+  expect(loadPatternRules()).not.toMatch(/보존 항목\*\*: 밑단 모양, 다트, 목둘레, 어깨선, 암홀, 카라, 조각의 폭\.$/m);
+});
+
+it('says that a body width change refits the cap to the new armhole', () => {
+  expect(ANALYSIS_SYSTEM).toContain('몸판 품을 바꿔 암홀이 달라지면 앱이 소매산 높이를 새 암홀에 맞춘다');
+});
+
+it('says which rising hem asks for a longer back or front', () => {
+  expect(loadPatternRules()).toContain('뒷밑단이 들리고 등 위쪽이 당기면 뒤 상부를 늘린다');
+  expect(loadPatternRules()).toContain('앞밑단이 들리고 앞가슴 위쪽이 당기면 앞 상부를 늘린다');
+});

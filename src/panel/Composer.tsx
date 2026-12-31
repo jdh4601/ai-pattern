@@ -40,6 +40,12 @@ function hintFor(draft: Draft, isDraggingFiles: boolean): string {
   return hasContext(draft) ? '드래그한 부분이나 파일을 더 넣을 수 있습니다' : '도식화 이미지나 작업지시서를 드래그하여 넣어보세요';
 }
 
+/** The areas stand in front of the text. A held key stops at the text, so clearing it does not clear the areas too. */
+function isDeletingBeforeText(event: KeyboardEvent<HTMLTextAreaElement>): boolean {
+  const { selectionStart, selectionEnd } = event.currentTarget;
+  return event.key === 'Backspace' && !event.repeat && !isComposing(event) && selectionStart === 0 && selectionEnd === 0;
+}
+
 const hasContext = (draft: Draft): boolean => draft.selectionCount > 0 || draft.attachments.length > 0;
 
 export function Composer(props: ComposerProps) {
@@ -54,6 +60,11 @@ export function Composer(props: ComposerProps) {
     : undefined;
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (selectionCount > 0 && isDeletingBeforeText(event)) {
+      event.preventDefault();
+      props.onRemoveSelection(selectionCount - 1);
+      return;
+    }
     if (event.key !== 'Enter' || event.shiftKey) return;
     if (isComposing(event)) return;
     event.preventDefault();

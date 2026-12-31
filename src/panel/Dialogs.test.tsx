@@ -216,11 +216,11 @@ test('the key is typed hidden and saved without surrounding spaces', async () =>
   expect(onSave).toHaveBeenCalledWith('test-key');
 });
 
-test('without a key the window says Codex CLI is used with automatic Gemini fallback', () => {
+test('without a key the window says Gemini is used with automatic GPT fallback', () => {
   const { rerender } = render(<ApiKeyDialog {...keyProps} />);
-  const notice = 'API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2)를 사용합니다.';
+  const notice = 'API 키가 없으면 이 Mac에 로그인된 Antigravity CLI(Gemini Helium)를 사용합니다.';
   expect(screen.getByRole('dialog')).toHaveTextContent(notice);
-  expect(screen.getByRole('dialog')).toHaveTextContent(/Gemini 4 Neon.*자동 전환/);
+  expect(screen.getByRole('dialog')).toHaveTextContent(/Codex CLI\(GPT Sol 6\.2\)로 자동 전환/);
   rerender(<ApiKeyDialog {...keyProps} hasKey />);
   expect(screen.getByRole('dialog')).not.toHaveTextContent('CLI');
   expect(screen.getByRole('dialog')).not.toHaveTextContent('Gemini');
