@@ -1,7 +1,7 @@
 import { patternEngine as engine } from '../core';
 import { unwrap } from '../core/sample';
 import { splitBlock } from './m0-dxf';
-import { capGaps, opened, sizesOf, underarms, widthIn } from './m1f-r5-helpers';
+import { capGaps, cuffMovement, opened, sizesOf, underarms, widthIn } from './m1f-r5-helpers';
 
 const AMOUNTS = [3, 5, 10, -3, -5, -10];
 
@@ -13,7 +13,7 @@ const AMOUNTS = [3, 5, 10, -3, -5, -10];
 export function describeWidth(file: string, sleeves: readonly string[], { applies = true, isUnderarmByGirth = true } = {}): void {
   test(`${file} 모든 사이즈의 소매통 ±: 요청한 만큼 바뀌고 소매산이 암홀과 2mm 안에서 맞으며 다른 조각은 그대로다`, () => {
     const problems: string[] = [], refusals = new Map<string, number>();
-    let applied = 0, unchecked = 0, worstWidth = 0, worstGap = 0;
+    let applied = 0, unchecked = 0, worstWidth = 0, worstGap = 0, worstCuff = 0;
     for (const size of sizesOf(file)) {
       const { source, session } = opened(file, size);
       const cases = [...sleeves.map(name => ({ basis: 'piece' as const, pieces: [{ pieceName: name, copies: 1 }], divide: 1 })),
@@ -34,6 +34,9 @@ export function describeWidth(file: string, sleeves: readonly string[], { applie
           for (const name of names) {
             const under = underarms(source, session, name);
             if (!under) { problems.push(`${tag} 소매 옆선을 찾지 못함`); continue; }
+            const cuff = cuffMovement(source, out, session, name);
+            worstCuff = Math.max(worstCuff, cuff);
+            if (cuff > 0.01) problems.push(`${tag} 부리 이동 ${cuff.toFixed(3)}mm`);
             const change = widthIn(out, under) - widthIn(source, under);
             if (basis === 'piece' || isUnderarmByGirth) worstWidth = Math.max(worstWidth, Math.abs(change - mm / divide));
             if ((basis === 'piece' || isUnderarmByGirth) && Math.abs(change - mm / divide) > 0.1) problems.push(`${tag} 소매통 ${change.toFixed(2)}`);
@@ -53,7 +56,7 @@ export function describeWidth(file: string, sleeves: readonly string[], { applie
         }
       }
     }
-    process.stderr.write(`WIDTH ${file} 적용 ${applied} 암홀 미확인 ${unchecked} 거절 ${JSON.stringify([...refusals])} 소매통 최대 오차 ${worstWidth.toFixed(3)} 소매산 최대 차이 ${worstGap.toFixed(3)}\n`);
+    process.stderr.write(`WIDTH ${file} 적용 ${applied} 암홀 미확인 ${unchecked} 거절 ${JSON.stringify([...refusals])} 소매통 최대 오차 ${worstWidth.toFixed(3)} 소매산 최대 차이 ${worstGap.toFixed(3)} 부리 최대 이동 ${worstCuff.toFixed(3)}\n`);
     expect(applied > 0).toBe(applies);
     expect(problems.slice(0, 8)).toEqual([]);
   }, 120_000);

@@ -31,6 +31,22 @@ export function underarms(source: string, session: PatternSession, name: string)
   return { pieceId: piece.id, at: [top(pair.a[0]!), top(pair.b[0]!)] };
 }
 
+/** Cuff vertices lie on the lower of the two perimeter paths between the side-seam ends. */
+export function cuffMovement(source: string, out: string, session: PatternSession, name: string): number {
+  const piece = session.pattern.pieces.find(p => p.name === name)!;
+  const pair = seamEngine.measureSeams(session).seams.map(s => s.pair).find(p => p.kind === 'underarm' && p.a[0]!.pieceName === name);
+  if (!pair || !piece.up) throw Error(`부리의 양 끝을 찾지 못함: ${name}`);
+  const before = outlineOf(source, piece.id), after = outlineOf(out, piece.id);
+  const level = (p: Point) => p.x * piece.up!.x + p.y * piece.up!.y;
+  const bottom = (part: SeamPart) => { const a = part.points[0]!, b = part.points.at(-1)!; return nearest(before, level(a) < level(b) ? a : b); };
+  const ends = [bottom(pair.a[0]!), bottom(pair.b[0]!)].sort((a, b) => a - b);
+  const [a, b] = ends as [number, number];
+  const paths = [before.map((_, i) => i).slice(a, b + 1), before.map((_, i) => i).slice(b).concat(before.map((_, i) => i).slice(0, a + 1))];
+  const top = (indices: number[]) => Math.max(...indices.map(i => level(before[i]!)));
+  const cuff = top(paths[0]!) < top(paths[1]!) ? paths[0]! : paths[1]!;
+  return Math.max(...cuff.map(i => dist(before[i]!, after[i]!)));
+}
+
 export const widthIn = (text: string, { pieceId, at }: { pieceId: string; at: readonly [number, number] }) => {
   const all = outlineOf(text, pieceId);
   return dist(all[at[0]]!, all[at[1]]!);

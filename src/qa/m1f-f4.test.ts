@@ -4,6 +4,7 @@ import { readSeams } from '../core/seams/shape';
 import { rotated, templateText } from '../core/testing-templates';
 import type { ArmholeAdjustment, OpenOptions, PatternSession, Point } from '../shared/pattern';
 import { coordinates, splitBlock } from './m0-dxf';
+import { cuffMovement } from './m1f-r5-helpers';
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
@@ -254,7 +255,13 @@ test('품·소매통 수정이 열린 원형은 내부선이 벌어지지 않고
         expect(result).toMatchObject({ ok: false, error: { message: expect.stringContaining('기준인 2mm') } });
         continue;
       }
+      // A fixed cuff can exceed the maker's 5° limit at the underarm or cuff.
+      if (part === 'sleeve' && ((file.startsWith('SS17') && mm === -10) || (file.startsWith('GMX1016') && Math.abs(mm) === 10))) {
+        expect(result).toMatchObject({ ok: false, error: { message: expect.stringMatching(/소매통.*이음각.*기준\(5°\)/) } });
+        continue;
+      }
       const saved = unwrap(engine.exportDxf(unwrap(result).after));
+      if (part === 'sleeve') expect(cuffMovement(source, saved, session, pieceName)).toBeLessThanOrEqual(0.01);
       const id = `${pieceName}_50`;
       const o0 = dxfOutline(source, id), o1 = dxfOutline(saved, id);
       const l0 = [...layerLines(splitBlock(source, id).text, 8), ...layerLines(splitBlock(source, id).text, 85)];

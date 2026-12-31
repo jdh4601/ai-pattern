@@ -16,7 +16,7 @@ test('같은 소매의 소매통과 소매산 높이는 함께 정할 수 없고
 
 const historyOf = (root: PatternSession, adjustments: readonly Adjustment[]): VersionHistory => ({
   root, currentId: 'original', redoChild: {},
-  entries: adjustments.map((adjustment, i) => ({ record: { id: `v${i}`, parentId: i ? `v${i - 1}` : 'original', title: `수정 ${i}`, adjustment } })),
+  entries: adjustments.map((adjustment, i) => ({ record: { id: `v${i}`, parentId: i ? `v${i - 1}` : 'original', title: `수정 ${i}`, adjustment, calculationVersion: 2 } })),
 } as unknown as VersionHistory);
 
 test.each<[string, readonly Adjustment[], string]>([
@@ -90,8 +90,8 @@ test.each<[string, boolean]>([
   if (expected) expect(seams.some(s => s.pair.kind === 'neck-collar')).toBe(false);
 });
 
-// Known defect (M1F-qa-5.md): a raglan sleeve sets the girth at a lower level, so the underarm changes about twice as much.
-test.failing('GMX1416 래글런 둘레 기준 소매통 +10mm는 소매마다 겨드랑이 폭을 5mm 넓힌다', () => {
+// Regression for the raglan girth defect in M1F-qa-5.md.
+test('GMX1416 래글런 둘레 기준 소매통 +10mm는 소매마다 겨드랑이 폭을 5mm 넓힌다', () => {
   const { source, session } = opened('GMX1416S18_AAMA.DXF', '42');
   const names = ['GMX1416S18SS', 'GMX1416S18SS1'];
   const result = unwrap(engine.preview(session, { kind: 'change-width', part: 'sleeve', basis: 'girth', mm: 10,
