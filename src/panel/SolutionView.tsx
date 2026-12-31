@@ -7,6 +7,7 @@ import { EvidenceDetails } from './EvidenceDetails';
 import { InlineMarkdown, Markdown } from './Markdown';
 import { measureColumns } from './measureColumns';
 import { MeasureTable } from './MeasureTable';
+import { SeamTable } from './SeamTable';
 import styles from './Solution.module.css';
 
 interface SolutionViewProps {
@@ -45,7 +46,7 @@ export function WarningList({ warnings, title = '확인할 점' }: { warnings: r
   );
 }
 
-function SolutionBody({ card }: { card: ReadCard }) {
+function SolutionBody({ card, seamTable }: { card: ReadCard; seamTable?: ReactNode }) {
   const hasMeasures = measureColumns(card.preview).length > 0;
   const urgent = card.preview.cutWarnings ?? [];
   return (
@@ -62,6 +63,7 @@ function SolutionBody({ card }: { card: ReadCard }) {
           <MeasureTable preview={card.preview} showsBefore />
         </>
       )}
+      {seamTable}
       <WarningList warnings={card.preview.warnings.filter((text) => !urgent.includes(text))} />
     </>
   );
@@ -119,7 +121,7 @@ export function SolutionView({ summary, cards, index, evidence, attachments, ren
       </div>
       {cards.length > 1 && <button type="button" className={styles.compare} aria-expanded={isComparing} onClick={event => { event.currentTarget.focus(); onCompare(); }}>모두 비교</button>}
       <div className={styles.drawing}>{renderDrawing(card.preview)}</div>
-      <SolutionBody card={card} />
+      <SolutionBody card={card} seamTable={<SeamTable seams={card.preview.seams ?? []} questions={card.preview.seamQuestions ?? []} />} />
       <div className={styles.evidenceWrap}>
         <EvidenceDetails evidence={evidence} attachments={attachments} />
       </div>
