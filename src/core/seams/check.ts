@@ -136,6 +136,11 @@ const placeOf = ({ pair }: SeamCheck) => `${SEAM_NAMES[pair.kind]}(${namesOf(pai
 export const lengthWarnings = ({ seams }: Pick<SeamReport, 'seams'>): string[] =>
   [...new Set(seams.filter(({ status }) => status !== 'ok').flatMap((seam) => lengthWarning(seam, placeOf(seam)) ?? []))];
 
+/** Said before anything else, because a sleeve that does not fit its armhole cannot be sewn. */
+export const unsewableWarnings = ({ seams }: Pick<SeamReport, 'seams'>): string[] =>
+  (seams.some(({ pair, sections, ...whole }) => pair.kind === 'armhole-cap' && [whole, ...sections].some(({ newGap }) => statusOf(newGap, SEAM) === 'unresolved'))
+    ? [`이대로는 봉제할 수 없습니다. 암홀과 소매산의 길이 차이가 기준인 ${SEAM[1]}mm를 넘습니다. 소매를 먼저 맞춰 주세요.`] : []);
+
 /** Kinks of more than 3° inside a seam. They are not refused, but settled before cutting. `told` are pieces that have their own sentence. */
 export const bendWarnings = (seams: readonly SeamCheck[], told: readonly string[]): string[] => [...new Set(seams
   .filter(({ pair, bend }) => bend?.status === 'unresolved' && ![...pair.a, ...pair.b].some(({ pieceName }) => told.includes(pieceName)))

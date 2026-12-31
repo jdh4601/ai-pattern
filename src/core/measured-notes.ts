@@ -18,6 +18,7 @@ import { hasUnderarm } from './width-shape';
  */
 export type Measured =
   | { kind: 'cap-left' | 'cap-fitted' | 'cap-widened' | 'sleeve-cap' | 'sleeve-width' | 'width-unfitted' | 'body-width' | 'cap-gap' | 'line-gap' | 'side-kink' | 'cuff-slid' | 'cuff-kept'; pieceNames: readonly string[] }
+  | { kind: 'cap-asked'; mm: number; pieceNames: readonly string[] }
   | { kind: 'neck' }
   | { kind: 'collar-ratio'; ratio: number };
 
@@ -80,6 +81,19 @@ function widthNote(first: PatternSession, final: PatternSession, names: readonly
 }
 
 const signedCm = (mm: number) => (Math.abs(mm) < 0.05 ? '0.0cm' : `${mm > 0 ? '+' : '-'}${formatCm(Math.abs(mm))}cm`);
+
+const plainMm = (mm: number) => `${Number(Math.abs(mm).toFixed(1))}mm`;
+
+/** A cap that was first fitted to a new armhole ends at another height than the asked amount suggests. */
+function askedCapNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
+  const heightOf = (piece: PatternPiece | undefined) => { const cap = piece && readSeams(piece)?.cap?.points; return cap && capFrameOf(piece, cap)?.height; };
+  return measured.flatMap((item) => (item.kind !== 'cap-asked' ? [] : first.pattern.pieces.filter(({ name }) => item.pieceNames.includes(name)).flatMap((piece) => {
+    const before = heightOf(piece), after = heightOf(final.pattern.pieces.find(({ id }) => id === piece.id));
+    if (!before || !after || Math.abs(after - before - item.mm) <= SAME_LENGTH) return [];
+    const change = Math.abs(after - before) <= SAME_LENGTH ? '원본과 거의 같습니다' : `원본보다 ${plainMm(after - before)} ${after > before ? '높아집니다' : '낮아집니다'}`;
+    return [`‘${piece.name}’ 소매산 높이는 ${change}(${formatCm(before)}cm → ${formatCm(after)}cm). 다른 수정으로 달라진 암홀에 소매산을 먼저 맞춘 뒤, 그 높이에서 ${plainMm(item.mm)} ${item.mm > 0 ? '높인' : '낮춘'} 결과입니다.`];
+  })));
+}
 
 function sleeveCapNotes(first: PatternSession, final: PatternSession, names: readonly string[]): string[] {
   const armCaps = provenSeams(first).filter(({ kind }) => kind === 'armhole-cap');
@@ -239,7 +253,7 @@ export const sideNoted = (measured: readonly Measured[]): readonly string[] => n
 
 /** Those of the sentences below that must be settled before cutting. */
 export const measuredCutNotes = (first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] =>
-  [...leftNote(first, final, measured), ...capGapNotes(first, final, namesOf(measured, 'cap-gap')), ...slidCuffNotes(first, final, namesOf(measured, 'cuff-slid')), ...unfittedNotes(first, namesOf(measured, 'width-unfitted')), ...neckNotes(first, final, measured.filter(({ kind }) => kind === 'neck')), ...sideNotes(first, final, measured, true)];
+  [...askedCapNotes(first, final, measured), ...leftNote(first, final, measured), ...capGapNotes(first, final, namesOf(measured, 'cap-gap')), ...slidCuffNotes(first, final, namesOf(measured, 'cuff-slid')), ...unfittedNotes(first, namesOf(measured, 'width-unfitted')), ...neckNotes(first, final, measured.filter(({ kind }) => kind === 'neck')), ...sideNotes(first, final, measured, true)];
 
 /** Every sentence with a measurement, each once. */
 export function measuredNotes(first: PatternSession, final: PatternSession, measured: readonly Measured[]): string[] {
@@ -249,6 +263,7 @@ export function measuredNotes(first: PatternSession, final: PatternSession, meas
   const widened = named('cap-widened').filter((name) => !sleeveCap.includes(name) && !sleeveWidth.includes(name));
   const pieces = first.pattern.pieces;
   return [
+    ...askedCapNotes(first, final, measured),
     ...(left.length ? left : fitted.length ? [CAP_FITTED] : []),
     ...(widened.length ? [widthNote(first, final, widened)] : []),
     ...sleeveCapNotes(first, final, sleeveCap),

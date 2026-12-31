@@ -1,6 +1,7 @@
 import type { Adjustment, PatternError, PatternSession, PieceLengthComparison, SingleAdjustment, SolutionPreview } from '../shared/pattern';
 import { err, ok, type Result } from '../shared/result';
 import { pieceLength } from './hem';
+import type { Measured } from './measured-notes';
 import { refusalOf } from './refusals';
 import { rulesOf } from './rules';
 import { checkSeams } from './seams/check';
@@ -78,6 +79,10 @@ function alone(session: PatternSession): PatternSession {
   return rest;
 }
 
+/** The earlier steps may have fitted a cap to a new armhole, so its last height is compared with the amount that was asked for. */
+const askedCaps = (steps: readonly SingleAdjustment[]): Measured[] =>
+  steps.flatMap((step) => (step.kind === 'change-sleeve-cap' ? [{ kind: 'cap-asked' as const, mm: step.mm, pieceNames: step.pieceNames }] : []));
+
 /** Applies every step to the drawing of the step before it, or none at all. */
 export function applyCompound(before: PatternSession, adjustment: Compound, change: Change): Result<Omit<Draft, 'changedEdges'>, PatternError> {
   const problem = problemOf(adjustment.steps);
@@ -93,7 +98,7 @@ export function applyCompound(before: PatternSession, adjustment: Compound, chan
   }
   const after = previews.at(-1)!.after; // there are at least two steps
   const hasCap = steps.some(isCap), hasArmhole = steps.some(isArmhole);
-  const measured = previews.flatMap((preview) => preview.measured ?? []), isCapFitted = measured.some(({ kind }) => kind === 'sleeve-cap' || kind === 'sleeve-width');
+  const measured = [...askedCaps(steps), ...previews.flatMap((preview) => preview.measured ?? [])], isCapFitted = measured.some(({ kind }) => kind === 'sleeve-cap' || kind === 'sleeve-width');
   const mismatch = isCapFitted ? capProblem(before, after) : null;
   if (mismatch) return err({ code: 'invalid-geometry', message: mismatch });
   const width = previews.filter((preview) => preview.width), armhole = previews.find((preview) => preview.armhole);
