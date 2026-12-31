@@ -49,12 +49,12 @@ API 키가 없으면 이 Mac에 로그인된 Codex CLI(GPT Sol 6.2, `gpt-6.2-sol
 | 원형으로 시작 | `src/app/TemplateDialog.tsx`, `src/app/hooks/useTemplates.ts`. 앱에 포함된 `templates/`와 앱 데이터 폴더의 `templates`(사용자가 추가한 원형)에서 DXF를 읽는다(`electron/dxf-files.ts`). 카드의 조각 배치는 `src/canvas/preview-layout.ts` |
 | 치수를 계산할 수 없는 패턴의 질문 | `src/app/lines.ts`가 선의 위치, 모양, 길이를 AI에 전달한다. 이런 패턴에서는 목과 카라를 수정할 수 없다 |
 | 도면마다 AI가 제안할 수 있는 수정 | `src/app/abilities.ts`가 작은 조정을 시험해 되는 것만 알리고, `src/ai/prompt.ts`의 `possibleChanges`가 목록을 만든다. 수정 종류를 추가하면 `src/shared/pattern.ts`의 `Adjustment`, `contract.ts`, `electron/ipc-schemas.ts`, `src/app/snapshot.ts`도 함께 고친다 |
-| 암홀, 품, 소매통 수정 | `src/core/armhole*.ts`, `src/core/width*.ts` |
+| 암홀, 품, 소매통 수정 | `src/core/armhole*.ts`, `src/core/width*.ts`. 소매통에 맞춰 소매산 높이를 정하는 코드는 `src/core/fit/sleeve-width.ts` |
 | 기장 수정 | `src/core/hem.ts`. 다트와 노치를 피한 높이에서 도면을 늘리거나 줄인다. 바꿀 수 없는 이유는 `lengthProblem`이 정한다 |
 | 조각의 위아래 방향 | `src/core/orientation.ts`. 가로로 그린 도면도 좌표를 돌리지 않고 위쪽 방향(`up`)만 정한다. 이름이나 `CATEGORY`로 종류를 아는 조각만 모양으로 확정한다. 그 밖에는 사용자가 `src/app/PieceStatusDialog.tsx`에서 확인하기 전까지 수정하지 않는다. 식서선의 시작과 끝만 보고 위를 정하지 않는다. 다른 조각을 근거로 추정한 방향(`convention`)도 화면에서 한 번에 확인받은 뒤에만 수정을 허용한다. 근거가 자기 모양이나 식서선뿐이면 `upHint`에 적는다. 같은 조각의 다른 사이즈에서 받은 답과 `CATEGORY`는 `other-sizes.ts`가 이어 쓴다 |
 | 파일마다 사용자가 확인한 내용 저장 | `electron/file-notes.ts`. DXF에는 쓰지 않고, 파일 내용의 해시로 앱 데이터에 저장한다. 내보낸 파일의 해시에도 복사한다. 버전 번호가 있으며 모르는 항목은 지우지 않는다 |
 | 조각 종류 판별(앞판, 소매, 바지, 부속) | `src/core/piece-kind.ts`. 이름과 `CATEGORY`가 다르면 정하지 않는다 |
-| 봉제선의 짝과 길이 비교 | `src/core/seams/`. 짝 찾기와 질문은 `pairs.ts`, 길이가 맞는 짝 제안은 `options.ts`, 사용자가 확인한 짝은 `confirmed.ts`, 수정 전후 비교는 `check.ts`. 확신할 수 없으면 짝짓지 않고 후보를 돌려준다. 화면은 `src/core/index.ts`의 `seamEngine`을 쓴다. 확인한 짝은 조각의 점 순서로 기록해 `OpenOptions.seamPairs`에 넣고 `file-notes.ts`에 저장한다 |
+| 봉제선의 짝과 길이 비교 | `src/core/seams/`. 짝 찾기와 질문은 `pairs.ts`, 길이가 맞는 짝 제안은 `options.ts`, 사용자가 확인한 짝은 `confirmed.ts`, 확정하기 전에 확인할 내용과 짝 삭제는 `caution.ts`, 수정 전후 비교는 `check.ts`. 이음각은 `PatternSession.baseline`의 원본 도면과 비교한다. 확신할 수 없으면 짝짓지 않고 후보를 돌려준다. 화면은 `src/core/index.ts`의 `seamEngine`을 쓴다. 확인한 짝은 조각의 점 순서로 기록해 `OpenOptions.seamPairs`에 넣고 `file-notes.ts`에 저장한다 |
 | 파일 단위(mm, cm, inch) | `src/core/pattern.ts`의 `unitsInDoubt`. METRIC인데 가장 큰 조각이 150mm보다 작으면 묻는다 |
 | 수정 이력과 실행 취소·다시 실행 | `src/app/versions.ts`, `src/app/state.ts`, `src/app/hooks/useVersionHistory.ts`. 화면은 `src/history/VersionHistoryPanel.tsx`, 파일 저장은 `electron/version-history.ts` |
 | 저장된 대화의 형식 변경 | `src/app/snapshot.ts`. 버전을 올리고 이전 버전을 변환한다. 모든 답변을 `log`에 저장하며, DXF가 없거나 다른 파일이 열려 있으면 `conversation.ts`가 읽기 전용으로 연다 |
